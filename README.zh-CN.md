@@ -12,29 +12,24 @@
 
 ![三只戴棕色贝雷帽的柴犬，从左到右是黑柴、黄柴和白柴](assets/readme/coats.png)
 
-## 柴犬的五种状态
+## 柴犬的日常
 
 下面的动图使用示例桌面演示 **macOS 0.7.3 预览版**。目前公开下载的 **Mac 0.6.1** 支持贴边探头、桌面停驻和 Codex 状态提醒。打盹、桌面接球和「找自由」展示的是新版体验。
 
-**贴边探头。** 平时只从屏幕边缘露出一点头。鼠标移到脸上，它会眨眨眼，再往外探一点。
+<table>
+  <tr>
+    <td width="33%" valign="top"><a href="assets/readme/peek.gif"><img src="assets/readme/peek.gif" width="240" alt="贴边探头动图"></a><br><strong>贴边探头</strong><br>鼠标移过去，探头并眨眼。</td>
+    <td width="33%" valign="top"><a href="assets/readme/desktop.gif"><img src="assets/readme/desktop.gif" width="240" alt="桌面停驻动图"></a><br><strong>桌面停驻</strong><br>点一下，趴在桌面陪你。</td>
+    <td width="33%" valign="top"><a href="assets/readme/sleep.gif"><img src="assets/readme/sleep.gif" width="240" alt="打盹动图"></a><br><strong>打盹</strong><br>歪头闭眼，点一下就叫醒。</td>
+  </tr>
+  <tr>
+    <td width="33%" valign="top"><a href="assets/readme/fetch.gif"><img src="assets/readme/fetch.gif" width="240" alt="接球动图"></a><br><strong>接球</strong><br>扔出小球，柴犬叼回来。</td>
+    <td width="33%" valign="top"><a href="assets/readme/wandering.gif"><img src="assets/readme/wandering.gif" width="240" alt="找自由动图"></a><br><strong>找自由（Wandering）</strong><br>翻过窗口，沿屏幕边缘探索。</td>
+    <td width="33%" valign="top"><a href="assets/readme/tasks.gif"><img src="assets/readme/tasks.gif" width="240" alt="Codex 任务状态动图"></a><br><strong>Codex 任务状态</strong><br>查看待回复、待批准和已完成的任务。</td>
+  </tr>
+</table>
 
-![柴犬从屏幕边缘探头并眨眼](assets/readme/peek.gif)
-
-**桌面停驻。** 点一下柴犬，它就趴到桌面上，摇着卷尾巴，眼睛跟着你的光标转。
-
-![趴在桌面上的柴犬轻轻摇动卷尾](assets/readme/desktop.gif)
-
-**打盹。** 趴着安静待满三分钟，柴犬会歪头闭眼。也可以从菜单选「打个盹」，点一下就能叫醒它。
-
-![柴犬慢慢歪头，闭上眼睛睡着了](assets/readme/sleep.gif)
-
-**接球。** 按住爪边的球，拖到想扔的位置再松手。柴犬会追过去，在落点叼起球，再送回来。它玩的时候，你仍能点击桌面上的其他应用。
-
-![柴犬在桌面追球，叼起球后送回起投点](assets/readme/fetch.gif)
-
-**找自由（Wandering）。** 柴犬会沿当前高度朝前走。遇到露出侧边的应用窗口，它可以从近侧爬上去，穿过窗顶，从另一侧下来，再继续走。它还会沿显示器四边绕行。把狗拖到新位置，松手后它会接着走。动图为加速回放。
-
-![柴犬翻过应用窗口，继续沿屏幕边缘行走](assets/readme/wandering.gif)
+点击动图可查看大图。Wandering 为加速回放，任务列表使用示例数据。
 
 ## 可选的 Codex 状态提醒
 

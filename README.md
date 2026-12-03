@@ -12,29 +12,24 @@ Choose **black and tan, golden, or white**. Right-click your Shiba to switch coa
 
 ![Three Shibas in brown berets, from left to right: black and tan, golden, and white](assets/readme/coats.png)
 
-## Five things your Shiba can do
+## Your Shiba at a glance
 
 These demos show the **macOS 0.7.3 preview** on an illustrated desktop. The public Mac download is **0.6.1**, with edge peeking, desktop resting, and Codex status. Napping, desktop fetch, and Wandering are shown here from the newer preview.
 
-**Peek.** Your Shiba rests at the screen edge. Hover over its face to see it blink and peek a little farther out.
+<table>
+  <tr>
+    <td width="33%" valign="top"><a href="assets/readme/peek.gif"><img src="assets/readme/peek.gif" width="240" alt="Peek animated preview"></a><br><strong>Peek</strong><br>Hover to peek out and blink.</td>
+    <td width="33%" valign="top"><a href="assets/readme/desktop.gif"><img src="assets/readme/desktop.gif" width="240" alt="Rest on the desktop animated preview"></a><br><strong>Rest on the desktop</strong><br>Click to settle down beside your work.</td>
+    <td width="33%" valign="top"><a href="assets/readme/sleep.gif"><img src="assets/readme/sleep.gif" width="240" alt="Take a nap animated preview"></a><br><strong>Take a nap</strong><br>Click your sleeping Shiba to wake it up.</td>
+  </tr>
+  <tr>
+    <td width="33%" valign="top"><a href="assets/readme/fetch.gif"><img src="assets/readme/fetch.gif" width="240" alt="Play fetch animated preview"></a><br><strong>Play fetch</strong><br>Throw the ball and get it back.</td>
+    <td width="33%" valign="top"><a href="assets/readme/wandering.gif"><img src="assets/readme/wandering.gif" width="240" alt="Wandering animated preview"></a><br><strong>Wandering</strong><br>Explore windows and screen edges.</td>
+    <td width="33%" valign="top"><a href="assets/readme/tasks.gif"><img src="assets/readme/tasks.gif" width="240" alt="Codex task status animated preview"></a><br><strong>Codex task status</strong><br>See replies, approvals, and finished tasks.</td>
+  </tr>
+</table>
 
-![The Shiba peeks out from the edge and blinks](assets/readme/peek.gif)
-
-**Rest on the desktop.** Click the dog and it settles beside your work. Its tail wags and its eyes follow your cursor.
-
-![The Shiba lies down and gently wags its curled tail](assets/readme/desktop.gif)
-
-**Take a nap.** After three quiet minutes on the desktop, your Shiba tilts its head and closes its eyes. You can also start a nap from its menu. Click the dog to wake it.
-
-![The Shiba tilts its head, closes its eyes, and falls asleep](assets/readme/sleep.gif)
-
-**Play fetch.** Drag the ball from the dog’s paws and release it where you want it to land. Your Shiba chases it, picks it up, and brings it back. You can keep using your other apps while it plays.
-
-![The Shiba chases a ball across the desktop and carries it back](assets/readme/fetch.gif)
-
-**Wandering.** Your Shiba walks straight ahead. When it meets an exposed app window, it can climb up one side, cross the top, and climb down the other. It also walks around the edges of your screen. Drag it to a new spot and it keeps going. The replay is sped up.
-
-![The Shiba climbs across an app window and continues around the screen edges](assets/readme/wandering.gif)
+Click any animation to view it full size. The Wandering clip is sped up. The task list uses sample data.
 
 ## Optional Codex status
 
