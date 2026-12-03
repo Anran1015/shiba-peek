@@ -1,4 +1,4 @@
-# Shiba Peek for Windows · 0.1.1 preview
+# Shiba Peek for Windows · 0.1.2 preview
 
 Extract the whole ZIP and open **ShibaPeek.exe**. Keep the **Heads** folder beside the executable. This unsigned preview targets Windows 11 with .NET Framework 4.8 and uses the primary display.
 

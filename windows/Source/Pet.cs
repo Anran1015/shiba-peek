@@ -30,9 +30,11 @@ namespace ShibaPeek {
         readonly Dictionary<string,BitmapSource> images=new Dictionary<string,BitmapSource>();
         readonly Dictionary<string,BitmapSource> frames=new Dictionary<string,BitmapSource>();
         public Art(string coat) { prefix=coat=="black"?"":coat+"-"; }
-        public BitmapSource Image(string name) {
+        public BitmapSource Image(string name) { return Load(prefix + name); }
+        public BitmapSource SleepMarks(bool mirrored) { return Load(mirrored ? "sleep-marks-left" : "sleep-marks"); }
+        BitmapSource Load(string name) {
             BitmapSource value; if(images.TryGetValue(name,out value)) return value;
-            var file=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Heads",prefix+name+".png");
+            var file=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Heads",name+".png");
             var bitmap=new BitmapImage(); bitmap.BeginInit();bitmap.CacheOption=BitmapCacheOption.OnLoad;
             bitmap.UriSource=new Uri(file);bitmap.EndInit(); bitmap.Freeze(); return images[name]=bitmap;
         }
@@ -47,6 +49,8 @@ namespace ShibaPeek {
         readonly Image fur=new Image(), lids=new Image(), backing=new Image(), pupils=new Image();
         readonly Border bubble=new Border{Background=Brushes.White,CornerRadius=new CornerRadius(7),Padding=new Thickness(5,1,5,1)};
         readonly TextBlock sign=new TextBlock{FontSize=15,FontWeight=FontWeights.Bold,HorizontalAlignment=HorizontalAlignment.Center};
+        readonly Image sleepMarks = new Image { IsHitTestVisible = false, Stretch = Stretch.Fill, Visibility = Visibility.Hidden };
+        readonly TranslateTransform sleepDrift = new TranslateTransform();
         readonly Nap nap = new Nap();
         bool tasksActive;
         readonly Stopwatch clock=Stopwatch.StartNew(); readonly DispatcherTimer animation=new DispatcherTimer(),poll=new DispatcherTimer();
@@ -69,6 +73,8 @@ namespace ShibaPeek {
             art=new Art(coat); Content=scene;scene.ClipToBounds=true;scene.Children.Add(dog);scene.Children.Add(bubble);bubble.Child=sign;
             dog.RenderTransformOrigin=new Point(.5,.5);foreach(var im in new[]{fur,backing,pupils,lids}){ im.Stretch=Stretch.Fill; RenderOptions.SetBitmapScalingMode(im,BitmapScalingMode.HighQuality); }
             dog.Children.Add(fur);dog.Children.Add(backing);dog.Children.Add(pupilsClip);pupilsClip.Children.Add(pupils);dog.Children.Add(lids);
+            sleepMarks.RenderTransform = sleepDrift;
+            dog.Children.Add(sleepMarks);
             dog.MouseEnter+=(s,e)=>{if(!held){hover=true; blinkStart=clock.Elapsed.TotalMilliseconds;LayoutPet();}};
             MouseLeave+=(s,e)=>Dispatcher.BeginInvoke(new Action(()=>{if(!held && !IsMouseOver && !ContextMenu.IsOpen){hover=false;LayoutPet();}}));
             dog.MouseLeftButtonDown+=Down;dog.MouseMove+=Move;dog.MouseLeftButtonUp+=Up;
@@ -101,6 +107,12 @@ namespace ShibaPeek {
         void RenderDog() {
             var elapsed=clock.Elapsed.TotalMilliseconds;bool motion=SystemParameters.ClientAreaAnimation;
             nap.Advance(elapsed, desktop && card == null && !(held && dragged), tasksActive, motion);
+            bool showMarks = desktop && nap.Frame == 8;
+            sleepMarks.Visibility = showMarks ? Visibility.Visible : Visibility.Hidden;
+            if (showMarks) {
+                sleepMarks.Source = art.SleepMarks(left);
+                sleepDrift.Y = motion ? -dog.Height * 0.01 * (1 - Math.Cos(2 * Math.PI * elapsed / 2600)) : 0;
+            }
             if (desktop && nap.Frame > 0) {
                 int tile = nap.Frame - 1;
                 fur.Source = art.Tile(left ? "full-nap-left" : "full-nap", tile % 4, tile / 4, 4, 2);

@@ -94,7 +94,6 @@ final class PetModel: ObservableObject {
     private var napRequested = false
     private var lastRestTick: TimeInterval?
     private var napLevel: Double = 0
-    private(set) var napSince: TimeInterval = 0
     private var motionSubscription: AnyCancellable?
 
     enum Edge: String { case left, right }
@@ -162,7 +161,6 @@ final class PetModel: ObservableObject {
         // A menu action can arrive immediately after a tracking tick. Show its first frame now.
         if sleeping && napRequested { napLevel = max(napLevel, 1.0 / 8) }
         let next = Int((napLevel * 8).rounded())
-        if next == 8 && napFrame < 8 { napSince = now }
         if napFrame != next { napFrame = next }
     }
 

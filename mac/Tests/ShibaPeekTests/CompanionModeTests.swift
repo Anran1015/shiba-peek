@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import Testing
 @testable import ShibaPeek
 
@@ -90,6 +91,43 @@ struct CompanionModeTests {
         #expect(pet.napFrame > 0)
         for tick in 1...20 { pet.advanceNap(at: 100 + Double(tick) * 0.05) }
         #expect(pet.napFrame == 8)
+    }
+
+    @Test(arguments: [PetModel.Edge.left, .right], [false, true])
+    func sleepingPetRendersThreeLetters(_ edge: PetModel.Edge, _ still: Bool) throws {
+        let pet = PetModel(preferences: nil, taskStatusEnabled: true)
+        pet.connected = true
+        pet.threads = [TestFixtures.activity(id: "pending", status: .awaitingApproval, startedAt: nil)]
+        pet.edge = edge
+        pet.resize(to: PetModel.scaleRange.lowerBound)
+        pet.reduceMotion = still
+        pet.selectCoat(.black)
+        pet.toggleNap(at: 100)
+        for tick in 1...25 { pet.advanceNap(at: 100 + Double(tick) * 0.05) }
+        #expect(pet.napFrame == 8 && pet.badgeNumber == 1)
+
+        let renderer = ImageRenderer(content: PetScene(model: pet))
+        renderer.scale = 3
+        let scene = try #require(renderer.cgImage)
+        let rect = pet.petRect
+        let crop = CGRect(x: rect.minX * 3, y: (pet.size.height - rect.maxY) * 3,
+                          width: rect.width * 3, height: rect.height * 3).integral
+        let sprite = NSBitmapImageRep(cgImage: try #require(scene.cropping(to: crop)))
+        for (x, y) in [(152, 66), (177, 43), (205, 20)] {
+            let centerX = edge == .left ? 330 - x : x
+            var ink = 0
+            var outline = 0
+            for px in (centerX - 11)...(centerX + 11) {
+                for py in (y - 11)...(y + 11) {
+                    let color = sprite.colorAt(x: px * sprite.pixelsWide / 330,
+                                               y: py * sprite.pixelsHigh / 189)?.usingColorSpace(.sRGB)
+                    guard let c = color, c.alphaComponent > 0.8 else { continue }
+                    if max(c.redComponent, c.greenComponent, c.blueComponent) < 0.62 { ink += 1 }
+                    if c.redComponent > 0.9 && c.greenComponent > 0.88 { outline += 1 }
+                }
+            }
+            #expect(ink > 12 && outline > 8, "Missing sleep letter near (\(x), \(y)), ink=\(ink), outline=\(outline)")
+        }
     }
 
     @Test func onlyAParkedDogNapsAndTouchWakesIt() {

@@ -59,7 +59,7 @@ internal static class NapSmoke {
 
     [STAThread] static void Main() {
         var app = Assembly.LoadFrom(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ShibaPeek.exe"));
-        Check(app.GetName().Version == new Version(0, 1, 1, 0), "Wrong Windows executable version");
+        Check(app.GetName().Version == new Version(0, 1, 2, 0), "Wrong Windows executable version");
         var application = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         var window = (Window)Activator.CreateInstance(app.GetType("ShibaPeek.PetWindow"), true);
         try {
@@ -80,6 +80,23 @@ internal static class NapSmoke {
                 Check(Path.GetFileName(((BitmapImage)image.Source).UriSource.LocalPath)==sheet, "Sleep sprite " + sheet);
                 Check(image.SourceRect==new Int32Rect(990,189,330,189), "Last closed-eye frame");
                 Check(((Image)Field(window,"lids")).Visibility==Visibility.Hidden, "Awake eyes on sleeping dog");
+                var marks = (Image)Field(window,"sleepMarks");
+                string expectedMarks = left ? "sleep-marks-left.png" : "sleep-marks.png";
+                Check(marks.IsVisible && !marks.IsHitTestVisible && Path.GetFileName(((BitmapImage)marks.Source).UriSource.LocalPath)==expectedMarks, "Sleep letters overlay");
+                // Sample the painted WPF surface at each glyph, after the dog's horizontal transform.
+                var dogView = (Grid)Field(window,"dog");
+                window.UpdateLayout();
+                var rendered = new RenderTargetBitmap((int)Math.Ceiling(window.Width * 2), (int)Math.Ceiling(window.Height * 2), 192, 192, System.Windows.Media.PixelFormats.Pbgra32);
+                rendered.Render((UIElement)window.Content);
+                foreach (var center in new[] {new Point(152,66), new Point(177,43), new Point(205,20)}) {
+                    var point = marks.TranslatePoint(new Point(center.X * dogView.ActualWidth / 330, center.Y * dogView.ActualHeight / 189), (UIElement)window.Content);
+                    var pixels = new byte[9*9*4];
+                    rendered.CopyPixels(new Int32Rect((int)(point.X*2)-4,(int)(point.Y*2)-4,9,9),pixels,9*4,0);
+                    int ink = 0;
+                    for (int j=0;j<pixels.Length;j+=4)
+                        if (pixels[j+3]>205 && Math.Abs(pixels[j+2]-97)<22 && Math.Abs(pixels[j+1]-71)<22) ink++;
+                    Check(ink>3,"Visible sleep letter at " + center);
+                }
                 Tasks(window,app,"Reply","Running","Done");
                 Check(sign.Text=="1" && Frame(window)==8, "Pending input during nap");
                 Tasks(window,app,"Done");
@@ -90,7 +107,7 @@ internal static class NapSmoke {
                         dog.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice,Environment.TickCount,MouseButton.Left){RoutedEvent=button});
                 } else Click(window,"叫醒柴犬");
                 WaitFor(window, () => Frame(window)==0, "Wake action");
-                Check(sign.Text=="✓" && Field(window,"card")==null,"Waking should keep the badge and card state");
+                Check(!marks.IsVisible && sign.Text=="✓" && Field(window,"card")==null,"Waking should keep the badge and card state");
                 Console.WriteLine("PASS " + sheet + ": nap, live badge changes, wake");
             }
             var timer = Activator.CreateInstance(app.GetType("ShibaPeek.Nap"),true);

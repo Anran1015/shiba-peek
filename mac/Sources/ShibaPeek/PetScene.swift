@@ -18,7 +18,7 @@ struct PetScene: View {
                 } else if model.pose == .full && model.napFrame > 0 {
                     Image(decorative: HeadArtwork.napSprite(coat: model.coat, frame: model.napFrame, mirrored: model.walkMirrored).cgImage!, scale: 3)
                         .interpolation(.high).resizable()
-                        .overlay { if model.napFrame == 8 { SleepLetters(still: model.reduceMotion, mirrored: model.walkMirrored, started: model.napSince) } }
+                        .overlay { if model.napFrame == 8 { SleepMarks(still: model.reduceMotion, mirrored: model.walkMirrored) } }
                 } else {
                     ShibaArt(pose: model.pose, coat: model.coat, wag: !model.reduceMotion, blink: model.blink, gaze: model.gaze)
                 }
@@ -62,26 +62,24 @@ struct PetScene: View {
     }
 }
 
-private struct SleepLetters: View {
-    var still: Bool
-    var mirrored: Bool
-    var started: TimeInterval
+private struct SleepMarks: View {
+    let still: Bool
+    let mirrored: Bool
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 0.1, paused: still)) { _ in
-            Canvas { context, size in
-                for i in 0..<3 {
-                    let elapsed = (ProcessInfo.processInfo.systemUptime - started) - Double(i) * 0.89
-                    let phase = still ? (i == 0 ? 0.5 : -1) : elapsed.truncatingRemainder(dividingBy: 3.76) / 2.5
-                    guard phase >= 0, phase < 1 else { continue }
-                    var layer = context
-                    layer.opacity = min(1, min(phase / 0.18, (1 - phase) / 0.28)) * 0.78
-                    layer.translateBy(x: size.width * (141 + 42 * phase) / 330, y: size.height * (61 - 48 * phase) / 189)
-                    if mirrored { layer.scaleBy(x: -1, y: 1) }
-                    layer.draw(Text("z").font(.system(size: size.height * (0.055 + 0.025 * phase), weight: .semibold, design: .rounded)).foregroundColor(.secondary), at: .zero)
-                }
+        let asset = HeadArtwork.image(mirrored ? "sleep-marks-left" : "sleep-marks")
+        let marks = Image(decorative: asset.cgImage!, scale: 3).interpolation(.high).resizable()
+        GeometryReader { area in
+            if still {
+                marks
+            } else {
+                marks.phaseAnimator([false, true]) { image, raised in
+                    image.offset(y: raised ? -area.size.height * 0.02 : 0)
+                } animation: { _ in .easeInOut(duration: 1.3) }
             }
-        }.allowsHitTesting(false).accessibilityHidden(true)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
