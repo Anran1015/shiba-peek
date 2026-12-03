@@ -26,12 +26,13 @@ resources.mkdir(parents=True, exist_ok=True)
 shutil.copy2(binary_dir / "ShibaPeek", macos / "ShibaPeek")
 shutil.copy2(root / "tools/shiba_status_hook.py", resources)
 shutil.copytree(root / "Sources/ShibaPeek/Heads", resources / "Heads", dirs_exist_ok=True)
+shutil.copytree(root / "Sources/ShibaPeek/Games", resources / "Games", dirs_exist_ok=True)
 shutil.copytree(root / "Notices", resources / "Notices", dirs_exist_ok=True)
 with open(app / "Contents/Info.plist", "wb") as f:
     plistlib.dump({
         "CFBundleExecutable": "ShibaPeek", "CFBundleIdentifier": "local.anran.shibapeek",
         "CFBundleName": "Shiba Peek", "CFBundleDisplayName": "Shiba Peek",
-        "CFBundleVersion": "9", "CFBundleShortVersionString": "0.6.1",
+        "CFBundleVersion": "19", "CFBundleShortVersionString": "0.7.4",
         "CFBundlePackageType": "APPL", "LSMinimumSystemVersion": "14.0",
         "LSUIElement": True, "NSHighResolutionCapable": True, "CFBundleIconFile": "AppIcon",
     }, f)

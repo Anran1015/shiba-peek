@@ -9,7 +9,10 @@ struct NativeSnapshot {
 actor NativeActivityReader {
     private let questions = QuestionCache()
 
-    func snapshot() -> NativeSnapshot? { NativeStateMonitor.read(questions: questions) }
+    func snapshot() -> NativeSnapshot? {
+        guard !Task.isCancelled else { return nil }
+        return NativeStateMonitor.read(questions: questions)
+    }
 }
 
 /// Newer desktop builds no longer run the legacy IPC listener. Read their
@@ -25,7 +28,9 @@ enum NativeStateMonitor {
               let history = ReadOnlyDB(home.appendingPathComponent("thread_history_1.sqlite")) else { return nil }
         let hasRollout = catalog.rows("SELECT rollout_path FROM threads LIMIT 0") != nil && history.rows("SELECT rollout_byte_offset FROM thread_turns LIMIT 0") != nil
         let pathColumn = hasRollout ? "rollout_path" : "NULL"
-        let rows = catalog.rows("SELECT id,title,cwd," + pathColumn + " FROM threads WHERE archived=0 AND attached_thread_parent_id IS NULL AND (agent_path IS NULL OR agent_path='') ORDER BY updated_at DESC LIMIT 500")
+        // Newer catalogs keep the user-visible name separately from the initial title.
+        let nameColumn = catalog.rows("SELECT name FROM threads LIMIT 0") == nil ? "NULL" : "name"
+        let rows = catalog.rows("SELECT id,title,cwd," + pathColumn + "," + nameColumn + " FROM threads WHERE archived=0 AND attached_thread_parent_id IS NULL AND (agent_path IS NULL OR agent_path='') ORDER BY updated_at DESC LIMIT 500")
         guard let rows else { return nil }
         questions.retain(threads: Set(rows.compactMap { $0[0] }))
         let hasItems = history.rows("SELECT turn_id FROM thread_turns LIMIT 0") != nil && history.rows("SELECT item_json FROM thread_items LIMIT 0") != nil
@@ -72,14 +77,18 @@ enum NativeStateMonitor {
                time >= (started?.timeIntervalSince1970 ?? 0) - 2,
                hookApplies(event, to: turn[3], updatedAt: time),
                let pending = event["pending"] as? [String: String], !pending.isEmpty {
-                needsApproval = needsApproval || pending.contains { $0.value == "approval" && !tools.finished.contains($0.key) }
+                let approvalIDs = Set(event["approval_calls"] as? [String] ?? [])
+                needsApproval = needsApproval || pending.contains { call, kind in
+                    let correlated = approvalIDs.contains(call) || call.hasPrefix("call_") || call.hasPrefix("call-") || UUID(uuidString: call) != nil
+                    return kind == "approval" && correlated && !tools.finished.contains(call)
+                }
                 if pending.contains(where: { call, kind in
                     (kind == "input" && !tools.finished.contains(call)) || (kind == "inputAsync" && !questionState.calls.contains(call))
                 }) { status = .awaitingFeedback }
             }
             if needsApproval { status = .awaitingApproval }
             guard status != .idle else { continue }
-            result.append(.init(id: id, title: row[1] ?? "Codex 任务", cwd: row[2], status: status,
+            result.append(.init(id: id, title: CodexThreadActivity.displayTitle(name: row[4], title: row[1]), cwd: row[2], status: status,
                                 work: nil, turnStartedAt: started, turnCompletedAt: completed, updatedAt: completed ?? started))
         }
         questions.activeTools.retain(active:active)

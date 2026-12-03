@@ -67,35 +67,59 @@ enum ShibaPeekMain {
 
 @MainActor
 final class PetAppDelegate: NSObject, NSApplicationDelegate {
-    private var client: CodexDesktopIPCClient!
+    private var client: CodexDesktopIPCClient?
+    private var taskSubscriptions = Set<AnyCancellable>()
     private var model: PetModel!
     private var petWindow: PetWindow!
     private var item: NSStatusItem!
     private var subscriptions = Set<AnyCancellable>()
-    private var visible = true
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        client = CodexDesktopIPCClient(initialTargets: ThreadCatalog.recentTargets(), nativeFallback: true)
-        model = PetModel(client: client)
+        model = PetModel()
         petWindow = PetWindow(model: model)
         petWindow.orderFrontRegardless()
         setupMenu()
-        client.$activeThreads.combineLatest(client.$isConnected).sink { [weak self] threads, connected in
-            guard let self else { return }
-            let needs = threads.filter { $0.status.requiresAttention }.count
-            let done = threads.contains { $0.status == .awaitingReview }
-            self.item.button?.title = needs > 0 ? " \(needs)" : (done ? " ✓" : "")
-            self.item.button?.toolTip = connected ? "Shiba Peek · 已连接 Codex" : "Shiba Peek · 正在连接 Codex"
+        observeTaskStatus(for: model)
+        model.$threads.combineLatest(model.$connected, model.$taskStatusEnabled, model.$demo).sink { [weak self] threads, connected, enabled, demo in
+            guard let button = self?.item.button else { return }
+            button.title = PetTaskBadge(threads: threads, connected: connected, enabled: enabled, demo: demo).menuSuffix
+            button.toolTip = enabled ? (connected ? "Shiba Peek · 已连接 Codex" : "Shiba Peek · 正在连接 Codex") : "柴犬桌宠"
         }.store(in: &subscriptions)
-        client.connect()
+    }
+
+    func observeTaskStatus(for pet: PetModel, makeClient: @escaping @MainActor () -> CodexDesktopIPCClient = {
+        CodexDesktopIPCClient(initialTargets: ThreadCatalog.recentTargets(), nativeFallback: true)
+    }) {
+        pet.$taskStatusEnabled.removeDuplicates().sink { [weak self, weak pet] enabled in
+            guard let self, let pet else { return }
+            self.configureMonitoring(enabled, pet: pet, makeClient: makeClient)
+        }.store(in: &subscriptions)
+    }
+
+    private func configureMonitoring(_ enabled: Bool, pet: PetModel, makeClient: @MainActor () -> CodexDesktopIPCClient) {
+        taskSubscriptions.removeAll()
+        client?.stop()
+        client = nil
+        guard enabled else { return }
+        let monitor = makeClient()
+        client = monitor
+        monitor.$activeThreads.assign(to: \.threads, on: pet).store(in: &taskSubscriptions)
+        monitor.$isConnected.assign(to: \.connected, on: pet).store(in: &taskSubscriptions)
+        monitor.$status.assign(to: \.connectionText, on: pet).store(in: &taskSubscriptions)
+        monitor.$attentionAvailable.assign(to: \.attentionAvailable, on: pet).store(in: &taskSubscriptions)
+        monitor.connect()
     }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        visible = true; petWindow.orderFrontRegardless(); return false
+        if let game = petWindow.fetchGame { game.present() } else { petWindow.orderFrontRegardless() }
+        return false
     }
     private func setupMenu() {
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        item.button?.image = NSImage(systemSymbolName: "pawprint.fill", accessibilityDescription: "Shiba Peek")
+        item.button?.image = PetMenuIcon.image()
         let menu = NSMenu()
+        let setting = petWindow.makeTaskSetting()
+        menu.addItem(setting)
+        menu.addItem(.separator())
         let title = menu.addItem(withTitle: "Shiba Peek", action: nil, keyEquivalent: "")
         model.$coat.sink { title.title = "Shiba Peek · " + $0.title }.store(in: &subscriptions)
         let placement = NSMenuItem(title: "停在桌面", action: #selector(togglePet), keyEquivalent: "")
@@ -104,7 +128,17 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate {
         model.$presentation.sink { state in
             placement.title = state == .docked ? "停在桌面" : "回到屏幕边缘"
         }.store(in: &subscriptions)
-        add("查看任务", #selector(showTasks), to: menu)
+        let roam = petWindow.makeRoamingItem()
+        roam.target = self
+        roam.action = #selector(toggleRoaming)
+        menu.addItem(roam)
+        model.$roaming.sink { roam.state = $0 ? .on : .off }.store(in: &subscriptions)
+        let fetchItem = petWindow.makeFetchItem()
+        menu.addItem(fetchItem)
+        petWindow.fetchModeChanged = { fetchItem.title = $0 ? "结束接球" : "接球" }
+        let napItem = petWindow.makeNapItem()
+        menu.addItem(napItem)
+        model.$napFrame.map { $0 > 0 }.removeDuplicates().sink { napItem.title = $0 ? "叫醒柴犬" : "打个盹" }.store(in: &subscriptions)
         add("贴在屏幕左边", #selector(dockLeft), to: menu)
         add("贴在屏幕右边", #selector(dockRight), to: menu)
         add("显示 / 隐藏", #selector(toggleVisible), to: menu)
@@ -119,6 +153,10 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate {
         demoItem.submenu = demo; menu.addItem(demoItem)
         menu.addItem(.separator())
         add("退出", #selector(quit), to: menu, key: "q")
+        model.$taskStatusEnabled.sink { enabled in
+            setting.state = enabled ? .on : .off
+            demoItem.isHidden = !enabled
+        }.store(in: &subscriptions)
         item.menu = menu
     }
     private func add(_ title: String, _ action: Selector, to menu: NSMenu, key: String = "") {
@@ -126,26 +164,30 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate {
         i.target = self; menu.addItem(i)
     }
     @objc private func togglePet() {
+        petWindow.fetchGame?.close()
         if model.isOnDesktop { model.dock() } else { model.stayOnDesktop() }
-        visible = true
         petWindow.orderFrontRegardless()
     }
-    @objc private func showTasks() {
-        model.openTasks()
-        visible = true
+    @objc private func toggleRoaming() {
+        petWindow.fetchGame?.close()
+        model.toggleRoaming()
         petWindow.orderFrontRegardless()
     }
-    @objc private func dockLeft() { model.dock(.left) }
-    @objc private func dockRight() { model.dock(.right) }
+    @objc private func dockLeft() { petWindow.fetchGame?.close(); model.dock(.left) }
+    @objc private func dockRight() { petWindow.fetchGame?.close(); model.dock(.right) }
     @objc private func toggleVisible() {
-        visible.toggle()
-        if visible { petWindow.orderFrontRegardless() } else { petWindow.orderOut(nil) }
+        if petWindow.isVisible || petWindow.fetchGame != nil {
+            petWindow.fetchGame?.close()
+            petWindow.orderOut(nil)
+        } else {
+            petWindow.orderFrontRegardless()
+        }
     }
     @objc private func startDemo(_ sender: NSMenuItem) {
         if let raw = sender.representedObject as? String { model.demonstrate(PetMood(rawValue: raw)) }
     }
     @objc private func stopDemo() {
-        model.demo = nil; model.threads = client.activeThreads; model.connected = client.isConnected
+        model.demo = nil
     }
     @objc private func quit() { NSApplication.shared.terminate(nil) }
 }
@@ -154,7 +196,7 @@ struct PreviewSheet: View {
     private let model: PetModel
 
     init() {
-        let sample = PetModel(preferences: nil)
+        let sample = PetModel(preferences: nil, taskStatusEnabled: true)
         sample.reduceMotion = true
         sample.selectCoat(.white)
         sample.edge = .right

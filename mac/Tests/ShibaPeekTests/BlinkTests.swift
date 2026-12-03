@@ -9,7 +9,7 @@ struct BlinkTests {
     @Test(arguments: PetCoat.allCases, [PetModel.Edge.left, .right])
     func faceEntryPlaysOnceAtTheEdgeAndOnTheDesktop(_ coat: PetCoat, _ edge: PetModel.Edge) async throws {
         _ = NSApplication.shared
-        let model = PetModel(preferences: nil)
+        let model = PetModel(preferences: nil, taskStatusEnabled: true)
         model.reduceMotion = false
         model.selectCoat(coat)
         model.edge = edge
@@ -53,7 +53,7 @@ struct BlinkTests {
     }
 
     @Test func reducedMotionStopsAndSuppressesBlink() async throws {
-        let model = PetModel(preferences: nil)
+        let model = PetModel(preferences: nil, taskStatusEnabled: true)
         model.reduceMotion = false
         model.updateFaceHover(true)
         #expect(model.blink != nil)

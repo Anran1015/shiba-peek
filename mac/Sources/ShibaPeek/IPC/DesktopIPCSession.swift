@@ -44,6 +44,13 @@ final class DesktopIPCSession {
         attemptConnection()
     }
 
+    func stop() {
+        cancelReconnect()
+        transport.onEvent = nil
+        transport.disconnect()
+        resetConnection()
+    }
+
     func send(_ message: [String: Any]) {
         do {
             transport.send(try DesktopIPCFrameDecoder.encode(message))

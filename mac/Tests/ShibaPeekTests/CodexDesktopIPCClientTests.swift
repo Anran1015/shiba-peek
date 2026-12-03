@@ -201,7 +201,7 @@ struct CodexDesktopIPCClientTests {
 }
 
 @MainActor
-private final class FakeDesktopIPCTransport: DesktopIPCTransporting {
+final class FakeDesktopIPCTransport: DesktopIPCTransporting {
     var onEvent: ((DesktopIPCTransportEvent) -> Void)?
     private(set) var connectPaths: [String] = []
     private(set) var sentData: [Data] = []

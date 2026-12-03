@@ -11,9 +11,20 @@ struct PetScene: View {
                     .position(x: model.cardRect.midX, y: model.size.height - model.cardRect.midY)
                     .transition(.opacity.combined(with: .offset(x: model.edge == .right ? 15 : -15)))
             }
-            ShibaArt(pose: model.pose, coat: model.coat, wag: !model.reduceMotion, blink: model.blink, gaze: model.gaze)
+            Group {
+                if model.roaming {
+                    Image(decorative: model.roamingBitmap.cgImage!, scale: 3)
+                        .interpolation(.high).resizable()
+                } else if model.pose == .full && model.napFrame > 0 {
+                    Image(decorative: HeadArtwork.napSprite(coat: model.coat, frame: model.napFrame, mirrored: model.walkMirrored).cgImage!, scale: 3)
+                        .interpolation(.high).resizable()
+                        .overlay { if model.napFrame == 8 { SleepLetters(still: model.reduceMotion, mirrored: model.walkMirrored, started: model.napSince) } }
+                } else {
+                    ShibaArt(pose: model.pose, coat: model.coat, wag: !model.reduceMotion, blink: model.blink, gaze: model.gaze)
+                }
+            }
                 .frame(width: model.petRect.width, height: model.petRect.height)
-                .scaleEffect(x: model.edge == .left ? -1 : 1, y: 1)
+                .scaleEffect(x: model.walkMirrored ? -1 : 1, y: model.roaming && model.walkInverted ? -1 : 1)
                 .contentShape(Rectangle())
                 .onTapGesture { model.tap() }
                 .gesture(DragGesture(minimumDistance: 5, coordinateSpace: .global)
@@ -26,7 +37,9 @@ struct PetScene: View {
                 .accessibilityAction(named: Text("桌宠设置")) { model.window?.showPetMenu() }
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAction { model.tap() }
-                .accessibilityAction(named: Text("查看任务")) { model.openTasks() }
+                .accessibilityActions {
+                    if model.taskStatusEnabled { Button("查看任务") { model.openTasks() } }
+                }
                 .accessibilityAction(named: Text("回到屏幕边缘")) { model.dock() }
                 .position(x: model.petRect.midX, y: model.size.height - model.petRect.midY)
                 .help(model.statusLabel + (" · " + model.faceAction))
@@ -49,10 +62,39 @@ struct PetScene: View {
     }
 }
 
+private struct SleepLetters: View {
+    var still: Bool
+    var mirrored: Bool
+    var started: TimeInterval
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 0.1, paused: still)) { _ in
+            Canvas { context, size in
+                for i in 0..<3 {
+                    let elapsed = (ProcessInfo.processInfo.systemUptime - started) - Double(i) * 0.89
+                    let phase = still ? (i == 0 ? 0.5 : -1) : elapsed.truncatingRemainder(dividingBy: 3.76) / 2.5
+                    guard phase >= 0, phase < 1 else { continue }
+                    var layer = context
+                    layer.opacity = min(1, min(phase / 0.18, (1 - phase) / 0.28)) * 0.78
+                    layer.translateBy(x: size.width * (141 + 42 * phase) / 330, y: size.height * (61 - 48 * phase) / 189)
+                    if mirrored { layer.scaleBy(x: -1, y: 1) }
+                    layer.draw(Text("z").font(.system(size: size.height * (0.055 + 0.025 * phase), weight: .semibold, design: .rounded)).foregroundColor(.secondary), at: .zero)
+                }
+            }
+        }.allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+
 struct StatusBubble: View {
     let mood: PetMood
     var number = 0
-    private var tint: Color { mood == .attention ? Color(red: 0.83, green: 0.33, blue: 0.17) : Color(red: 0.20, green: 0.52, blue: 0.38) }
+    private var bubbleColor: Color {
+        switch mood {
+        case .attention: return Color(red: 0.83, green: 0.33, blue: 0.17)
+        case .complete: return Color(red: 0.16, green: 0.62, blue: 0.29)
+        default: return .white
+        }
+    }
     var body: some View {
         VStack(spacing: -1) {
             Group {
@@ -62,9 +104,7 @@ struct StatusBubble: View {
                         .font(.system(size: 10, weight: .bold, design: .rounded)).foregroundStyle(.white)
                 case .complete:
                     Image(systemName: "checkmark")
-                        .font(.system(size: 13, weight: .bold)).foregroundStyle(.white)
-                        .frame(width: 21, height: 21)
-                        .background(Color(red: 0.16, green: 0.66, blue: 0.30), in: RoundedRectangle(cornerRadius: 4))
+                        .font(.system(size: 18, weight: .bold)).foregroundStyle(.white)
                 case .working:
                     HStack(spacing: 2) { ForEach(0..<3) { _ in Circle().fill(Color(red: 0.67, green: 0.43, blue: 0.25)).frame(width: 2.5, height: 2.5) } }
                 case .disconnected:
@@ -72,10 +112,11 @@ struct StatusBubble: View {
                 case .idle: EmptyView()
                 }
             }
+            .transaction { $0.animation = nil }
             .frame(maxWidth: .infinity)
             .frame(height: mood == .complete ? 27 : 16)
-            .background(mood == .attention ? tint : Color.white, in: RoundedRectangle(cornerRadius: 7))
-            BubbleTail().fill(mood == .attention ? tint : Color.white).frame(width: 6, height: 4)
+            .background(bubbleColor, in: RoundedRectangle(cornerRadius: 7))
+            BubbleTail().fill(bubbleColor).frame(width: 6, height: 4)
         }
         .shadow(color: .black.opacity(0.10), radius: 4, y: 2)
     }
@@ -95,7 +136,11 @@ struct SessionCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Image(systemName: "pawprint.fill").foregroundStyle(Color(red: 0.70, green: 0.38, blue: 0.20))
+                Image(nsImage: PetMenuIcon.image())
+                    .renderingMode(.template)
+                    .resizable()
+                    .frame(width: 16, height: 16)
+                    .foregroundStyle(Color(red: 0.70, green: 0.38, blue: 0.20))
                 Text("Codex").font(.system(size: 14, weight: .semibold))
                 Spacer()
                 Image(systemName: "minus")
@@ -161,7 +206,9 @@ struct SessionCard: View {
                         Image(systemName: symbol(thread.status))
                             .font(.system(size: 15, weight: .medium)).foregroundStyle(tint(thread.status)).frame(width: 18).padding(.top, 2)
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(thread.title).font(.system(size: 12, weight: .medium)).lineLimit(2).multilineTextAlignment(.leading)
+                            Text(verbatim: thread.title)
+                                .font(.system(size: 12, weight: .medium)).foregroundStyle(.primary)
+                                .lineLimit(2).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                             Text(label(thread.status)).font(.system(size: 10)).foregroundStyle(tint(thread.status))
                         }
                         Spacer(minLength: 0)

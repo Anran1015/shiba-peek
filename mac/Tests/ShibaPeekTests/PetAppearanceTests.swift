@@ -12,7 +12,30 @@ struct PetAppearanceTests {
             prefs.set(saved, forKey: "petScale")
             let restored = PetModel(preferences: prefs)
             #expect(abs(Double(restored.scale) - expected) < 0.0001)
+            let control = PetScaleControl(model: restored)
+            #expect(abs(control.slider.doubleValue - expected / 1.25 * 100) < 0.0001)
+            #expect(prefs.double(forKey: "petScale") == saved)
         }
+    }
+
+    @Test func appearanceControlsCenterOnTheWholeMenu() throws {
+        let model = PetModel(preferences: nil)
+        let coat = PetCoatControl(model: model)
+        let scale = PetScaleControl(model: model)
+        let picker = try #require(coat.subviews.compactMap { $0 as? NSSegmentedControl }.first)
+        let label = try #require(scale.subviews.compactMap { $0 as? NSTextField }.first { $0.stringValue == "大小" })
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 231, height: 100),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        let host = try #require(window.contentView)
+        host.addSubview(coat)
+        host.addSubview(scale)
+        scale.setFrameOrigin(NSPoint(x: 0, y: coat.frame.height))
+        host.layoutSubtreeIfNeeded()
+        let segments = picker.convert(picker.bounds, to: host)
+        let track = scale.slider.convert(scale.slider.bounds, to: host)
+        #expect(segments.minX == track.minX && segments.maxX == track.maxX)
+        #expect(segments.midX == host.bounds.midX && segments.width > 150)
+        #expect(scale.convert(label.alignmentRect(forFrame: label.frame), to: host).minX == track.minX)
     }
 
     @Test(arguments: [PetModel.Edge.left, .right], [PetCoat.white, .golden])
@@ -21,7 +44,7 @@ struct PetAppearanceTests {
         let suite = "ShibaAppearance-" + UUID().uuidString
         let prefs = try #require(UserDefaults(suiteName: suite))
         defer { prefs.removePersistentDomain(forName: suite) }
-        let model = PetModel(preferences: prefs)
+        let model = PetModel(preferences: prefs, taskStatusEnabled: true)
         model.edge = edge
         model.connected = true
         let window = PetWindow(model: model)
@@ -40,32 +63,39 @@ struct PetAppearanceTests {
 
         let menu = window.makePetMenu()
         menu.update()
-        let choice = try #require(menu.item(withTitle: selected.title))
-        #expect(menu.item(withTitle: "黑柴")?.state == .on)
-        menu.performActionForItem(at: menu.index(of: choice))
+        #expect(menu.items.first?.title == "显示 Codex 任务状态")
+        #expect(menu.items[1].isSeparatorItem)
+        let coatView = try #require(menu.items.compactMap { $0.view as? PetCoatControl }.first)
+        let switcher = try #require(coatView.subviews.compactMap { $0 as? NSSegmentedControl }.first)
+        let coats = Array(PetCoat.allCases)
+        #expect(switcher.segmentCount == 3 && switcher.selectedSegment == coats.firstIndex(of: .black))
+        switcher.selectedSegment = try #require(coats.firstIndex(of: selected))
+        #expect(switcher.sendAction(switcher.action, to: switcher.target))
         #expect(model.coat == selected)
-        #expect(window.makePetMenu().item(withTitle: selected.title)?.state == .on)
+        let rebuilt = try #require(window.makePetMenu().items.compactMap { $0.view as? PetCoatControl }.first)
+        #expect(rebuilt.subviews.compactMap { $0 as? NSSegmentedControl }.first?.selectedSegment == coats.firstIndex(of: selected))
         let sizeItem = try #require(menu.items.first { $0.view is PetScaleControl })
         let slider = try #require((sizeItem.view as? PetScaleControl)?.slider)
         #expect(sizeItem.isEnabled && slider.isContinuous)
-        #expect(slider.minValue == 125 && slider.maxValue == 250 && slider.doubleValue == 150)
+        #expect(slider.minValue == 100 && slider.maxValue == 200 && slider.doubleValue == 120)
         func adjust(_ value: Double) {
             slider.doubleValue = value
             #expect(slider.sendAction(slider.action, to: slider.target))
-            #expect(abs(model.scale * 100 - value) < 0.001)
+            #expect(abs(model.scale - value / 100 * 1.25) < 0.001)
+            #expect(slider.accessibilityValueDescription() == "\(Int(value))%")
         }
-        adjust(125)
+        adjust(100)
         #expect(abs(model.petRect.intersection(bounds).width - 30) < 0.01)
         window.updatePointer(at: face)
         #expect(model.pose == .hover)
-        adjust(250)
+        adjust(200)
         #expect(abs(model.petRect.intersection(bounds).width - 86) < 0.01)
 
         model.tap()
         #expect(model.presentation == .desktop)
         model.openTasks()
         model.demonstrate(.complete)
-        for value in [125.0, 150, 250, 175] {
+        for value in [100.0, 120, 200, 140] {
             adjust(value)
             #expect(bounds.contains(model.petRect) && bounds.contains(model.badgeRect))
             #expect(!model.petRect.intersects(model.cardRect))
@@ -77,8 +107,8 @@ struct PetAppearanceTests {
         }
         let restored = PetModel(preferences: prefs)
         #expect(restored.coat == selected && restored.scale == 1.75 && restored.presentation == .desktop)
-        let black = try #require(menu.item(withTitle: "黑柴"))
-        menu.performActionForItem(at: menu.index(of: black))
+        switcher.selectedSegment = try #require(coats.firstIndex(of: .black))
+        #expect(switcher.sendAction(switcher.action, to: switcher.target))
         #expect(PetModel(preferences: prefs).coat == .black)
         #expect(model.presentation == .tasks && model.scale == 1.75)
     }

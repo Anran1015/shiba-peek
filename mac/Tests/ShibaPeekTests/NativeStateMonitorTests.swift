@@ -42,6 +42,18 @@ struct NativeStateMonitorTests {
         #expect(snapshot.threads.first(where: { $0.id == done })?.status == .awaitingReview)
         #expect(snapshot.threads.first(where: { $0.id == failed })?.status == .needsReview)
         #expect(snapshot.hooksObserved)
+        // Migrate old no-ID state on first read, without waiting for another hook.
+        try JSONSerialization.data(withJSONObject: ["updated_at": now, "pending": ["mcp__codex_app__send_message_to_thread": "approval"]]).write(to: events.appendingPathComponent(active + ".json"))
+        #expect(NativeStateMonitor.read(home: home)?.threads.first { $0.id == active }?.status == .running)
+        try JSONSerialization.data(withJSONObject: ["updated_at": now, "pending": ["request-1": "approval"], "approval_calls": ["request-1"]]).write(to: events.appendingPathComponent(active + ".json"))
+        #expect(NativeStateMonitor.read(home: home)?.threads.first { $0.id == active }?.status == .awaitingApproval)
+        try bytes.write(to: events.appendingPathComponent(active + ".json"))
+
+        try create(home, "state_5.sqlite", "ALTER TABLE threads ADD COLUMN name TEXT; UPDATE threads SET title='  ',name='审批用的聊天' WHERE id='\(active)';")
+        let named = try #require(NativeStateMonitor.read(home: home)?.threads.first { $0.id == active })
+        #expect(named.title == "审批用的聊天" && named.status == .awaitingApproval)
+        try create(home, "state_5.sqlite", "UPDATE threads SET name=NULL WHERE id='\(active)';")
+        #expect(NativeStateMonitor.read(home: home)?.threads.first { $0.id == active }?.title == "未命名任务")
         // A missing database must fail without creating one as a side effect.
         #expect(NativeStateMonitor.read(home: home.appendingPathComponent("absent")) == nil)
         #expect(!FileManager.default.fileExists(atPath: home.appendingPathComponent("absent").path))

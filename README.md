@@ -14,7 +14,7 @@ Choose **black and tan, golden, or white**. Right-click your Shiba to switch coa
 
 ## Your Shiba at a glance
 
-These demos show the **macOS 0.7.3 preview** on an illustrated desktop. The public Mac download is **0.6.1**, with edge peeking, desktop resting, and Codex status. Napping, desktop fetch, and Wandering are shown here from the newer preview.
+These six animations show the Mac pet on an illustrated desktop.
 
 <table>
   <tr>
@@ -33,17 +33,17 @@ Click any animation to view it full size. The Wandering clip is sped up. The tas
 
 ## Optional Codex status
 
-The Mac preview starts as a standalone pet. To see work updates, right-click your Shiba or open the paw menu and turn on Codex task status.
+The Mac app starts as a standalone pet. To see work updates, right-click your Shiba or open the paw menu and turn on Codex task status.
 
 - A number bubble shows how many chats need a reply, approval, or review.
-- A green check appears when a task finishes and is waiting for you to view it.
+- Three dots mean at least one chat is still running. Once all work has stopped, a green check means there is a completed result to read.
 - Click the bubble to see the task list, then select a chat to open it in Codex.
 
 Task status is read locally on your Mac. For command approval alerts, see the [optional hook instructions](mac/README.md).
 
 ## Install or build
 
-**Mac 0.6.1** runs on Apple Silicon with macOS 14 or later. Unzip the download, move **Shiba Peek.app** to Applications, and open it. This build uses a local signature and has not been notarized by Apple. [Apple’s opening instructions](https://support.apple.com/en-us/102445)
+**Mac 0.7.4** runs on Apple Silicon with macOS 14 or later. Unzip the download, move **Shiba Peek.app** to Applications, and open it. This build uses a local signature and has not been notarized by Apple. [Apple’s opening instructions](https://support.apple.com/en-us/102445)
 
 **Windows 0.1.0 preview** targets Windows 11 and the primary display. Extract the entire ZIP and open **ShibaPeek.exe**, keeping the **Heads** folder beside it. The preview is unsigned. Interaction on a physical Windows machine is still unverified.
 

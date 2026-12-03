@@ -1,0 +1,419 @@
+import AppKit
+import Combine
+import SwiftUI
+import WebKit
+
+/// The display-sized panel is *always* transparent to input. Only three small input windows exist:
+/// the ball at rest, a hotspot over painted dog pixels under the pointer, and the task badge.
+@MainActor
+final class FetchDesktopPanel: NSPanel {
+  init(rect: NSRect = .zero) {
+    super.init(
+      contentRect: rect, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
+      defer: false)
+    isOpaque = false
+    backgroundColor = .clear
+    hasShadow = false
+    isReleasedWhenClosed = false
+    hidesOnDeactivate = false
+    level = .floating
+    collectionBehavior = [.stationary, .ignoresCycle, .fullScreenAuxiliary]
+    ignoresMouseEvents = true
+  }
+  override var canBecomeKey: Bool { false }
+  override var canBecomeMain: Bool { false }
+}
+
+@MainActor
+final class FetchInputView: NSView {
+  enum Part { case ball, dog, badge }
+  let part: Part
+  weak var game: FetchGameWindow?
+  init(_ part: Part) {
+    self.part = part
+    super.init(frame: .zero)
+  }
+  required init?(coder: NSCoder) { fatalError() }
+  override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+  override func hitTest(_ point: NSPoint) -> NSView? { self }
+  override func draw(_ dirtyRect: NSRect) {
+    // Above the real artwork, an almost clear pixel makes this small area hittable by WindowServer.
+    guard part != .badge else { return }
+    NSColor.black.withAlphaComponent(0.012).setFill()
+    NSBezierPath(ovalIn: bounds).fill()
+  }
+  private func screenPoint(_ event: NSEvent) -> CGPoint {
+    window?.convertPoint(toScreen: event.locationInWindow) ?? NSEvent.mouseLocation
+  }
+  override func mouseDown(with event: NSEvent) {
+    if event.modifierFlags.contains(.control) {
+      rightMouseDown(with: event)
+      return
+    }
+    if part == .ball {
+      game?.beginDrag(at: screenPoint(event))
+    } else if part == .badge {
+      game?.openTasks()
+    } else {
+      game?.pressDog(at: screenPoint(event))
+    }
+  }
+  override func mouseDragged(with event: NSEvent) {
+    if part == .ball {
+      game?.drag(at: screenPoint(event))
+    } else if part == .dog {
+      game?.moveDog(at: screenPoint(event))
+    }
+  }
+  override func mouseUp(with event: NSEvent) {
+    if part == .ball {
+      game?.endDrag(at: screenPoint(event))
+    } else if part == .dog {
+      game?.releaseDog(at: screenPoint(event))
+    }
+  }
+  override func rightMouseDown(with event: NSEvent) { game?.showMenu(with: event, in: self) }
+}
+
+@MainActor
+final class FetchGameWindow: NSWindowController, WKNavigationDelegate, WKScriptMessageHandler {
+  let webView: WKWebView
+  let scene: FetchDesktopPanel
+  let ball = FetchDesktopPanel(), dog = FetchDesktopPanel(), badge = FetchDesktopPanel()
+  let display: CGRect
+  let artScale: CGFloat
+  private let model: PetModel
+  private let url: URL
+  private let adapterSetup: String
+  private(set) var loadState = "loading"
+  private(set) var lastMessage = "none"
+  private let tasksAction: () -> Void
+  private var onReady: (() -> Void)?
+  private var onClose: (() -> Void)?
+  private var tracker: Timer?
+  private var observers: [NSObjectProtocol] = []
+  private var subscription: AnyCancellable?
+  private var checkingDog = false
+  private var tickInFlight = false
+  private(set) var ready = false
+  private(set) var playing = false
+  private(set) var draggingBall = false
+  private(set) var holdingDog = false
+  private(set) var movedHome: CGPoint?
+  private(set) var foot: CGPoint = .zero
+  private var wantsPresentation = false
+  private var closed = false
+  private var badgeMood: PetMood = .idle
+  private var badgeNumber = -1
+  private var lastHitRequest = 0
+
+  init?(
+    model: PetModel, screen: NSScreen, petRect: CGRect, onReady: @escaping () -> Void,
+    openTasks: @escaping () -> Void, onClose: @escaping () -> Void
+  ) {
+    let bundle = Bundle.main.bundleURL.pathExtension == "app" ? Bundle.main : Bundle.module
+    guard
+      let url = bundle.url(
+        forResource: "shiba-fetch", withExtension: "html", subdirectory: "Games"),
+      let adapter = bundle.url(
+        forResource: "desktop-fetch", withExtension: "js", subdirectory: "Games"),
+      let script = try? String(contentsOf: adapter, encoding: .utf8)
+    else { return nil }
+    self.model = model
+    self.url = url
+    self.onReady = onReady
+    tasksAction = openTasks
+    self.onClose = onClose
+    display = screen.visibleFrame
+    // Standing vector face: 86 world units. The resting PNG contains 134 pixels of painted
+    // head and is registered at 86/134. Neither measure depends on a walk/ledge sprite's crop.
+    artScale = HeadPose.headWidth * model.scale / 86
+    let mirrored = !model.walkMirrored  // The game faces right before mirroring; native artwork faces left.
+    let anchorX: CGFloat
+    let anchorY: CGFloat
+    if model.roaming {
+      anchorX = petRect.midX
+      anchorY = petRect.minY
+    } else {
+      let faceInset = 72.0 / 3 * model.scale
+      let faceCenter = model.walkMirrored ? petRect.maxX - faceInset : petRect.minX + faceInset
+      anchorX = faceCenter + (mirrored ? 38 : -38) * artScale
+      anchorY = petRect.minY + 14.0 / 3 * model.scale
+    }
+    let options: [String: Any] = [
+      "width": display.width, "height": display.height, "scale": artScale,
+      "anchorX": anchorX - display.minX, "anchorY": display.maxY - anchorY, "mirrored": mirrored,
+      "coat": model.coat.rawValue,
+    ]
+    guard let data = try? JSONSerialization.data(withJSONObject: options),
+      let json = String(data: data, encoding: .utf8)
+    else { return nil }
+    adapterSetup = "window.shibaDesktopConfig=" + json + ";\n" + script
+    let configuration = WKWebViewConfiguration()
+    configuration.websiteDataStore = .nonPersistent()
+    configuration.preferences.inactiveSchedulingPolicy = .none
+    configuration.userContentController.addUserScript(
+      WKUserScript(
+        source: """
+          window.addEventListener('error',e=>{window.shibaDesktopError=e.message+' at '+e.lineno+':'+e.colno});
+          // The original animate() recurs via rAF. Its desktop driver is the native panel's timer.
+          const browserFrame = window.requestAnimationFrame.bind(window);
+          window.requestAnimationFrame = callback => callback === window.animate ? 0 : browserFrame(callback);
+          """,
+        injectionTime: .atDocumentStart, forMainFrameOnly: true))
+    webView = WKWebView(
+      frame: CGRect(origin: .zero, size: display.size), configuration: configuration)
+    webView.underPageBackgroundColor = .clear
+    webView.setValue(false, forKey: "drawsBackground")
+    scene = FetchDesktopPanel(rect: display)
+    scene.alphaValue = 0
+    scene.contentView = webView
+    super.init(window: scene)
+    for (panel, part) in [(ball, FetchInputView.Part.ball), (dog, .dog), (badge, .badge)] {
+      let input = FetchInputView(part)
+      input.game = self
+      panel.contentView = input
+      panel.ignoresMouseEvents = false
+    }
+    webView.configuration.userContentController.add(self, name: "desktopFetch")
+    webView.navigationDelegate = self
+    subscription = model.objectWillChange.receive(on: DispatchQueue.main).sink { [weak self] _ in
+      self?.updateStatus()
+    }
+    observers.append(
+      NotificationCenter.default.addObserver(
+        forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
+      ) { [weak self] _ in MainActor.assumeIsolated { self?.close() } })
+    observers.append(
+      NSWorkspace.shared.notificationCenter.addObserver(
+        forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main
+      ) { [weak self] _ in MainActor.assumeIsolated { self?.close() } })
+    webView.loadFileURL(url, allowingReadAccessTo: url)
+  }
+  @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+  func present() {
+    wantsPresentation = true
+    guard !closed else { return }
+    if !scene.isVisible { scene.orderFrontRegardless() }
+    if ready { updateControls() }
+  }
+  private func show(_ panel: FetchDesktopPanel) {
+    if wantsPresentation && ready && !panel.isVisible { panel.orderFrontRegardless() }
+  }
+  private func screenPoint(x: Double, y: Double) -> CGPoint {
+    CGPoint(x: display.minX + x, y: display.maxY - y)
+  }
+  private func position(_ panel: FetchDesktopPanel, center: CGPoint, size: CGSize) {
+    let r = CGRect(
+      x: center.x - size.width / 2, y: center.y - size.height / 2, width: size.width,
+      height: size.height)
+    if panel.frame != r { panel.setFrame(r, display: false) }
+  }
+  func userContentController(
+    _ controller: WKUserContentController, didReceive message: WKScriptMessage
+  ) {
+    if !closed, message.frameInfo.isMainFrame, let object = message.body as? [String: [Double]],
+      let position = object["home"], position.count == 2, position.allSatisfy({ $0.isFinite })
+    {
+      movedHome = screenPoint(x: position[0], y: position[1])
+      return
+    }
+    lastMessage = String(describing: message.body).prefix(220).description
+    guard !closed, message.frameInfo.isMainFrame, let row = message.body as? [NSNumber],
+      row.count == 5,
+      row.allSatisfy({ $0.doubleValue.isFinite })
+    else { return }
+    let center = screenPoint(x: row[0].doubleValue, y: row[1].doubleValue)
+    foot = screenPoint(x: row[2].doubleValue, y: row[3].doubleValue)
+    playing = row[4].boolValue
+    if !draggingBall {
+      position(ball, center: center, size: CGSize(width: 20 * artScale, height: 20 * artScale))
+    }
+    if !ready {
+      ready = true
+      onReady?()
+      onReady = nil
+      scene.alphaValue = 1
+      if wantsPresentation { scene.orderFrontRegardless() }
+      let timer = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] _ in
+        MainActor.assumeIsolated { self?.tickDesktop() }
+      }
+      tracker = timer
+      RunLoop.main.add(timer, forMode: .common)
+      updateStatus()
+    }
+    updateControls()
+  }
+  private func tickDesktop() {
+    guard ready, wantsPresentation, !closed, scene.isVisible, !NSApp.isHidden else { return }
+    trackDog(at: NSEvent.mouseLocation)
+    guard !tickInFlight else { return }
+    tickInFlight = true
+    webView.evaluateJavaScript("window.shibaDesktop.tick()") { [weak self] _, _ in
+      self?.tickInFlight = false
+    }
+  }
+
+  private func updateControls() {
+    guard ready, wantsPresentation, !closed else { return }
+    if !playing || draggingBall { show(ball) } else { ball.orderOut(nil) }
+    if badgeMood != .idle {
+      let w: CGFloat =
+        badgeMood == .complete ? 34 : (badgeMood == .attention && badgeNumber >= 10 ? 32 : 23)
+      let h: CGFloat = badgeMood == .complete ? 31 : 20
+      let x = min(max(foot.x, display.minX + w / 2 + 2), display.maxX - w / 2 - 2)
+      let y = min(
+        max(foot.y + 131 * artScale + h / 2, display.minY + h / 2 + 2), display.maxY - h / 2 - 2)
+      position(badge, center: CGPoint(x: x, y: y), size: CGSize(width: w, height: h))
+      show(badge)
+    } else {
+      badge.orderOut(nil)
+    }
+  }
+  private func updateStatus() {
+    guard ready, !closed else { return }
+    let mood = model.mood
+    let number = model.badgeNumber
+    guard badgeNumber != number || badgeMood != mood else { return }
+    let wasAttention = badgeMood == .attention
+    badgeMood = mood
+    badgeNumber = number
+    if let input = badge.contentView {
+      input.subviews.forEach { $0.removeFromSuperview() }
+      let view = NSHostingView(rootView: StatusBubble(mood: mood, number: number))
+      view.frame = input.bounds
+      view.autoresizingMask = [.width, .height]
+      input.addSubview(view)
+    }
+    let attention = mood == .attention
+    webView.evaluateJavaScript(
+      "window.shibaRest?.setBusy(\(attention)); if(playing && \(attention != wasAttention)){ reviewHeld=\(attention); lastStamp=0; }",
+      completionHandler: nil)
+    updateControls()
+  }
+  // Keeping a mouse-sized target over painted artwork also protects clicks if the cursor jumps
+  // before the next tracking tick. The full-screen rendering surface never enables input.
+  func trackDog(at p: CGPoint) {
+    // AppKit continues sending drag/up to the original view, even across other apps.
+    // Keep that recipient in place until the press ends.
+    if holdingDog { return }
+    let near = CGRect(
+      x: foot.x - 130 * artScale, y: foot.y - 24 * artScale, width: 260 * artScale,
+      height: 180 * artScale)
+    guard ready, !closed, !draggingBall, near.contains(p),
+      !(ball.isVisible && ball.frame.contains(p)), !(badge.isVisible && badge.frame.contains(p))
+    else {
+      lastHitRequest += 1
+      dog.orderOut(nil)
+      return
+    }
+    guard !checkingDog else { return }
+    checkingDog = true
+    lastHitRequest += 1
+    let request = lastHitRequest
+    let x = p.x - display.minX
+    let y = display.maxY - p.y
+    webView.evaluateJavaScript("window.shibaDesktop.hitsDog(\(x),\(y))") { [weak self] value, _ in
+      guard let self else { return }
+      self.checkingDog = false
+      guard request == self.lastHitRequest, !self.closed else { return }
+      if (value as? Bool) == true {
+        self.position(self.dog, center: p, size: CGSize(width: 6, height: 6))
+        self.show(self.dog)
+      } else {
+        self.dog.orderOut(nil)
+      }
+    }
+  }
+  private func sendPoint(_ method: String, _ p: CGPoint) {
+    webView.evaluateJavaScript(
+      "window.shibaDesktop.\(method)(\(p.x-display.minX),\(display.maxY-p.y))",
+      completionHandler: nil)
+  }
+  func beginDrag(at p: CGPoint) {
+    guard ready, !playing, !closed else { return }
+    draggingBall = true
+    dog.orderOut(nil)
+    sendPoint("aim", p)
+  }
+  func drag(at p: CGPoint) { if draggingBall { sendPoint("aim", p) } }
+  func endDrag(at p: CGPoint) {
+    guard draggingBall else { return }
+    draggingBall = false
+    sendPoint("toss", p)
+  }
+  func pressDog(at p: CGPoint) {
+    guard ready, !closed, !draggingBall else { return }
+    holdingDog = true
+    lastHitRequest += 1
+    sendPoint("grabDog", p)
+  }
+  func moveDog(at p: CGPoint) { if holdingDog { sendPoint("moveDog", p) } }
+  func releaseDog(at p: CGPoint) {
+    guard holdingDog else { return }
+    sendPoint("dropDog", p)
+    holdingDog = false
+  }
+  func wake() { webView.evaluateJavaScript("wakeDog()", completionHandler: nil) }
+  @objc func openTasks() { if model.taskStatusEnabled { tasksAction() } }
+  @objc private func endGame() { close() }
+  func showMenu(with event: NSEvent, in view: NSView) {
+    let menu = NSMenu()
+    if let setting = model.window?.makeTaskSetting() { menu.addItem(setting) }
+    menu.addItem(.separator())
+    menu.addItem(withTitle: "结束接球", action: #selector(endGame), keyEquivalent: "").target = self
+    NSMenu.popUpContextMenu(menu, with: event, for: view)
+  }
+  func webView(
+    _ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+    decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+  ) {
+    decisionHandler(
+      action.targetFrame?.isMainFrame == true
+        && action.request.url?.standardizedFileURL == url.standardizedFileURL ? .allow : .cancel)
+  }
+  func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+    guard !closed else { return }
+    loadState = "document loaded"
+    // Run after the HTML's inline GSAP/art scripts and its first reset have installed their globals.
+    webView.evaluateJavaScript(adapterSetup) { [weak self] _, error in
+      guard let self, !self.closed else { return }
+      if let error {
+        let info = error as NSError
+        self.loadState =
+          "adapter error: \(info.userInfo["WKJavaScriptExceptionMessage"] ?? error.localizedDescription)"
+      } else {
+        self.loadState = "adapter installed"
+      }
+    }
+  }
+  func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { close() }
+  func webView(
+    _ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
+    withError error: Error
+  ) { close() }
+  override func close() {
+    guard !closed else { return }
+    closed = true
+    draggingBall = false
+    holdingDog = false
+    tracker?.invalidate()
+    subscription?.cancel()
+    if let first = observers.first { NotificationCenter.default.removeObserver(first) }
+    if observers.count > 1 { NSWorkspace.shared.notificationCenter.removeObserver(observers[1]) }
+    observers = []
+    webView.configuration.userContentController.removeScriptMessageHandler(forName: "desktopFetch")
+    webView.stopLoading()
+    webView.navigationDelegate = nil
+    for panel in [dog, ball, badge, scene] {
+      panel.orderOut(nil)
+      panel.close()
+    }
+    scene.contentView = nil
+    onReady = nil
+    let restore = onClose
+    onClose = nil
+    restore?()
+  }
+}

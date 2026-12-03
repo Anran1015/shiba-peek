@@ -8,7 +8,7 @@ struct MiniHeadTests {
     @Test(arguments: [PetModel.Edge.left, .right])
     func minusAcceptsFirstClickWhileBusyAndCanReopen(_ edge: PetModel.Edge) async throws {
         _ = NSApplication.shared
-        let model = PetModel(preferences: nil)
+        let model = PetModel(preferences: nil, taskStatusEnabled: true)
         model.edge = edge
         model.reduceMotion = true
         model.connected = true
@@ -50,7 +50,7 @@ struct MiniHeadTests {
     @Test(arguments: [PetModel.Edge.left, .right])
     func visibleHeadAcceptsPointerOnEitherEdgeAndRetracts(_ edge: PetModel.Edge) async throws {
         _ = NSApplication.shared
-        let model = PetModel(preferences: nil)
+        let model = PetModel(preferences: nil, taskStatusEnabled: true)
         model.edge = edge
         model.connected = true
         let panel = PetWindow(model: model)
@@ -103,7 +103,7 @@ struct MiniHeadTests {
         let suite = "ShibaPeekTests-" + UUID().uuidString
         let prefs = try #require(UserDefaults(suiteName: suite))
         defer { prefs.removePersistentDomain(forName: suite) }
-        let model = PetModel(preferences: prefs)
+        let model = PetModel(preferences: prefs, taskStatusEnabled: true)
         let panel = PetWindow(model: model)
         defer { panel.close() }
         model.tap()
@@ -117,7 +117,7 @@ struct MiniHeadTests {
         #expect(abs(saved.x + model.petRect.width/2 - destination.x) < 1)
         #expect(abs(saved.y + model.petRect.height/2 - destination.y) < 1)
         model.openTasks()
-        let newModel = PetModel(preferences: prefs)
+        let newModel = PetModel(preferences: prefs, taskStatusEnabled: true)
         let restored = PetWindow(model: newModel)
         defer { restored.close() }
         #expect(newModel.presentation == .desktop)
@@ -137,7 +137,7 @@ struct MiniHeadTests {
 
     @Test(arguments: [ColorScheme.light, .dark])
     func taskCardHasOpaqueWhiteInterior(_ appearance: ColorScheme) throws {
-        let model = PetModel(preferences: nil)
+        let model = PetModel(preferences: nil, taskStatusEnabled: true)
         model.connected = true
         model.attentionAvailable = true
         let renderer = ImageRenderer(content: SessionCard(model: model)

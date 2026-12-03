@@ -36,13 +36,11 @@ nonisolated enum CodexActivityParser {
             status = .idle
         }
 
-        let title = (state["title"] as? String)?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
         let activeTurn = latestInProgressTurn(state: state)
 
         return CodexThreadActivity(
             id: conversationID,
-            title: title?.isEmpty == false ? title! : "未命名任务",
+            title: CodexThreadActivity.displayTitle(name: state["name"] as? String, title: state["title"] as? String),
             cwd: state["cwd"] as? String,
             status: status,
             work: workDescription(

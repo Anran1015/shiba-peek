@@ -6,6 +6,20 @@ import Testing
 
 @MainActor
 struct GazeAndAttentionTests {
+    @Test func extremeGlancesStayWithinTheEyeAperture() {
+        #expect(PetGaze.center.pupilOffset == .center)
+        #expect(PetGaze(x: 0.02, y: 0).pupilOffset.x > 0.0199)
+        for angle in stride(from: 0.0, to: 2 * Double.pi, by: 0.1) {
+            let target = PetGaze(x: cos(angle), y: sin(angle))
+            let offset = target.pupilOffset
+            #expect(abs(offset.x) < 0.45 && abs(offset.y) < 0.334)
+            #expect(offset.x * target.x >= 0 && offset.y * target.y >= 0)
+        }
+        let icon = PetMenuIcon.image()
+        #expect(icon.isTemplate && icon.size == NSSize(width: 18, height: 18))
+        #expect(icon.tiffRepresentation != nil)
+    }
+
     @Test(arguments: [PetModel.Edge.left, .right])
     func recliningPetTracksOutsideItsPanelAndResetsAtTheEdge(_ edge: PetModel.Edge) {
         _ = NSApplication.shared

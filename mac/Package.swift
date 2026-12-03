@@ -5,7 +5,8 @@ let package = Package(
     name: "ShibaPeek",
     platforms: [.macOS(.v14)],
     targets: [
-        .executableTarget(name: "ShibaPeek", resources: [.copy("Heads")], linkerSettings: [.linkedLibrary("sqlite3")]),
+        .target(name: "CWander"),
+        .executableTarget(name: "ShibaPeek", dependencies: ["CWander"], resources: [.copy("Heads"), .copy("Games")], linkerSettings: [.linkedLibrary("sqlite3")]),
         .testTarget(name: "ShibaPeekTests", dependencies: ["ShibaPeek"])
     ],
     swiftLanguageModes: [.v5]

@@ -12,6 +12,8 @@ final class CodexDesktopIPCClient: ObservableObject {
     private var nativeSnapshot: NativeSnapshot?
     private var nativeTimer: Timer?
     private var polling = false
+    private var stopped = false
+    private var nativeRead: Task<Void, Never>?
     private let nativeReader = NativeActivityReader()
 
     private let session: DesktopIPCSession
@@ -50,7 +52,17 @@ final class CodexDesktopIPCClient: ObservableObject {
     }
 
     func connect() {
+        guard !stopped else { return }
         session.start()
+    }
+
+    func stop() {
+        stopped = true
+        nativeRead?.cancel()
+        nativeRead = nil
+        nativeTimer?.invalidate()
+        nativeTimer = nil
+        session.stop()
     }
 
     private func handle(_ event: DesktopIPCSessionEvent) {
@@ -130,17 +142,18 @@ final class CodexDesktopIPCClient: ObservableObject {
     }
 
     private func pollNative() {
-        guard !ipcConnected, !polling else { return }
+        guard !stopped, !ipcConnected, !polling else { return }
         let running = !NSRunningApplication.runningApplications(withBundleIdentifier: "com.openai.codex").isEmpty
         guard running else {
             nativeSnapshot = nil; isConnected = false; activeThreads = []; status = "等待 Codex"; return
         }
         polling = true
-        Task { [weak self, nativeReader] in
+        nativeRead = Task { [weak self, nativeReader] in
+            guard !Task.isCancelled else { return }
             let snapshot = await nativeReader.snapshot()
             guard let self else { return }
             self.polling = false
-            guard !self.ipcConnected else { return }
+            guard !self.stopped, !self.ipcConnected else { return }
             self.nativeSnapshot = snapshot
             if snapshot == nil {
                 self.isConnected = false

@@ -7,10 +7,23 @@ import SwiftUI
 final class PetWindow: NSPanel {
     let model: PetModel
     private var tracking: Timer?
+    private var walk = DesktopWalk()
+    private var screenRim = ScreenRimRoute()
+    private var lastBlockedAtX: CGFloat?
+    private var ledgeRoute: WindowLedgeRoute?
+    private var ledgeWindows: [LedgeWindow] = []
+    private var nextWindowSample: TimeInterval = 0
+    var visibleLedges: (NSScreen) -> [LedgeWindow] = LedgeWindow.visible(on:)
+    private var previousTick = ProcessInfo.processInfo.systemUptime
     private var screenObserver: NSObjectProtocol?
     private var grabOffset: CGPoint?
     private var lastActive = false
     private var showingPetMenu = false
+    private var petMouseDown = false
+    var fetchModeChanged: ((Bool) -> Void)?
+    private(set) var fetchGame: FetchGameWindow? {
+        didSet { fetchModeChanged?(fetchGame != nil) }
+    }
 
     init(model: PetModel) {
         self.model = model
@@ -25,13 +38,28 @@ final class PetWindow: NSPanel {
         contentView = host
         model.window = self
         restorePlacement()
-        tracking = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.trackMouse() }
-        }
+        resetWalk()
         screenObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
         ) { [weak self] _ in MainActor.assumeIsolated { self?.restorePlacement() } }
     }
+    func resetWalk() {
+        clearLedgeRoute()
+        walk = DesktopWalk(facingRight: model.roaming ? model.walkFacesRight : model.edge == .left)
+        previousTick = ProcessInfo.processInfo.systemUptime
+        tracking?.invalidate()
+        tracking = Timer.scheduledTimer(withTimeInterval: model.roaming ? 1.0 / 30 : 0.05, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.trackMouse() }
+        }
+    }
+
+    override func close() {
+        fetchGame?.close()
+        tracking?.invalidate()
+        if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
+        super.close()
+    }
+
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 
@@ -42,6 +70,10 @@ final class PetWindow: NSPanel {
     }
 
     override func sendEvent(_ event: NSEvent) {
+        if event.type == .leftMouseDown {
+            let p = event.locationInWindow
+            petMouseDown = hitsPet(at: p, pose: model.pose) || (model.mood != .idle && model.badgeRect.contains(p))
+        } else if event.type == .leftMouseUp { petMouseDown = false }
         if requestsPetMenu(event), let host = contentView {
             showingPetMenu = true
             defer { showingPetMenu = false; trackMouse() }
@@ -70,13 +102,11 @@ final class PetWindow: NSPanel {
         let menu = NSMenu()
         // The size row receives input through its slider rather than a menu item action.
         menu.autoenablesItems = false
-        for coat in PetCoat.allCases {
-            let item = menu.addItem(withTitle: coat.title, action: #selector(chooseCoat(_:)), keyEquivalent: "")
-            item.target = self
-            item.representedObject = coat.rawValue
-            item.state = model.coat == coat ? .on : .off
-        }
+        menu.addItem(makeTaskSetting())
         menu.addItem(.separator())
+        let coat = NSMenuItem()
+        coat.view = PetCoatControl(model: model)
+        menu.addItem(coat)
         let scale = NSMenuItem()
         scale.view = PetScaleControl(model: model)
         menu.addItem(scale)
@@ -84,9 +114,114 @@ final class PetWindow: NSPanel {
         let placement = menu.addItem(withTitle: model.isOnDesktop ? "回到屏幕边缘" : "停在桌面",
                                      action: #selector(togglePlacement), keyEquivalent: "")
         placement.target = self
-        menu.addItem(withTitle: "查看任务", action: #selector(openTasks), keyEquivalent: "").target = self
+        menu.addItem(makeRoamingItem())
+        if model.roaming {
+            menu.addItem(withTitle: "趴下休息", action: #selector(restFromRoaming), keyEquivalent: "").target = self
+        }
+        menu.addItem(makeFetchItem())
+        menu.addItem(makeNapItem())
         return menu
     }
+
+    func makeTaskSetting() -> NSMenuItem {
+        let item = NSMenuItem(title: "显示 Codex 任务状态", action: #selector(toggleTaskStatus), keyEquivalent: "")
+        item.target = self
+        item.state = model.taskStatusEnabled ? .on : .off
+        return item
+    }
+    @objc private func toggleTaskStatus() { model.setTaskStatusEnabled(!model.taskStatusEnabled) }
+    func makeNapItem() -> NSMenuItem {
+        let item = NSMenuItem(title: model.napFrame > 0 ? "叫醒柴犬" : "打个盹", action: #selector(toggleNap), keyEquivalent: "")
+        item.target = self
+        return item
+    }
+    @objc private func toggleNap() { model.toggleNap(); orderFrontRegardless() }
+
+    func makeFetchItem() -> NSMenuItem {
+        let item = NSMenuItem(title: fetchGame == nil ? "接球" : "结束接球", action: #selector(playFetch), keyEquivalent: "")
+        item.target = self
+        return item
+    }
+
+    @objc func playFetch() {
+        model.touchPet()
+        if let fetchGame { fetchGame.close(); return }
+        guard let screen = self.screen ?? NSScreen.main else { return }
+        let start = model.headRect(for: .full).offsetBy(dx: frame.minX, dy: frame.minY)
+        let restoreVisibility = isVisible
+        guard let game = FetchGameWindow(model: model, screen: screen, petRect: start, onReady: { [weak self] in
+            self?.orderOut(nil)
+        }, openTasks: { [weak self] in
+            guard let self else { return }
+            self.fetchGame?.close()
+            self.model.openTasks()
+            self.orderFrontRegardless()
+        }, onClose: { [weak self] in
+            guard let self else { return }
+            let movedHome = self.fetchGame?.movedHome
+            self.fetchGame = nil
+            self.model.touchPet()
+            if let foot = movedHome, let screen = self.screenContaining(foot) {
+                // Only an intentional drag of the idle game dog changes its home. Decouple the
+                // journey from saved placement when the user simply moves a chasing dog.
+                if !self.model.isOnDesktop { self.model.becomeDesktopPet() }
+                if self.model.roaming { self.resetWalk() }
+                let size = self.model.petSize(for: .full)
+                let origin: CGPoint
+                if self.model.roaming {
+                    origin = CGPoint(x:foot.x-size.width/2,y:foot.y)
+                } else {
+                    let scale = self.model.scale
+                    let faceX = foot.x + (self.model.walkMirrored ? 1 : -1) * 38 * HeadPose.headWidth * scale / 86
+                    let faceInset = 72.0 / 3 * scale
+                    origin = CGPoint(x:self.model.walkMirrored ? faceX+faceInset-size.width : faceX-faceInset,
+                                     y:foot.y-14.0/3*scale)
+                }
+                self.placeDesktop(at:origin,on:screen,remember:true)
+            }
+            if restoreVisibility { self.orderFrontRegardless() }
+        }) else {
+            let alert = NSAlert()
+            alert.messageText = "找不到接球游戏资源"
+            alert.informativeText = "请重新安装完整的 Shiba Peek 应用。"
+            alert.runModal()
+            return
+        }
+        fetchGame = game
+        game.present()
+    }
+
+    private func clearLedgeRoute(keepHeldPose: Bool = false) {
+        screenRim = ScreenRimRoute()
+        lastBlockedAtX = nil
+        ledgeRoute = nil
+        ledgeWindows = []
+        nextWindowSample = 0
+        if !keepHeldPose { model.displayWalk(frame: nil, facingRight: model.walkFacesRight) }
+    }
+
+    func makeRoamingItem() -> NSMenuItem {
+        let item = NSMenuItem(title: "找自由", action: #selector(toggleRoaming), keyEquivalent: "")
+        item.target = self
+        item.state = model.roaming ? .on : .off
+        return item
+    }
+
+    @objc private func restFromRoaming() { model.restFromRoaming() }
+
+    var roamingNeedsGround: Bool {
+        ledgeRoute != nil || screenRim.section != .horizontal || screenRim.onTop
+    }
+
+    func settleForRest(from previous: CGRect, onGround: Bool) {
+        guard let screen = self.screen ?? NSScreen.main else { return }
+        let size = model.petSize(for: .full)
+        let origin = CGPoint(x: frame.minX + previous.midX - size.width / 2,
+                             y: onGround ? screen.visibleFrame.minY + 2 : frame.minY + previous.minY)
+        placeDesktop(at: origin, on: screen, remember: true)
+    }
+
+    @objc private func toggleRoaming() { model.toggleRoaming() }
 
     @objc private func chooseCoat(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String, let coat = PetCoat(rawValue: raw) else { return }
@@ -97,9 +232,10 @@ final class PetWindow: NSPanel {
         if model.isOnDesktop { model.dock() } else { model.stayOnDesktop() }
     }
 
-    @objc private func openTasks() { model.openTasks() }
 
     private func restorePlacement() {
+        clearLedgeRoute()
+        walk = DesktopWalk(facingRight: model.roaming ? model.walkFacesRight : model.edge == .left)
         if model.isOnDesktop, let point = model.savedDesktopPosition,
            let screen = screenContaining(point) {
             placeDesktop(at: point, on: screen, remember: true)
@@ -138,20 +274,95 @@ final class PetWindow: NSPanel {
         let size = model.petSize(for: .full)
         // The entire pet and the bubble above it stay usable, including after a monitor disconnects.
         let x = min(max(requested.x, safe.minX + 2), safe.maxX - size.width - 2)
-        let y = min(max(requested.y, safe.minY + 2), safe.maxY - size.height - 34)
+        let topClearance: CGFloat = model.roaming ? 2 : 34
+        let y = min(max(requested.y, safe.minY + 2), safe.maxY - size.height - topClearance)
+        model.placeBadge(below: model.roaming && y + size.height + 33 > safe.maxY)
         let petOrigin = CGPoint(x: x, y: y)
         let preferredX = x + size.width / 2 >= safe.midX ? model.size.width - size.width - 7 : 7
         let origin = CGPoint(x: min(max(x - preferredX, safe.minX), max(safe.minX, safe.maxX - model.size.width)),
                              y: min(max(y - 12, safe.minY), max(safe.minY, safe.maxY - model.size.height)))
-        model.desktopLocalOrigin = CGPoint(x: x - origin.x, y: y - origin.y)
         setFrameOrigin(origin)
+        model.desktopLocalOrigin = CGPoint(x: x - frame.minX, y: y - frame.minY)
         if remember { model.saveDesktopPosition(petOrigin) }
     }
 
     private func trackMouse() {
+        let time = ProcessInfo.processInfo.systemUptime
+        let elapsed = time - previousTick
+        previousTick = time
+        if petMouseDown && NSEvent.pressedMouseButtons & 1 == 0 { petMouseDown = false }
         guard isVisible, !model.dragging, !showingPetMenu else { return }
         let point = CGPoint(x: NSEvent.mouseLocation.x - frame.minX, y: NSEvent.mouseLocation.y - frame.minY)
+        model.advanceNap(at: time)
         updatePointer(at: point)
+        advanceWalk(elapsed: elapsed)
+    }
+
+    func advanceWalk(elapsed: TimeInterval) {
+        guard model.roaming, !model.dragging else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        guard !model.showPanel, !petMouseDown, !showingPetMenu, !model.reduceMotion,
+              let screen = self.screen ?? NSScreen.main else {
+            if model.ledgeFrame == nil && model.rimBlend == nil { model.displayWalk(frame: nil, facingRight: model.walkFacesRight, inverted: model.walkInverted) }
+            return
+        }
+        let safe = screen.visibleFrame
+        let rect = model.petRect.offsetBy(dx: frame.minX, dy: frame.minY)
+        let area = CGRect(x: safe.minX+2, y: safe.minY+2, width: max(0,safe.width-4), height: max(0,safe.height-4))
+        if screenRim.section != .horizontal {
+            let sample = screenRim.advance(area: area, scale: model.scale, elapsed: elapsed)
+            model.displayWalk(frame: nil, facingRight: sample.mirrored, ledge: sample.wallFrame, blend: sample.blend, inverted: sample.inverted)
+            placeDesktop(at: sample.rect.origin, on: screen, remember: false)
+            if screenRim.section == .horizontal { walk.face(right: sample.mirrored) }
+            return
+        }
+        let limits = CGRect(origin: area.origin, size: CGSize(width: max(0,area.width-rect.width), height: max(0,area.height-rect.height)))
+        if now >= nextWindowSample {
+            ledgeWindows = visibleLedges(screen)
+            nextWindowSample = now + 0.45
+        }
+        var routeElapsed = elapsed
+        if ledgeRoute == nil {
+            let next = walk.advance(from: rect.origin, in: limits, scale: model.scale, elapsed: elapsed)
+            switch WindowLedgeRoute.encounter(stepFrom: rect.origin, to: next, size: rect.size,
+                                             screen: safe, scale: model.scale, windows: ledgeWindows, inverted: screenRim.onTop) {
+            case .clear:
+                model.displayWalk(frame: walk.frame, facingRight: walk.facingRight, inverted: screenRim.onTop)
+                if next != rect.origin { placeDesktop(at: next, on: screen, remember: false) }
+                if let blocked = lastBlockedAtX, abs(next.x-blocked)>2 { lastBlockedAtX = nil }
+                if walk.reachedEdge && !screenRim.start(at: next.y, right: walk.facingRight, area: area, scale: model.scale) {
+                    walk.face(right: !walk.facingRight)
+                }
+                return
+            case .blocked:
+                // If both headings are blocked at this exact point, keep facing
+                // the last barrier until the next window sample opens a path.
+                if lastBlockedAtX != rect.minX { walk.face(right: !walk.facingRight) }
+                lastBlockedAtX = rect.minX
+                model.displayWalk(frame: nil, facingRight: walk.facingRight, inverted: screenRim.onTop)
+                return
+            case .climb(let route):
+                ledgeRoute = route
+                lastBlockedAtX = nil
+            }
+            // Show the exact crossing point before advancing the grip animation.
+            routeElapsed = 0
+        }
+        if var route = ledgeRoute {
+            let foot = CGPoint(x: rect.midX, y: rect.minY)
+            let sample = route.advance(windows: ledgeWindows, elapsed: routeElapsed, foot: foot)
+            model.displayWalk(frame: sample.walkFrame, facingRight: sample.mirrored, ledge: sample.ledgeFrame)
+            let origin: CGPoint
+            if let index = sample.ledgeFrame {
+                origin = LedgeArt.rect(frame: index, anchor: sample.position, mirrored: sample.mirrored, scale: model.scale).origin
+            } else {
+                origin = CGPoint(x: sample.position.x - model.petSize(for: .full).width / 2, y: sample.position.y)
+            }
+            placeDesktop(at: origin, on: screen, remember: false)
+            if sample.finished {
+                ledgeRoute = nil
+            } else { ledgeRoute = route }
+        }
     }
 
     /// Use the same input path for timer tracking and native interaction tests.
@@ -167,7 +378,7 @@ final class PetWindow: NSPanel {
         let onRestingBubble = pose == .hover && model.mood != .idle && model.bubbleRect(for: .rest).contains(point)
         let onFace = pose == .full ? (onPet && hitsPet(at: point, pose: pose, faceOnly: true))
                                    : (onPet || (model.pointerOnFace && onRestingPet))
-        model.updateFaceHover(insideWindow && !onCard && !onBubble && onFace)
+        model.updateFaceHover(!model.roaming && insideWindow && !onCard && !onBubble && onFace)
         let active = insideWindow && (onPet || onBubble || onRestingPet || onRestingBubble || onCard)
         ignoresMouseEvents = !active
         if active != lastActive {
@@ -179,12 +390,21 @@ final class PetWindow: NSPanel {
     private func hitsPet(at point: CGPoint, pose: HeadPose, faceOnly: Bool = false) -> Bool {
         let rect = model.headRect(for: pose)
         guard rect.contains(point) else { return false }
-        let bitmap = faceOnly ? HeadArtwork.image(model.coat.assetPrefix + "full-face-mask")
+        let bitmap: NSBitmapImageRep
+        if model.napFrame > 0 && pose == .full && !model.roaming {
+            bitmap = HeadArtwork.napSprite(coat: model.coat, frame: model.napFrame, mirrored: model.walkMirrored)
+        } else if model.roaming {
+            if faceOnly { return false }
+            bitmap = model.roamingBitmap
+        } else {
+            bitmap = faceOnly ? HeadArtwork.image(model.coat.assetPrefix + "full-face-mask")
                               : HeadArtwork.sprite(for: pose, coat: model.coat, animated: !model.reduceMotion)
+        }
         let relativeX = (point.x - rect.minX) / rect.width
-        let imageX = model.edge == .left ? 1 - relativeX : relativeX
+        let imageX = model.walkMirrored ? 1 - relativeX : relativeX
         let x = min(bitmap.pixelsWide - 1, Int(imageX * CGFloat(bitmap.pixelsWide)))
-        let y = min(bitmap.pixelsHigh - 1, Int((rect.maxY - point.y) / rect.height * CGFloat(bitmap.pixelsHigh)))
+        let relativeY = model.roaming && model.walkInverted ? (point.y - rect.minY) / rect.height : (rect.maxY - point.y) / rect.height
+        let y = min(bitmap.pixelsHigh - 1, Int(relativeY * CGFloat(bitmap.pixelsHigh)))
         return (bitmap.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.2
     }
 
@@ -193,11 +413,17 @@ final class PetWindow: NSPanel {
             // SwiftUI reports the translation after the drag threshold in a Y-down space.
             let start = CGPoint(x: mouse.x - translation.width, y: mouse.y + translation.height)
             let original = model.petRect.offsetBy(dx: frame.minX, dy: frame.minY)
+            model.touchPet()
+            model.dragging = true
+            if model.roaming {
+                // Keep exactly the bitmap and the grabbed point under the pointer.
+                // The old window and corner are released as soon as the drag starts.
+                model.closeTasks()
+                clearLedgeRoute(keepHeldPose: true)
+            } else { model.becomeDesktopPet() }
             let size = model.petSize(for: .full)
             grabOffset = CGPoint(x: min(max(start.x - original.minX, 0), size.width),
                                  y: min(max(size.height - (original.maxY - start.y), 0), size.height))
-            model.dragging = true
-            model.becomeDesktopPet()
         }
         guard let offset = grabOffset, let screen = screenContaining(mouse) else { return }
         placeDesktop(at: CGPoint(x: mouse.x - offset.x, y: mouse.y - offset.y), on: screen, remember: false)
@@ -206,6 +432,17 @@ final class PetWindow: NSPanel {
     func finishDrag(at mouse: CGPoint) {
         defer { model.dragging = false; grabOffset = nil }
         guard let offset = grabOffset, let screen = screenContaining(mouse) else { return }
+        if model.roaming {
+            let held = model.petRect.size
+            model.displayWalk(frame: nil, facingRight: walk.facingRight)
+            let stand = model.petSize(for: .full)
+            let origin = CGPoint(x: mouse.x - offset.x / held.width * stand.width,
+                                 y: mouse.y - offset.y / held.height * stand.height)
+            placeDesktop(at: origin, on: screen, remember: true)
+            model.preferences?.set(walk.facingRight, forKey: "petRoamingHeadingRight")
+            previousTick = ProcessInfo.processInfo.systemUptime
+            return
+        }
         let distanceLeft = abs(mouse.x - screen.frame.minX)
         let distanceRight = abs(screen.frame.maxX - mouse.x)
         if min(distanceLeft, distanceRight) <= 12 {
@@ -217,6 +454,7 @@ final class PetWindow: NSPanel {
     }
 
     func resizePet(from previous: CGRect) {
+        if ledgeRoute != nil || screenRim.section != .horizontal { clearLedgeRoute() }
         guard model.isOnDesktop, let screen = self.screen ?? NSScreen.main else { return }
         let size = model.petSize(for: .full)
         let origin = CGPoint(x: frame.minX + previous.midX - size.width / 2,

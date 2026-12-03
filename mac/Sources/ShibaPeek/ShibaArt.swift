@@ -30,6 +30,17 @@ struct PetGaze: Equatable {
         return PetGaze(x: dx / distance, y: dy / distance)
     }
 
+    /// Keep close tracking responsive while softening the extreme glance, especially vertically.
+    var pupilOffset: PetGaze {
+        let radius = hypot(x, y)
+        guard radius > 0 else { return .center }
+        func gain(_ strength: CGFloat) -> CGFloat {
+            let distance = radius * strength
+            return tanh(distance) / distance
+        }
+        return PetGaze(x: x * gain(2.18), y: y * gain(3))
+    }
+
     func approaching(_ target: PetGaze, elapsed: TimeInterval) -> PetGaze {
         let fraction = 1 - exp(-max(0,elapsed)/0.052)
         let value = PetGaze(x: x+(target.x-x)*fraction, y: y+(target.y-y)*fraction)
@@ -41,7 +52,7 @@ struct PetGaze: Equatable {
 enum HeadPose: String, CaseIterable {
     case rest, hover, full
 
-    static let headWidth: CGFloat = 44.8
+    static let headWidth = PetArtworkScale.headWidth
 
     var size: CGSize {
         let bitmap = HeadArtwork.sprite(for: self, coat: .black)
@@ -80,6 +91,11 @@ enum HeadArtwork {
         return frame
     }
 
+    static func walkSprite(coat: PetCoat, frame: Int?) -> NSBitmapImageRep {
+        let pose = frame.map { String(format: "walk-%02d", $0) } ?? "stand"
+        return image(coat.rawValue + "-" + pose)
+    }
+
     static func image(_ name: String) -> NSBitmapImageRep {
         if let bitmap = images[name] { return bitmap }
         let bundle = Bundle.main.bundleURL.pathExtension == "app" ? Bundle.main : Bundle.module
@@ -100,6 +116,20 @@ enum HeadArtwork {
                           width: still.pixelsWide, height: still.pixelsHigh)
         let bitmap = NSBitmapImageRep(cgImage: sheet.cropping(to: rect)!)
         lastFrame = (coat, index, bitmap)
+        return bitmap
+    }
+
+    private static var napFrames: [String: NSBitmapImageRep] = [:]
+    static func napSprite(coat: PetCoat, frame: Int, mirrored: Bool) -> NSBitmapImageRep {
+        let name = coat.assetPrefix + (mirrored ? "full-nap-left" : "full-nap")
+        let index = min(8, max(1, frame)) - 1
+        let key = name + String(index)
+        if let bitmap = napFrames[key] { return bitmap }
+        let sheet = image(name).cgImage!
+        let width = sheet.width / 4, height = sheet.height / 2
+        let rect = CGRect(x: index % 4 * width, y: index / 4 * height, width: width, height: height)
+        let bitmap = NSBitmapImageRep(cgImage: sheet.cropping(to: rect)!)
+        napFrames[key] = bitmap
         return bitmap
     }
 
@@ -133,13 +163,14 @@ struct ShibaArt: View {
         return picture(base.cgImage!).overlay {
             if pose == .full && !icon && gaze != .center && eyelidPhase != 3 {
                 let layers = HeadArtwork.gazeLayers(for: coat, phase: eyelidPhase)
+                let offset = gaze.pupilOffset
                 let openness: [CGFloat] = [1, 0.64, 0.24, 0, 0.37, 0.75]
                 GeometryReader { area in
                     ZStack {
                         picture(layers.backing)
                         picture(layers.pupils)
-                            .offset(x: area.size.width*0.020026*gaze.x,
-                                    y: area.size.height*0.021477*gaze.y*openness[eyelidPhase])
+                            .offset(x: area.size.width*0.020026*offset.x,
+                                    y: area.size.height*0.021477*offset.y*openness[eyelidPhase])
                             .mask { picture(layers.aperture) }
                     }
                 }.allowsHitTesting(false)

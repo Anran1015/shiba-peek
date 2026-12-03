@@ -30,6 +30,39 @@ class HookTests(unittest.TestCase):
             emit("Stop", "")
             self.assertEqual(json.loads((Path(d) / (sid + ".json")).read_text())["pending"], {})
 
+    def test_uncorrelated_auto_review_cannot_leave_approval_badge(self):
+        with tempfile.TemporaryDirectory() as d:
+            sid = "00000000-0000-0000-0000-000000000001"
+            def emit(event, tool, call=None):
+                payload = dict(session_id=sid, turn_id="t", hook_event_name=event, tool_name=tool)
+                if call: payload["tool_use_id"] = call
+                hook.update(payload, d)
+            path = Path(d) / (sid + ".json")
+            emit("PermissionRequest", "mcp__codex_app__send_message_to_thread")
+            self.assertEqual(json.loads(path.read_text())["pending"], {})
+            emit("PermissionRequest", "shell", "real-human-wait")
+            emit("PostToolUse", "functions.exec", "unrelated-wrapper")
+            self.assertEqual(json.loads(path.read_text())["pending"], {"real-human-wait":"approval"})
+            state = json.loads(path.read_text())
+            state["pending"]["mcp__codex_app__send_message_to_thread"] = "approval"
+            path.write_text(json.dumps(state))
+            emit("PreToolUse", "functions.exec", "another-call")
+            self.assertEqual(json.loads(path.read_text())["pending"], {"real-human-wait":"approval"})
+            emit("PostToolUse", "shell", "real-human-wait")
+            self.assertEqual(json.loads(path.read_text())["pending"], {})
+
+    def test_request_id_is_correlated_and_same_name_requests_stay_independent(self):
+        with tempfile.TemporaryDirectory() as d:
+            sid = "00000000-0000-0000-0000-000000000001"
+            def emit(event, request):
+                hook.update(dict(session_id=sid,turn_id="t",hook_event_name=event,tool_name="same-tool",request_id=request),d)
+            emit("PermissionRequest","request-1")
+            emit("PermissionRequest","request-2")
+            emit("PostToolUse","request-1")
+            state=json.loads((Path(d)/(sid+".json")).read_text())
+            self.assertEqual(state["pending"],{"request-2":"approval"})
+            self.assertEqual(state["approval_calls"],["request-2"])
+
     def test_installer_preserves_other_hooks_and_is_idempotent(self):
         with tempfile.TemporaryDirectory() as d:
             p = Path(d)

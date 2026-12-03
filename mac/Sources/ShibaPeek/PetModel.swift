@@ -6,6 +6,33 @@ enum PetMood: String, CaseIterable {
     case idle, working, attention, complete, disconnected
 }
 
+/// One aggregate for the pet, the fetch overlay and the menu bar. Individual results stay in the card.
+struct PetTaskBadge: Equatable {
+    let mood: PetMood
+    let number: Int
+
+    init(threads: [CodexThreadActivity], connected: Bool, enabled: Bool, demo: PetMood?) {
+        let pending = threads.filter { $0.status.requiresAttention }.count
+        if !enabled { mood = .idle }
+        else if let demo { mood = demo }
+        else if !connected { mood = .disconnected }
+        else if pending > 0 { mood = .attention }
+        else if threads.contains(where: { $0.status == .running }) { mood = .working }
+        else if threads.contains(where: { $0.status == .awaitingReview }) { mood = .complete }
+        else { mood = .idle }
+        number = mood == .attention ? (demo == .attention ? 3 : pending) : 0
+    }
+
+    var menuSuffix: String {
+        switch mood {
+        case .attention: return " \(number)"
+        case .working: return " ···"
+        case .complete: return " ✓"
+        default: return ""
+        }
+    }
+}
+
 /// Sample the current eyelid pose from elapsed time, even if a display frame arrives late.
 struct HoverBlink {
     let start: ContinuousClock.Instant
@@ -21,6 +48,20 @@ struct HoverBlink {
 @MainActor
 final class PetModel: ObservableObject {
     @Published var threads: [CodexThreadActivity] = []
+    @Published private(set) var roaming = false
+    @Published private(set) var rimBlend: RimBlend?
+    @Published private(set) var ledgeFrame: Int?
+    @Published private(set) var walkFrame: Int?
+    var roamingBitmap: NSBitmapImageRep {
+        if let blend = rimBlend { return ScreenRimArtwork.sprite(coat: coat, blend: blend) }
+        if let frame = ledgeFrame { return LedgeArt.sprite(coat: coat, frame: frame) }
+        return HeadArtwork.walkSprite(coat: coat, frame: walkFrame)
+    }
+    @Published private(set) var walkFacesRight = false
+    @Published private(set) var walkInverted = false
+    @Published private(set) var badgeBelow = false
+    func placeBadge(below: Bool) { if badgeBelow != below { badgeBelow = below } }
+    var walkMirrored: Bool { roaming ? walkFacesRight : edge == .left }
     @Published var connected = false
     @Published var connectionText = "连接 Codex…"
     @Published var attentionAvailable = false
@@ -47,42 +88,87 @@ final class PetModel: ObservableObject {
     let preferences: UserDefaults?
     private var hideTask: Task<Void, Never>?
     private var blinkTask: Task<Void, Never>?
+    @Published private(set) var taskStatusEnabled: Bool
+    @Published private(set) var napFrame = 0
+    private var touched = ProcessInfo.processInfo.systemUptime
+    private var napRequested = false
+    private var lastRestTick: TimeInterval?
+    private var napLevel: Double = 0
+    private(set) var napSince: TimeInterval = 0
     private var motionSubscription: AnyCancellable?
 
     enum Edge: String { case left, right }
-    // Room for the 250% full-body sprite beside the 300-point task card.
+    // Room for the largest full-body sprite beside the 300-point task card.
     let size = CGSize(width: 600, height: 360)
     var dragging = false
 
-    init(client: CodexDesktopIPCClient? = nil, preferences: UserDefaults? = .standard) {
+    init(preferences: UserDefaults? = .standard, taskStatusEnabled: Bool? = nil) {
         self.preferences = preferences
+        self.taskStatusEnabled = taskStatusEnabled ?? (preferences?.bool(forKey: "showCodexTaskStatus") == true)
         self.coat = PetCoat(rawValue: preferences?.string(forKey: "petCoat") ?? "") ?? .black
         let savedScale = preferences?.object(forKey: "petScale") as? Double ?? Self.defaultScale
         self.scale = Self.boundedScale(savedScale)
         self.presentation = preferences?.bool(forKey: "staysOnDesktop") == true ? .desktop : .docked
+        self.roaming = self.presentation == .desktop && preferences?.bool(forKey: "petRoaming") == true
         if let saved = preferences?.string(forKey: "edge"), let e = Edge(rawValue: saved) { edge = e }
-        client?.$activeThreads.assign(to: &$threads)
-        client?.$isConnected.assign(to: &$connected)
-        client?.$status.assign(to: &$connectionText)
-        client?.$attentionAvailable.assign(to: &$attentionAvailable)
+        if roaming {
+            walkFacesRight = preferences?.object(forKey: "petRoamingHeadingRight") as? Bool ?? (edge == .left)
+        }
         motionSubscription = NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification)
             .receive(on: DispatchQueue.main)
             .map { _ in NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
             .removeDuplicates().sink { [weak self] enabled in self?.reduceMotion = enabled }
     }
 
-    var attentionCount: Int { threads.filter { $0.status.requiresAttention }.count }
-    var completedCount: Int { threads.filter { $0.status == .awaitingReview }.count }
-    var runningCount: Int { threads.filter { $0.status == .running }.count }
-    var mood: PetMood {
-        if let demo { return demo }
-        if !connected { return .disconnected }
-        if attentionCount > 0 { return .attention }
-        if completedCount > 0 { return .complete }
-        if runningCount > 0 { return .working }
-        return .idle
+    func setTaskStatusEnabled(_ enabled: Bool) {
+        guard enabled != taskStatusEnabled else { return }
+        if !enabled {
+            closeTasks()
+            demo = nil
+            threads = []
+            connected = false
+            attentionAvailable = false
+            connectionText = "连接 Codex…"
+        }
+        preferences?.set(enabled, forKey: "showCodexTaskStatus")
+        taskStatusEnabled = enabled
     }
-    var badgeNumber: Int { demo == .attention ? 3 : attentionCount }
+
+    func touchPet(at now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        touched = now
+        napRequested = false
+    }
+
+    func toggleNap(at now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        let waking = napRequested || napFrame > 0
+        window?.fetchGame?.close()
+        if roaming { toggleRoaming() }
+        if presentation == .tasks { closeTasks() }
+        if presentation == .docked { stayOnDesktop() }
+        touchPet(at: now)
+        napRequested = !waking
+        advanceNap(at: now)
+    }
+
+    func advanceNap(at now: TimeInterval) {
+        let dt = min(0.08, max(0, now - (lastRestTick ?? now - 0.05)))
+        lastRestTick = now
+        let canRest = presentation == .desktop && !roaming && !dragging && window?.fetchGame == nil && (mood == .idle || mood == .disconnected)
+        if !canRest { touchPet(at: now) }
+        let sleeping = canRest && (napRequested || now - touched >= 180)
+        napLevel = reduceMotion ? (sleeping ? 1 : 0) : min(1, max(0, napLevel + (sleeping ? dt / 0.79 : -dt / 0.30)))
+        let next = Int((napLevel * 8).rounded())
+        if next == 8 && napFrame < 8 { napSince = now }
+        if napFrame != next { napFrame = next }
+    }
+
+    var taskBadge: PetTaskBadge {
+        PetTaskBadge(threads: threads, connected: connected, enabled: taskStatusEnabled, demo: demo)
+    }
+    var attentionCount: Int { threads.filter { $0.status.requiresAttention }.count }
+    var runningCount: Int { threads.filter { $0.status == .running }.count }
+    var mood: PetMood { taskBadge.mood }
+    var badgeNumber: Int { taskBadge.number }
     /// Geometry is adapted from DIY AI Desktop Pet's edge docking and hit-testing.
     /// Keep the window inside a single screen; clip only the pet, avoiding bleed onto another display.
     var pose: HeadPose { isOnDesktop ? .full : (hovering ? .hover : .rest) }
@@ -108,7 +194,19 @@ final class PetModel: ObservableObject {
     }
 
     func petSize(for pose: HeadPose) -> CGSize {
-        CGSize(width: pose.size.width * scale, height: pose.size.height * scale)
+        if pose == .full && roaming {
+            if rimBlend != nil {
+                let size = ScreenRimRoute.blendSize
+                return CGSize(width: size.width*scale,height: size.height*scale)
+            }
+            if let frame = ledgeFrame {
+                return LedgeArt.rect(frame: frame, anchor: .zero, mirrored: false, scale: scale).size
+            }
+            let sprite = HeadArtwork.walkSprite(coat: coat, frame: nil)
+            let size = PetArtworkScale.walkingSize(width: sprite.pixelsWide, height: sprite.pixelsHigh)
+            return CGSize(width: size.width * scale, height: size.height * scale)
+        }
+        return CGSize(width: pose.size.width * scale, height: pose.size.height * scale)
     }
 
     func headRect(for pose: HeadPose) -> CGRect {
@@ -136,13 +234,16 @@ final class PetModel: ObservableObject {
         let complete = mood == .complete
         let width: CGFloat = complete ? 34 : (mood == .attention && badgeNumber >= 10 ? 32 : 23)
         // The face is 63 drawing units from the full sprite's left edge.
-        let faceOffset = 63 * HeadPose.headWidth / 118 * scale
-        let faceX = pose == .full ? (edge == .left ? head.maxX - faceOffset : head.minX + faceOffset) : head.midX
+        let faceOffset = roaming ? head.width * 0.26 : 63 * HeadPose.headWidth / 118 * scale
+        let faceX = pose == .full ? (walkMirrored ? head.maxX - faceOffset : head.minX + faceOffset) : head.midX
         let x = min(max(faceX - width / 2, 1), size.width - width - 1)
-        return CGRect(x: x, y: head.maxY + 1, width: width, height: complete ? 31 : 20)
+        let height: CGFloat = complete ? 31 : 20
+        let y = pose == .full && roaming && badgeBelow ? head.minY - height - 1 : head.maxY + 1
+        return CGRect(x: x, y: y, width: width, height: height)
     }
     var badgeRect: CGRect { bubbleRect(for: pose) }
     var statusLabel: String {
+        if !taskStatusEnabled { return napFrame > 0 ? "正在打盹" : coat.title + "桌宠" }
         switch mood {
         case .idle: return "Codex 空闲"
         case .working: return "Codex 正在忙"
@@ -154,7 +255,11 @@ final class PetModel: ObservableObject {
     func updateFaceHover(_ inside: Bool) {
         guard pointerOnFace != inside else { return }
         pointerOnFace = inside
-        guard inside, !reduceMotion else { return }
+        guard inside, napFrame == 0 else { return }
+        petBlink()
+    }
+    private func petBlink() {
+        guard !reduceMotion else { return }
         blinkTask?.cancel()
         let clock = ContinuousClock()
         let current = HoverBlink(start: clock.now)
@@ -169,7 +274,7 @@ final class PetModel: ObservableObject {
     }
 
     func updateGaze(at point: CGPoint, time: TimeInterval = ProcessInfo.processInfo.systemUptime) {
-        guard isOnDesktop, !dragging else { return }
+        guard isOnDesktop, !roaming, !dragging, napFrame == 0 else { return }
         let target = PetGaze.direction(to: point, in: petRect, mirrored: edge == .left)
         let elapsed = lastGazeSample.map { time - $0 } ?? 0.05
         lastGazeSample = time
@@ -204,15 +309,18 @@ final class PetModel: ObservableObject {
     var faceAction: String {
         switch presentation {
         case .docked: return "停在桌面"
-        case .desktop: return "查看任务"
+        case .desktop: return napFrame > 0 ? "叫醒柴犬" : (taskStatusEnabled ? "查看任务" : "摸摸柴犬")
         case .tasks: return "收起任务卡片"
         }
     }
 
     func tap() {
+        let wasAsleep = napFrame > 0 || napRequested
+        touchPet()
+        if wasAsleep { return }
         switch presentation {
         case .docked: stayOnDesktop()
-        case .desktop: openTasks()
+        case .desktop: if taskStatusEnabled { openTasks() } else { petBlink() }
         case .tasks: closeTasks()
         }
     }
@@ -224,7 +332,61 @@ final class PetModel: ObservableObject {
         window?.leaveEdge(from: previousPose)
     }
 
+    func toggleRoaming() {
+        touchPet()
+        let wasDocked = presentation == .docked
+        let previousPose = pose
+        let previousRect = petRect
+        if roaming {
+            roaming = false
+            walkFrame = nil
+            window?.resizePet(from: previousRect)
+        } else {
+            becomeDesktopPet()
+            centerGaze()
+            updateFaceHover(false)
+            stopBlink()
+            roaming = true
+            walkFacesRight = edge == .left
+            preferences?.set(walkFacesRight, forKey: "petRoamingHeadingRight")
+            if wasDocked { window?.leaveEdge(from: previousPose) }
+            else { window?.resizePet(from: previousRect) }
+        }
+        preferences?.set(roaming, forKey: "petRoaming")
+        window?.resetWalk()
+    }
+
+    func restFromRoaming() {
+        guard roaming else { return }
+        let previous = petRect
+        let needsGround = ledgeFrame != nil || rimBlend != nil || walkInverted || window?.roamingNeedsGround == true
+        becomeDesktopPet()
+        // Clear every climbing representation even when no native window is attached.
+        displayWalk(frame: nil, facingRight: walkFacesRight)
+        placeBadge(below: false)
+        centerGaze()
+        window?.settleForRest(from: previous, onGround: needsGround)
+    }
+
+    func displayWalk(frame: Int?, facingRight: Bool, ledge: Int? = nil, blend: RimBlend? = nil, inverted: Bool = false) {
+        if walkInverted != inverted { walkInverted = inverted }
+        if rimBlend != blend { rimBlend = blend }
+        if ledgeFrame != ledge { ledgeFrame = ledge }
+        if walkFrame != frame { walkFrame = frame }
+        if walkFacesRight != facingRight { walkFacesRight = facingRight }
+    }
+
+    private func endRoaming() {
+        guard roaming else { return }
+        roaming = false
+        walkFrame = nil
+        preferences?.set(false, forKey: "petRoaming")
+        window?.resetWalk()
+    }
+
     func becomeDesktopPet() {
+        touchPet()
+        endRoaming()
         hideTask?.cancel()
         hovering = false
         presentation = .desktop
@@ -232,6 +394,8 @@ final class PetModel: ObservableObject {
     }
 
     func openTasks() {
+        guard taskStatusEnabled else { return }
+        touchPet()
         stayOnDesktop()
         presentation = .tasks
     }
@@ -252,6 +416,8 @@ final class PetModel: ObservableObject {
     }
 
     func dock(_ side: Edge? = nil) {
+        touchPet()
+        endRoaming()
         centerGaze()
         if let side { edge = side }
         hideTask?.cancel()
@@ -263,7 +429,7 @@ final class PetModel: ObservableObject {
         window?.placeAtEdge()
     }
     func openThread(_ thread: CodexThreadActivity) {
-        guard UUID(uuidString: thread.id) != nil,
+        guard taskStatusEnabled, UUID(uuidString: thread.id) != nil,
               let url = URL(string: "codex://threads/" + thread.id) else { return }
         NSWorkspace.shared.open(url)
     }
