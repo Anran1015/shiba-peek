@@ -4,7 +4,7 @@
 
 一只戴画家贝雷帽的小柴犬趴在屏幕边缘。鼠标移过去，它会探出头。点一下，它就来到桌面上陪你。
 
-[在浏览器试玩接球](https://anran1015.github.io/shiba-peek/) · [下载 Mac 版](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Mac.zip) · [下载 Windows 预览版](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Windows-0.1.2-preview.zip)
+[在浏览器试玩接球](https://anran1015.github.io/shiba-peek/) · [下载 Mac 版](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Mac.zip) · [下载 Windows 预览版](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Windows-0.1.3-preview.zip)
 
 ## 选一只柴犬
 
@@ -43,8 +43,8 @@ Mac 版默认是纯桌宠。想看工作进度时，右键柴犬，或点菜单�
 
 ## 安装或从源码运行
 
-**Mac 0.7.6** 适用于 Apple Silicon 和 macOS 14 及以上。解压后，把 **Shiba Peek.app** 移到「应用程序」并打开。当前安装包使用本机签名，尚未经过 Apple 公证。[Apple 的打开说明](https://support.apple.com/en-us/102445)
+**Mac 0.7.7** 适用于 Apple Silicon 和 macOS 14 及以上。解压后，把 **Shiba Peek.app** 移到「应用程序」并打开。当前安装包使用本机签名，尚未经过 Apple 公证。[Apple 的打开说明](https://support.apple.com/en-us/102445)
 
-**Windows 0.1.2 预览版** 面向 Windows 11，活动范围为主显示器。完整解压 ZIP，保留 **Heads** 文件夹，双击同目录的 **ShibaPeek.exe**。当前预览包未签名，Windows 真机交互仍待验证。
+**Windows 0.1.3 预览版** 面向 Windows 11，活动范围为主显示器。完整解压 ZIP，保留 **Heads** 文件夹，双击同目录的 **ShibaPeek.exe**。当前预览包未签名，Windows 真机交互仍待验证。
 
 从源码构建可参考 [Mac 指南](mac/README.md)，或打开 [Windows Visual Studio 工程](windows/Source/ShibaPeek.csproj)。第三方许可见 [Mac Notices](mac/Notices) 和 [Windows Notices](windows/Notices)。

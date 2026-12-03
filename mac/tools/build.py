@@ -32,7 +32,7 @@ with open(app / "Contents/Info.plist", "wb") as f:
     plistlib.dump({
         "CFBundleExecutable": "ShibaPeek", "CFBundleIdentifier": "local.anran.shibapeek",
         "CFBundleName": "Shiba Peek", "CFBundleDisplayName": "Shiba Peek",
-        "CFBundleVersion": "21", "CFBundleShortVersionString": "0.7.6",
+        "CFBundleVersion": "22", "CFBundleShortVersionString": "0.7.7",
         "CFBundlePackageType": "APPL", "LSMinimumSystemVersion": "14.0",
         "LSUIElement": True, "NSHighResolutionCapable": True, "CFBundleIconFile": "AppIcon",
     }, f)

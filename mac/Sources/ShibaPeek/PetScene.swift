@@ -18,7 +18,7 @@ struct PetScene: View {
                 } else if model.pose == .full && model.napFrame > 0 {
                     Image(decorative: HeadArtwork.napSprite(coat: model.coat, frame: model.napFrame, mirrored: model.walkMirrored).cgImage!, scale: 3)
                         .interpolation(.high).resizable()
-                        .overlay { if model.napFrame == 8 { SleepMarks(still: model.reduceMotion, mirrored: model.walkMirrored) } }
+                        .overlay { if let frame = model.sleepMarksFrame { SleepMarks(frame: frame, mirrored: model.walkMirrored) } }
                 } else {
                     ShibaArt(pose: model.pose, coat: model.coat, wag: !model.reduceMotion, blink: model.blink, gaze: model.gaze)
                 }
@@ -63,20 +63,16 @@ struct PetScene: View {
 }
 
 private struct SleepMarks: View {
-    let still: Bool
+    let frame: Int
     let mirrored: Bool
 
     var body: some View {
-        let asset = HeadArtwork.image(mirrored ? "sleep-marks-left" : "sleep-marks")
-        let marks = Image(decorative: asset.cgImage!, scale: 3).interpolation(.high).resizable()
+        let sheet = HeadArtwork.image(mirrored ? "sleep-marks-left" : "sleep-marks").cgImage!
+        let tile = CGRect(x: frame % 12 * 80, y: frame / 12 * 80, width: 80, height: 80)
         GeometryReader { area in
-            if still {
-                marks
-            } else {
-                marks.phaseAnimator([false, true]) { image, raised in
-                    image.offset(y: raised ? -area.size.height * 0.02 : 0)
-                } animation: { _ in .easeInOut(duration: 1.3) }
-            }
+            Image(decorative: sheet.cropping(to: tile)!, scale: 3).interpolation(.high).resizable()
+                .frame(width: area.size.width * 80 / 330, height: area.size.height * 80 / 189)
+                .position(x: area.size.width * 176 / 330, y: area.size.height * 43 / 189)
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)

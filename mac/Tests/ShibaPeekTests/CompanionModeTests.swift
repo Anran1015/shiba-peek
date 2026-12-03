@@ -94,40 +94,56 @@ struct CompanionModeTests {
     }
 
     @Test(arguments: [PetModel.Edge.left, .right], [false, true])
-    func sleepingPetRendersThreeLetters(_ edge: PetModel.Edge, _ still: Bool) throws {
+    func sleepingPetRendersStaggeredFades(_ edge: PetModel.Edge, _ reduced: Bool) async throws {
         let pet = PetModel(preferences: nil, taskStatusEnabled: true)
         pet.connected = true
         pet.threads = [TestFixtures.activity(id: "pending", status: .awaitingApproval, startedAt: nil)]
         pet.edge = edge
         pet.resize(to: PetModel.scaleRange.lowerBound)
-        pet.reduceMotion = still
-        pet.selectCoat(.black)
+        pet.reduceMotion = reduced
         pet.toggleNap(at: 100)
-        for tick in 1...25 { pet.advanceNap(at: 100 + Double(tick) * 0.05) }
+        var start = 100.0
+        while pet.sleepMarksFrame == nil && start < 102 {
+            start += 0.05
+            pet.advanceNap(at: start)
+        }
         #expect(pet.napFrame == 8 && pet.badgeNumber == 1)
 
-        let renderer = ImageRenderer(content: PetScene(model: pet))
-        renderer.scale = 3
-        let scene = try #require(renderer.cgImage)
-        let rect = pet.petRect
-        let crop = CGRect(x: rect.minX * 3, y: (pet.size.height - rect.maxY) * 3,
-                          width: rect.width * 3, height: rect.height * 3).integral
-        let sprite = NSBitmapImageRep(cgImage: try #require(scene.cropping(to: crop)))
-        for (x, y) in [(152, 66), (177, 43), (205, 20)] {
-            let centerX = edge == .left ? 330 - x : x
-            var ink = 0
-            var outline = 0
-            for px in (centerX - 11)...(centerX + 11) {
-                for py in (y - 11)...(y + 11) {
-                    let color = sprite.colorAt(x: px * sprite.pixelsWide / 330,
-                                               y: py * sprite.pixelsHigh / 189)?.usingColorSpace(.sRGB)
-                    guard let c = color, c.alphaComponent > 0.8 else { continue }
-                    if max(c.redComponent, c.greenComponent, c.blueComponent) < 0.62 { ink += 1 }
-                    if c.redComponent > 0.9 && c.greenComponent > 0.88 { outline += 1 }
+        // Read actual alpha on transparent desktop pixels around a particular moving letter.
+        func opacity(tick: Int, slot: Int) async throws -> CGFloat {
+            await Task.yield()
+            pet.advanceNap(at: start + (Double(tick) + 0.1) / 20)
+            let rect = pet.petRect
+            let renderer = ImageRenderer(content: PetScene(model: pet)
+                .offset(x: -rect.minX, y: rect.maxY - pet.size.height)
+                .frame(width: rect.width, height: rect.height, alignment: .topLeading).clipped())
+            renderer.scale = 3
+            let bitmap = NSBitmapImageRep(cgImage: try #require(renderer.cgImage))
+            let phase = reduced ? [0.18, 0.50, 0.82][slot] : min(1, Double(tick - 18 * slot) / 52)
+            var x = 148 + 48 * phase + 2.2 * sin(phase * .pi * 1.5)
+            if edge == .left { x = 330 - x }
+            let y = 68 - 49 * phase
+            let sampleX = Int(rect.width * x / 330 * 3)
+            let sampleY = Int(rect.height * y / 189 * 3)
+            var peak: CGFloat = 0
+            for px in (sampleX-4)...(sampleX+4) {
+                for py in (sampleY-4)...(sampleY+4) {
+                    peak = max(peak, bitmap.colorAt(x: px, y: py)?.alphaComponent ?? 0)
                 }
             }
-            #expect(ink > 12 && outline > 8, "Missing sleep letter near (\(x), \(y)), ink=\(ink), outline=\(outline)")
+            return peak
         }
+        #expect(try await opacity(tick: 28, slot: 0) > 0.9)
+        let fading = try await opacity(tick: 40, slot: 0)
+        #expect(fading > 0.35 && fading < 0.75)
+        #expect(try await opacity(tick: 40, slot: 1) > 0.9)
+        #expect(try await opacity(tick: 48, slot: 0) < 0.18)
+        #expect(try await opacity(tick: 52, slot: 2) > 0.9)
+        let frame = pet.sleepMarksFrame
+        pet.advanceNap(at: start + 6.405)
+        #expect(pet.sleepMarksFrame == frame)
+        pet.toggleNap(at: start + 7)
+        #expect(pet.sleepMarksFrame == nil && pet.badgeNumber == 1)
     }
 
     @Test func onlyAParkedDogNapsAndTouchWakesIt() {

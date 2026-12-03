@@ -57,9 +57,31 @@ internal static class NapSmoke {
         Check(test(), detail);
     }
 
+    static int TileIndex(Image marks) {
+        var tile = ((CroppedBitmap)marks.Source).SourceRect;
+        return tile.Y / 80 * 12 + tile.X / 80;
+    }
+
+    static int LetterAlpha(Window window, Image marks, int slot) {
+        int index = TileIndex(marks);
+        double phase = index >= 96 ? new[] {0.18, 0.50, 0.82}[slot] : (index - slot * 18) / 52.0;
+        double x = 12 + 48 * phase + 2.2 * Math.Sin(phase * Math.PI * 1.5);
+        double y = 65 - 49 * phase;
+        var host = (UIElement)window.Content;
+        window.UpdateLayout();
+        var point = marks.TranslatePoint(new Point(x * marks.ActualWidth / 80, y * marks.ActualHeight / 80), host);
+        var bitmap = new RenderTargetBitmap((int)Math.Ceiling(window.Width * 2), (int)Math.Ceiling(window.Height * 2), 192, 192, System.Windows.Media.PixelFormats.Pbgra32);
+        bitmap.Render(host);
+        var pixels = new byte[7 * 7 * 4];
+        bitmap.CopyPixels(new Int32Rect((int)(point.X*2)-3,(int)(point.Y*2)-3,7,7), pixels,7*4,0);
+        int alpha = 0;
+        for (int i=3;i<pixels.Length;i+=4) alpha = Math.Max(alpha, (int)pixels[i]);
+        return alpha;
+    }
+
     [STAThread] static void Main() {
         var app = Assembly.LoadFrom(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ShibaPeek.exe"));
-        Check(app.GetName().Version == new Version(0, 1, 2, 0), "Wrong Windows executable version");
+        Check(app.GetName().Version == new Version(0, 1, 3, 0), "Wrong Windows executable version");
         var application = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         var window = (Window)Activator.CreateInstance(app.GetType("ShibaPeek.PetWindow"), true);
         try {
@@ -82,20 +104,14 @@ internal static class NapSmoke {
                 Check(((Image)Field(window,"lids")).Visibility==Visibility.Hidden, "Awake eyes on sleeping dog");
                 var marks = (Image)Field(window,"sleepMarks");
                 string expectedMarks = left ? "sleep-marks-left.png" : "sleep-marks.png";
-                Check(marks.IsVisible && !marks.IsHitTestVisible && Path.GetFileName(((BitmapImage)marks.Source).UriSource.LocalPath)==expectedMarks, "Sleep letters overlay");
-                // Sample the painted WPF surface at each glyph, after the dog's horizontal transform.
-                var dogView = (Grid)Field(window,"dog");
-                window.UpdateLayout();
-                var rendered = new RenderTargetBitmap((int)Math.Ceiling(window.Width * 2), (int)Math.Ceiling(window.Height * 2), 192, 192, System.Windows.Media.PixelFormats.Pbgra32);
-                rendered.Render((UIElement)window.Content);
-                foreach (var center in new[] {new Point(152,66), new Point(177,43), new Point(205,20)}) {
-                    var point = marks.TranslatePoint(new Point(center.X * dogView.ActualWidth / 330, center.Y * dogView.ActualHeight / 189), (UIElement)window.Content);
-                    var pixels = new byte[9*9*4];
-                    rendered.CopyPixels(new Int32Rect((int)(point.X*2)-4,(int)(point.Y*2)-4,9,9),pixels,9*4,0);
-                    int ink = 0;
-                    for (int j=0;j<pixels.Length;j+=4)
-                        if (pixels[j+3]>205 && Math.Abs(pixels[j+2]-97)<22 && Math.Abs(pixels[j+1]-71)<22) ink++;
-                    Check(ink>3,"Visible sleep letter at " + center);
+                var tile = (CroppedBitmap)marks.Source;
+                Check(marks.IsVisible && !marks.IsHitTestVisible && Path.GetFileName(((BitmapImage)tile.Source).UriSource.LocalPath)==expectedMarks, "Sleep letters overlay");
+                foreach (int target in new[]{28,40,48}) {
+                    WaitFor(window, () => TileIndex(marks)%96 >= target && TileIndex(marks)%96 <= target+2, "Animation clock");
+                    int alpha = LetterAlpha(window, marks, 0);
+                    if (target==28) Check(alpha>220,"Solid Z");
+                    if (target==40) Check(alpha>70 && alpha<195 && LetterAlpha(window, marks, 1)>220,"Independent Z fade");
+                    if (target==48) Check(alpha<50,"Outgoing Z fades away");
                 }
                 Tasks(window,app,"Reply","Running","Done");
                 Check(sign.Text=="1" && Frame(window)==8, "Pending input during nap");

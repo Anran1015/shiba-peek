@@ -93,6 +93,8 @@ final class PetModel: ObservableObject {
     private var touched = ProcessInfo.processInfo.systemUptime
     private var napRequested = false
     private var lastRestTick: TimeInterval?
+    @Published private(set) var sleepMarksFrame: Int?
+    private var marksStarted: TimeInterval?
     private var napLevel: Double = 0
     private var motionSubscription: AnyCancellable?
 
@@ -162,6 +164,17 @@ final class PetModel: ObservableObject {
         if sleeping && napRequested { napLevel = max(napLevel, 1.0 / 8) }
         let next = Int((napLevel * 8).rounded())
         if napFrame != next { napFrame = next }
+        if sleeping && next == 8 {
+            let start = marksStarted ?? now
+            marksStarted = start
+            // The first second introduces the letters. Subsequent 3.8 s cycles overlap at the seam.
+            let tick = Int(max(0, now - start) * 20)
+            let index = (tick < 20 ? tick : 20 + (tick - 20) % 76) + (reduceMotion ? 96 : 0)
+            if sleepMarksFrame != index { sleepMarksFrame = index }
+        } else {
+            marksStarted = nil
+            if sleepMarksFrame != nil { sleepMarksFrame = nil }
+        }
     }
 
     var taskBadge: PetTaskBadge {
