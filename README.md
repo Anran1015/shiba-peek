@@ -20,10 +20,10 @@ These six animations show the Mac pet on an illustrated desktop.
   <tr>
     <td width="33%" valign="top"><a href="assets/readme/peek.gif"><img src="assets/readme/peek.gif" width="240" alt="Peek animated preview"></a><br><strong>Peek</strong><br>Hover to peek out and blink.</td>
     <td width="33%" valign="top"><a href="assets/readme/desktop.gif"><img src="assets/readme/desktop.gif" width="240" alt="Rest on the desktop animated preview"></a><br><strong>Rest on the desktop</strong><br>Click to settle down beside your work.</td>
-    <td width="33%" valign="top"><a href="assets/readme/sleep.gif"><img src="assets/readme/sleep.gif" width="240" alt="Take a nap animated preview"></a><br><strong>Take a nap</strong><br>Click your sleeping Shiba to wake it up.</td>
+    <td width="33%" valign="top"><a href="assets/readme/sleep.gif"><img src="assets/readme/sleep.gif" width="240" alt="Take a nap animated preview"></a><br><strong>Take a nap</strong><br>Small Zs rise and fade. Click the Shiba to wake it up.</td>
   </tr>
   <tr>
-    <td width="33%" valign="top"><a href="assets/readme/fetch.gif"><img src="assets/readme/fetch.gif" width="240" alt="Play fetch animated preview"></a><br><strong>Play fetch</strong><br>Throw the ball and get it back.</td>
+    <td width="33%" valign="top"><a href="assets/readme/fetch.gif"><img src="assets/readme/fetch.gif" width="240" alt="Shiba tracks the throw, picks up the ball and returns it beside its paws"></a><br><strong>Play fetch</strong><br>Local Mac build: aim, throw, and watch the Shiba bring the ball back to its paws.</td>
     <td width="33%" valign="top"><a href="assets/readme/wandering.gif"><img src="assets/readme/wandering.gif" width="240" alt="Wandering animated preview"></a><br><strong>Wandering</strong><br>Explore windows and screen edges.</td>
     <td width="33%" valign="top"><a href="assets/readme/tasks.gif"><img src="assets/readme/tasks.gif" width="240" alt="Codex task status animated preview"></a><br><strong>Codex task status</strong><br>See replies, approvals, and finished tasks.</td>
   </tr>

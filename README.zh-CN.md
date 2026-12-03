@@ -20,10 +20,10 @@
   <tr>
     <td width="33%" valign="top"><a href="assets/readme/peek.gif"><img src="assets/readme/peek.gif" width="240" alt="贴边探头动图"></a><br><strong>贴边探头</strong><br>鼠标移过去，探头并眨眼。</td>
     <td width="33%" valign="top"><a href="assets/readme/desktop.gif"><img src="assets/readme/desktop.gif" width="240" alt="桌面停驻动图"></a><br><strong>桌面停驻</strong><br>点一下，趴在桌面陪你。</td>
-    <td width="33%" valign="top"><a href="assets/readme/sleep.gif"><img src="assets/readme/sleep.gif" width="240" alt="打盹动图"></a><br><strong>打盹</strong><br>歪头闭眼，点一下就叫醒。</td>
+    <td width="33%" valign="top"><a href="assets/readme/sleep.gif"><img src="assets/readme/sleep.gif" width="240" alt="打盹动图"></a><br><strong>打盹</strong><br>闭眼后，小 Z 依次浮起、淡出。点柴犬即可叫醒。</td>
   </tr>
   <tr>
-    <td width="33%" valign="top"><a href="assets/readme/fetch.gif"><img src="assets/readme/fetch.gif" width="240" alt="接球动图"></a><br><strong>接球</strong><br>扔出小球，柴犬叼回来。</td>
+    <td width="33%" valign="top"><a href="assets/readme/fetch.gif"><img src="assets/readme/fetch.gif" width="240" alt="柴犬趴着看球，起身捡球，再把球放回前爪旁"></a><br><strong>接球</strong><br>本机开发版：趴着转头看球，叼回后放在前爪旁。</td>
     <td width="33%" valign="top"><a href="assets/readme/wandering.gif"><img src="assets/readme/wandering.gif" width="240" alt="找自由动图"></a><br><strong>找自由（Wandering）</strong><br>翻过窗口，沿屏幕边缘探索。</td>
     <td width="33%" valign="top"><a href="assets/readme/tasks.gif"><img src="assets/readme/tasks.gif" width="240" alt="Codex 任务状态动图"></a><br><strong>Codex 任务状态</strong><br>查看待回复、待批准和已完成的任务。</td>
   </tr>
