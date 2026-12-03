@@ -357,12 +357,10 @@ final class FetchGameWindow: NSWindowController, WKNavigationDelegate, WKScriptM
   }
   func wake() { webView.evaluateJavaScript("wakeDog()", completionHandler: nil) }
   @objc func openTasks() { if model.taskStatusEnabled { tasksAction() } }
-  @objc private func endGame() { close() }
+  func makeMenu() -> NSMenu? { model.window?.makePetMenu(showAppearance: false) }
+
   func showMenu(with event: NSEvent, in view: NSView) {
-    let menu = NSMenu()
-    if let setting = model.window?.makeTaskSetting() { menu.addItem(setting) }
-    menu.addItem(.separator())
-    menu.addItem(withTitle: "结束接球", action: #selector(endGame), keyEquivalent: "").target = self
+    guard let menu = makeMenu() else { return }
     NSMenu.popUpContextMenu(menu, with: event, for: view)
   }
   func webView(

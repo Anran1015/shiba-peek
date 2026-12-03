@@ -1,6 +1,15 @@
 import AppKit
 import SwiftUI
 
+enum PetMode: String, CaseIterable {
+    case left = "贴在左边"
+    case right = "贴在右边"
+    case rest = "趴下休息"
+    case wander = "找自由"
+    case fetch = "接球"
+    case nap = "打个盹"
+}
+
 /// Transparent all-Spaces panel with pixel hit-testing, adapted from
 /// CalebLiu/diy-ai-desktop-pet (MIT). No Accessibility or Screen Recording access.
 @MainActor
@@ -20,9 +29,13 @@ final class PetWindow: NSPanel {
     private var lastActive = false
     private var showingPetMenu = false
     private var petMouseDown = false
-    var fetchModeChanged: ((Bool) -> Void)?
-    private(set) var fetchGame: FetchGameWindow? {
-        didSet { fetchModeChanged?(fetchGame != nil) }
+    private(set) var fetchGame: FetchGameWindow?
+
+    var currentMode: PetMode {
+        if fetchGame != nil { return .fetch }
+        if model.roaming { return .wander }
+        if model.presentation == .docked { return model.edge == .left ? .left : .right }
+        return model.isNapping ? .nap : .rest
     }
 
     init(model: PetModel) {
@@ -98,29 +111,61 @@ final class PetWindow: NSPanel {
         makePetMenu().popUp(positioning: nil, at: point, in: host)
     }
 
-    func makePetMenu() -> NSMenu {
+    func makePetMenu(showAppearance: Bool = true) -> NSMenu {
         let menu = NSMenu()
-        // The size row receives input through its slider rather than a menu item action.
         menu.autoenablesItems = false
         menu.addItem(makeTaskSetting())
         menu.addItem(.separator())
-        let coat = NSMenuItem()
-        coat.view = PetCoatControl(model: model)
-        menu.addItem(coat)
-        let scale = NSMenuItem()
-        scale.view = PetScaleControl(model: model)
-        menu.addItem(scale)
-        menu.addItem(.separator())
-        let placement = menu.addItem(withTitle: model.isOnDesktop ? "回到屏幕边缘" : "停在桌面",
-                                     action: #selector(togglePlacement), keyEquivalent: "")
-        placement.target = self
-        menu.addItem(makeRoamingItem())
-        if model.roaming {
-            menu.addItem(withTitle: "趴下休息", action: #selector(restFromRoaming), keyEquivalent: "").target = self
+        if showAppearance {
+            let coat = NSMenuItem()
+            coat.view = PetCoatControl(model: model)
+            menu.addItem(coat)
+            let scale = NSMenuItem()
+            scale.view = PetScaleControl(model: model)
+            menu.addItem(scale)
+            menu.addItem(.separator())
         }
-        menu.addItem(makeFetchItem())
-        menu.addItem(makeNapItem())
+        addModes(to: menu)
         return menu
+    }
+
+    func addModes(to menu: NSMenu) {
+        for mode in PetMode.allCases {
+            let item = menu.addItem(withTitle: mode.rawValue, action: #selector(chooseMode(_:)), keyEquivalent: "")
+            item.representedObject = mode.rawValue
+            item.target = self
+            item.state = mode == currentMode ? .on : .off
+        }
+    }
+
+    func refreshModes(in menu: NSMenu) {
+        for item in menu.items where item.action == #selector(chooseMode(_:)) {
+            item.state = (item.representedObject as? String) == currentMode.rawValue ? .on : .off
+        }
+    }
+
+    @objc private func chooseMode(_ sender: NSMenuItem) {
+        guard let value = sender.representedObject as? String, let mode = PetMode(rawValue: value) else { return }
+        if mode != currentMode {
+            fetchGame?.close()
+            model.closeTasks()
+            switch mode {
+            case .left: model.dock(.left)
+            case .right: model.dock(.right)
+            case .rest:
+                if model.roaming { model.restFromRoaming() }
+                else if model.presentation == .docked { model.stayOnDesktop() }
+                else { model.touchPet() }
+            case .wander:
+                if !model.roaming { model.toggleRoaming() }
+            case .fetch:
+                if model.roaming { model.restFromRoaming() }
+                startFetch()
+            case .nap: model.startNap()
+            }
+        }
+        if let game = fetchGame { game.present() } else { orderFrontRegardless() }
+        if let menu = sender.menu { refreshModes(in: menu) }
     }
 
     func makeTaskSetting() -> NSMenuItem {
@@ -130,22 +175,8 @@ final class PetWindow: NSPanel {
         return item
     }
     @objc private func toggleTaskStatus() { model.setTaskStatusEnabled(!model.taskStatusEnabled) }
-    func makeNapItem() -> NSMenuItem {
-        let item = NSMenuItem(title: model.napFrame > 0 ? "叫醒柴犬" : "打个盹", action: #selector(toggleNap), keyEquivalent: "")
-        item.target = self
-        return item
-    }
-    @objc private func toggleNap() { model.toggleNap(); orderFrontRegardless() }
-
-    func makeFetchItem() -> NSMenuItem {
-        let item = NSMenuItem(title: fetchGame == nil ? "接球" : "结束接球", action: #selector(playFetch), keyEquivalent: "")
-        item.target = self
-        return item
-    }
-
-    @objc func playFetch() {
+    private func startFetch() {
         model.touchPet()
-        if let fetchGame { fetchGame.close(); return }
         guard let screen = self.screen ?? NSScreen.main else { return }
         let start = model.headRect(for: .full).offsetBy(dx: frame.minX, dy: frame.minY)
         let restoreVisibility = isVisible
@@ -188,7 +219,6 @@ final class PetWindow: NSPanel {
             return
         }
         fetchGame = game
-        game.present()
     }
 
     private func clearLedgeRoute(keepHeldPose: Bool = false) {
@@ -199,15 +229,6 @@ final class PetWindow: NSPanel {
         nextWindowSample = 0
         if !keepHeldPose { model.displayWalk(frame: nil, facingRight: model.walkFacesRight) }
     }
-
-    func makeRoamingItem() -> NSMenuItem {
-        let item = NSMenuItem(title: "找自由", action: #selector(toggleRoaming), keyEquivalent: "")
-        item.target = self
-        item.state = model.roaming ? .on : .off
-        return item
-    }
-
-    @objc private func restFromRoaming() { model.restFromRoaming() }
 
     var roamingNeedsGround: Bool {
         ledgeRoute != nil || screenRim.section != .horizontal || screenRim.onTop
@@ -220,18 +241,6 @@ final class PetWindow: NSPanel {
                              y: onGround ? screen.visibleFrame.minY + 2 : frame.minY + previous.minY)
         placeDesktop(at: origin, on: screen, remember: true)
     }
-
-    @objc private func toggleRoaming() { model.toggleRoaming() }
-
-    @objc private func chooseCoat(_ sender: NSMenuItem) {
-        guard let raw = sender.representedObject as? String, let coat = PetCoat(rawValue: raw) else { return }
-        model.selectCoat(coat)
-    }
-
-    @objc private func togglePlacement() {
-        if model.isOnDesktop { model.dock() } else { model.stayOnDesktop() }
-    }
-
 
     private func restorePlacement() {
         clearLedgeRoute()

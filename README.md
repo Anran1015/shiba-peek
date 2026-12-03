@@ -43,8 +43,24 @@ Task status is read locally on your Mac. For command approval alerts, see the [o
 
 ## Install or build
 
-**Mac 0.7.8** runs on Apple Silicon with macOS 14 or later. Unzip the download, move **Shiba Peek.app** to Applications, and open it. This build uses a local signature and has not been notarized by Apple. [Apple’s opening instructions](https://support.apple.com/en-us/102445) If macOS displays “Apple could not verify,” check the ZIP against the release's **SHA256SUMS.txt**. If you trust the download, open **System Settings → Privacy & Security → Open Anyway**.
+**Mac 0.7.9** runs on Apple Silicon with macOS 14 or later. Unzip the download, move **Shiba Peek.app** to Applications, and open it. This build uses a local signature and has not been notarized by Apple. [Apple’s opening instructions](https://support.apple.com/en-us/102445) If macOS displays “Apple could not verify,” check the ZIP against the release's **SHA256SUMS.txt**. If you trust the download, open **System Settings → Privacy & Security → Open Anyway**.
 
-**Windows 0.1.4** targets Windows 11 and the primary display. Extract the entire ZIP and open **ShibaPeek.exe**, keeping the **Heads** folder beside it. The Windows package is unsigned. Interaction on a physical Windows machine is still unverified.
+**Windows 0.1.5** targets Windows 11 and the primary display. Extract the entire ZIP and open **ShibaPeek.exe**, keeping the **Heads** folder beside it. The Windows package is unsigned. Interaction on a physical Windows machine is still unverified.
 
-To build from source, follow the [Mac guide](mac/README.md) or open the [Windows Visual Studio project](windows/Source/ShibaPeek.csproj). Third-party licenses are in the [Mac notices](mac/Notices) and [Windows notices](windows/Notices).
+### Run from source
+
+Clone the repository once. For an existing checkout, run `git pull --ff-only` and rebuild.
+
+```sh
+git clone https://github.com/Anran1015/shiba-peek.git
+cd shiba-peek
+```
+
+On an Apple Silicon Mac with Swift 6, Xcode Command Line Tools and Python 3, run these commands from the repository root.
+
+```sh
+python3 mac/tools/build.py --output mac/.build/app
+open "mac/.build/app/Shiba Peek.app"
+```
+
+On Windows, open the [Visual Studio project](windows/Source/ShibaPeek.csproj) with the .NET desktop development workload and .NET Framework 4.8 targeting pack installed, then build and run it. The [Mac guide](mac/README.md) covers optional task integration. Third-party licenses are in the [Mac notices](mac/Notices) and [Windows notices](windows/Notices).

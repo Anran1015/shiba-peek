@@ -58,7 +58,11 @@ struct FetchGameTests {
     #expect(
       !game.scene.canBecomeKey && !game.scene.isKeyWindow && game.scene.ignoresMouseEvents
         && !game.scene.isOpaque)
-    #expect(pet.makeFetchItem().title == "结束接球")
+    let gameMenu = try #require(game.makeMenu())
+    let selected = try #require(gameMenu.item(withTitle: "接球"))
+    #expect(selected.state == .on)
+    gameMenu.performActionForItem(at: gameMenu.index(of: selected))
+    #expect(pet.fetchGame === game && game.ready)
     let coat = try await game.webView.evaluateJavaScript("selected") as? String
     #expect(coat == "golden")
     #expect(abs(game.artScale * 86 - HeadPose.headWidth * model.scale) < 0.001)

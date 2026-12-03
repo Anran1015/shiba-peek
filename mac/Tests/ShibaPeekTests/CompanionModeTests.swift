@@ -73,7 +73,7 @@ struct CompanionModeTests {
         for tick in 1...20 { pet.advanceNap(at: start + Double(tick) * 0.05) }
         #expect(pet.napFrame == 8 && pet.taskBadge == badge)
         let wakeMenu = window.makePetMenu()
-        let wake = try #require(wakeMenu.item(withTitle: "叫醒柴犬"))
+        let wake = try #require(wakeMenu.item(withTitle: "趴下休息"))
         wakeMenu.performActionForItem(at: wakeMenu.index(of: wake))
         for tick in 21...30 { pet.advanceNap(at: start + Double(tick) * 0.05) }
         pet.advanceNap(at: start + 300)
@@ -86,7 +86,7 @@ struct CompanionModeTests {
         pet.toggleRoaming()
         pet.displayWalk(frame: nil, facingRight: true, ledge: 24, inverted: true)
         pet.advanceNap(at: 100)
-        pet.toggleNap(at: 100)
+        pet.startNap(at: 100)
         #expect(!pet.roaming && pet.ledgeFrame == nil && !pet.walkInverted)
         #expect(pet.napFrame > 0)
         for tick in 1...20 { pet.advanceNap(at: 100 + Double(tick) * 0.05) }
@@ -101,7 +101,7 @@ struct CompanionModeTests {
         pet.edge = edge
         pet.resize(to: PetModel.scaleRange.lowerBound)
         pet.reduceMotion = reduced
-        pet.toggleNap(at: 100)
+        pet.startNap(at: 100)
         var start = 100.0
         while pet.sleepMarksFrame == nil && start < 102 {
             start += 0.05
@@ -142,8 +142,41 @@ struct CompanionModeTests {
         let frame = pet.sleepMarksFrame
         pet.advanceNap(at: start + 6.405)
         #expect(pet.sleepMarksFrame == frame)
-        pet.toggleNap(at: start + 7)
+        pet.touchPet(at: start + 7)
+        pet.advanceNap(at: start + 7)
         #expect(pet.sleepMarksFrame == nil && pet.badgeNumber == 1)
+    }
+
+    @Test func eachModeSelectsDirectlyAndReselectingKeepsItActive() throws {
+        let pet = PetModel(preferences: nil)
+        let window = PetWindow(model: pet)
+        defer { window.close() }
+        func choose(_ mode: PetMode) throws {
+            let menu = window.fetchGame?.makeMenu() ?? window.makePetMenu()
+            let item = try #require(menu.item(withTitle: mode.rawValue))
+            menu.performActionForItem(at: menu.index(of: item))
+            let expected = PetMode.allCases.map(\.rawValue)
+            let modes = menu.items.filter { expected.contains($0.title) }
+            #expect(modes.map(\.title) == expected)
+            #expect(modes.filter { $0.state == .on }.map(\.title) == [mode.rawValue])
+            #expect(window.currentMode == mode)
+        }
+        for origin in PetMode.allCases {
+            for destination in PetMode.allCases {
+                try choose(origin)
+                let session = window.fetchGame
+                try choose(origin)
+                #expect(window.fetchGame === session)
+                try choose(destination)
+            }
+        }
+        try choose(.rest)
+        pet.reduceMotion = true
+        pet.touchPet(at: 100)
+        pet.advanceNap(at: 280)
+        #expect(window.currentMode == .nap)
+        pet.tap()
+        #expect(window.currentMode == .rest)
     }
 
     @Test func onlyAParkedDogNapsAndTouchWakesIt() {
@@ -153,7 +186,7 @@ struct CompanionModeTests {
         pet.advanceNap(at: 280); #expect(pet.napFrame == 8)
         pet.tap(); pet.advanceNap(at: ProcessInfo.processInfo.systemUptime)
         #expect(pet.napFrame == 0 && !pet.showPanel)
-        pet.toggleNap(at: 300); #expect(pet.napFrame == 8)
+        pet.startNap(at: 300); #expect(pet.napFrame == 8)
         pet.toggleRoaming(); pet.advanceNap(at: 1000)
         #expect(pet.roaming && pet.napFrame == 0)
         for coat in PetCoat.allCases {

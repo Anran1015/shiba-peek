@@ -43,8 +43,24 @@ Mac 版默认是纯桌宠。想看工作进度时，右键柴犬，或点菜单�
 
 ## 安装或从源码运行
 
-**Mac 0.7.8** 适用于 Apple Silicon 和 macOS 14 及以上。解压后，把 **Shiba Peek.app** 移到「应用程序」并打开。当前安装包使用本机签名，尚未经过 Apple 公证。[Apple 的打开说明](https://support.apple.com/en-us/102445) 如果出现「Apple 无法验证」，先核对 ZIP 与发布页的 **SHA256SUMS.txt**。确认来源可信后，在「系统设置 → 隐私与安全性」中选择「仍要打开」。
+**Mac 0.7.9** 适用于 Apple Silicon 和 macOS 14 及以上。解压后，把 **Shiba Peek.app** 移到「应用程序」并打开。当前安装包使用本机签名，尚未经过 Apple 公证。[Apple 的打开说明](https://support.apple.com/en-us/102445) 如果出现「Apple 无法验证」，先核对 ZIP 与发布页的 **SHA256SUMS.txt**。确认来源可信后，在「系统设置 → 隐私与安全性」中选择「仍要打开」。
 
-**Windows 0.1.4** 面向 Windows 11，活动范围为主显示器。完整解压 ZIP，保留 **Heads** 文件夹，双击同目录的 **ShibaPeek.exe**。当前 Windows 包未签名，Windows 真机交互仍待验证。
+**Windows 0.1.5** 面向 Windows 11，活动范围为主显示器。完整解压 ZIP，保留 **Heads** 文件夹，双击同目录的 **ShibaPeek.exe**。当前 Windows 包未签名，Windows 真机交互仍待验证。
 
-从源码构建可参考 [Mac 指南](mac/README.md)，或打开 [Windows Visual Studio 工程](windows/Source/ShibaPeek.csproj)。第三方许可见 [Mac Notices](mac/Notices) 和 [Windows Notices](windows/Notices)。
+### 从源码运行
+
+第一次先克隆仓库。已有本地仓库时，运行 `git pull --ff-only`，再重新构建。
+
+```sh
+git clone https://github.com/Anran1015/shiba-peek.git
+cd shiba-peek
+```
+
+Apple 芯片 Mac 装好 Swift 6、Xcode Command Line Tools 和 Python 3 后，可在仓库根目录运行以下命令。
+
+```sh
+python3 mac/tools/build.py --output mac/.build/app
+open "mac/.build/app/Shiba Peek.app"
+```
+
+Windows 在 Visual Studio 中安装「.NET 桌面开发」工作负载和 .NET Framework 4.8 目标包，打开 [Windows 工程](windows/Source/ShibaPeek.csproj)，构建并运行。可选的任务提醒配置见 [Mac 指南](mac/README.md)。第三方许可见 [Mac Notices](mac/Notices) 和 [Windows Notices](windows/Notices)。

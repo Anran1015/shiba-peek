@@ -97,7 +97,7 @@ struct DesktopWalkTests {
         let scale = model.scale
         let window = PetWindow(model: model)
         defer { window.close() }
-        #expect(window.makePetMenu().item(withTitle: "趴下休息") == nil)
+        #expect(window.makePetMenu().item(withTitle: "趴下休息")?.state == .off)
         model.toggleRoaming()
         window.setFrameOrigin(CGPoint(x: screen.visibleFrame.maxX - window.frame.width,
                                       y: screen.visibleFrame.maxY - window.frame.height))
@@ -115,7 +115,7 @@ struct DesktopWalkTests {
         #expect(!model.badgeBelow && model.napFrame == 0)
         #expect(model.coat == .white && model.scale == scale && model.taskStatusEnabled)
         #expect(!PetModel(preferences: prefs).roaming)
-        #expect(window.makePetMenu().item(withTitle: "趴下休息") == nil)
+        #expect(window.makePetMenu().item(withTitle: "趴下休息")?.state == .on)
         let position = model.petRect.offsetBy(dx: window.frame.minX, dy: window.frame.minY)
         #expect(screen.visibleFrame.contains(position))
         if mode > 0 { #expect(abs(position.minY - screen.visibleFrame.minY - 2) < 0.01) }

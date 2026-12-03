@@ -163,25 +163,62 @@ namespace ShibaPeek {
             if(!desktop){desktop=true;x=double.NaN;LayoutPet();Save();}else OpenCard();
         }
         void Dock(bool side){nap.Wake(clock.Elapsed.TotalMilliseconds);if(card!=null)card.Close();desktop=false;left=side;hover=false;LayoutPet();Save();}
-        void ToggleNap() {
-            double now = clock.Elapsed.TotalMilliseconds;
-            if (nap.Asleep) nap.Wake(now);
-            else {
-                if (card != null) card.Close();
-                if (!desktop) { desktop = true; x = double.NaN; }
-                nap.Start(now);
+        enum PetMode { Left, Right, Rest, Nap }
+        PetMode CurrentMode {
+            get {
+                if (!desktop) return left ? PetMode.Left : PetMode.Right;
+                return nap.Sleeping ? PetMode.Nap : PetMode.Rest;
             }
+        }
+
+        void SelectMode(PetMode mode) {
+            if (mode == CurrentMode) return;
+            if (mode == PetMode.Left || mode == PetMode.Right) {
+                Dock(mode == PetMode.Left);
+                return;
+            }
+            if (card != null) card.Close();
+            if (!desktop) { desktop = true; x = double.NaN; }
+            double now = clock.Elapsed.TotalMilliseconds;
+            if (mode == PetMode.Nap) nap.Start(now); else nap.Wake(now);
             LayoutPet();
             RenderDog();
             Save();
         }
 
+        void AddMode(ContextMenu menu, string title, PetMode mode) {
+            var item = Add(menu, title, () => {
+                SelectMode(mode);
+                foreach (var choice in menu.Items.OfType<MenuItem>().Where(i => i.Tag is PetMode))
+                    choice.IsChecked = (PetMode)choice.Tag == CurrentMode;
+            });
+            item.Tag = mode;
+            item.IsCheckable = true;
+            item.IsChecked = mode == CurrentMode;
+        }
+
         void BuildMenu(){var menu=ContextMenu;menu.Items.Clear();
-            foreach(var pair in new[]{new[]{"black","黑柴"},new[]{"golden","黄柴"},new[]{"white","白柴"}}){ var key=pair[0];var item=Add(menu,pair[1],()=>{coat=key;art=new Art(coat);LayoutPet();RenderDog();Save();});item.IsChecked=coat==key; }
+            foreach (var pair in new[]{new[]{"black","黑柴"},new[]{"golden","黄柴"},new[]{"white","白柴"}}) {
+                string key = pair[0];
+                var item = Add(menu, pair[1], () => {
+                    if (coat != key) { coat = key; art = new Art(coat); LayoutPet(); RenderDog(); Save(); }
+                    foreach (var choice in menu.Items.OfType<MenuItem>().Where(i => i.Tag is string))
+                        choice.IsChecked = (string)choice.Tag == coat;
+                });
+                item.Tag = key;
+                item.IsCheckable = true;
+                item.IsChecked = coat == key;
+            }
             var slider=new Slider{Minimum=125,Maximum=250,Value=zoom*100,Width=132,TickFrequency=1,IsSnapToTickEnabled=true};var label=new TextBlock();
             label.Text="大小  "+Math.Round(zoom*100)+"%";var size=new StackPanel();size.Children.Add(label);size.Children.Add(slider);menu.Items.Add(new MenuItem{Header=size,StaysOpenOnClick=true});
             slider.ValueChanged+=(s,e)=>{zoom=e.NewValue/100;label.Text="大小  "+Math.Round(e.NewValue)+"%";LayoutPet();};
-            menu.Items.Add(new Separator());Add(menu,"贴在左边",()=>Dock(true));Add(menu,"贴在右边",()=>Dock(false));Add(menu,nap.Asleep ? "叫醒柴犬" : "打个盹",ToggleNap);Add(menu,"退出柴犬",()=>Close());
+            menu.Items.Add(new Separator());
+            AddMode(menu,"贴在左边",PetMode.Left);
+            AddMode(menu,"贴在右边",PetMode.Right);
+            AddMode(menu,"趴下休息",PetMode.Rest);
+            AddMode(menu,"打个盹",PetMode.Nap);
+            menu.Items.Add(new Separator());
+            Add(menu,"退出柴犬",()=>Close());
         }
         static MenuItem Add(ContextMenu menu,string text,Action action){var item=new MenuItem{Header=text};item.Click+=(s,e)=>action();menu.Items.Add(item);return item;}
         async void Refresh(){if(polling||closed)return;polling=true;try{var next=await Task.Run(()=>Activity.Read(home,questionCache));if(!closed){activity=next;RefreshBadge();if(card!=null)ShowRows();}}finally{polling=false;}}

@@ -66,7 +66,7 @@ enum ShibaPeekMain {
 }
 
 @MainActor
-final class PetAppDelegate: NSObject, NSApplicationDelegate {
+final class PetAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var client: CodexDesktopIPCClient?
     private var taskSubscriptions = Set<AnyCancellable>()
     private var model: PetModel!
@@ -122,26 +122,9 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(.separator())
         let title = menu.addItem(withTitle: "Shiba Peek", action: nil, keyEquivalent: "")
         model.$coat.sink { title.title = "Shiba Peek · " + $0.title }.store(in: &subscriptions)
-        let placement = NSMenuItem(title: "停在桌面", action: #selector(togglePet), keyEquivalent: "")
-        placement.target = self
-        menu.addItem(placement)
-        model.$presentation.sink { state in
-            placement.title = state == .docked ? "停在桌面" : "回到屏幕边缘"
-        }.store(in: &subscriptions)
-        let roam = petWindow.makeRoamingItem()
-        roam.target = self
-        roam.action = #selector(toggleRoaming)
-        menu.addItem(roam)
-        model.$roaming.sink { roam.state = $0 ? .on : .off }.store(in: &subscriptions)
-        let fetchItem = petWindow.makeFetchItem()
-        menu.addItem(fetchItem)
-        petWindow.fetchModeChanged = { fetchItem.title = $0 ? "结束接球" : "接球" }
-        let napItem = petWindow.makeNapItem()
-        menu.addItem(napItem)
-        model.$napFrame.map { $0 > 0 }.removeDuplicates().sink { napItem.title = $0 ? "叫醒柴犬" : "打个盹" }.store(in: &subscriptions)
-        add("贴在屏幕左边", #selector(dockLeft), to: menu)
-        add("贴在屏幕右边", #selector(dockRight), to: menu)
-        add("显示 / 隐藏", #selector(toggleVisible), to: menu)
+        petWindow.addModes(to: menu)
+        menu.addItem(.separator())
+        add("显示桌宠", #selector(toggleVisible), to: menu)
         menu.addItem(.separator())
         let demoItem = NSMenuItem(title: "预览动作", action: nil, keyEquivalent: "")
         let demo = NSMenu()
@@ -149,7 +132,8 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate {
             let i = NSMenuItem(title: title, action: #selector(startDemo(_:)), keyEquivalent: "")
             i.representedObject = state.rawValue; i.target = self; demo.addItem(i)
         }
-        add("返回实时状态", #selector(stopDemo), to: demo)
+        add("实时状态", #selector(stopDemo), to: demo)
+        demo.delegate = self
         demoItem.submenu = demo; menu.addItem(demoItem)
         menu.addItem(.separator())
         add("退出", #selector(quit), to: menu, key: "q")
@@ -157,24 +141,24 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate {
             setting.state = enabled ? .on : .off
             demoItem.isHidden = !enabled
         }.store(in: &subscriptions)
+        menu.delegate = self
         item.menu = menu
     }
     private func add(_ title: String, _ action: Selector, to menu: NSMenu, key: String = "") {
         let i = NSMenuItem(title: title, action: action, keyEquivalent: key)
         i.target = self; menu.addItem(i)
     }
-    @objc private func togglePet() {
-        petWindow.fetchGame?.close()
-        if model.isOnDesktop { model.dock() } else { model.stayOnDesktop() }
-        petWindow.orderFrontRegardless()
+    func menuWillOpen(_ menu: NSMenu) {
+        petWindow.refreshModes(in: menu)
+        for item in menu.items {
+            switch item.action {
+            case #selector(toggleVisible): item.state = (petWindow.isVisible || petWindow.fetchGame != nil) ? .on : .off
+            case #selector(startDemo(_:)): item.state = (item.representedObject as? String) == model.demo?.rawValue ? .on : .off
+            case #selector(stopDemo): item.state = model.demo == nil ? .on : .off
+            default: break
+            }
+        }
     }
-    @objc private func toggleRoaming() {
-        petWindow.fetchGame?.close()
-        model.toggleRoaming()
-        petWindow.orderFrontRegardless()
-    }
-    @objc private func dockLeft() { petWindow.fetchGame?.close(); model.dock(.left) }
-    @objc private func dockRight() { petWindow.fetchGame?.close(); model.dock(.right) }
     @objc private func toggleVisible() {
         if petWindow.isVisible || petWindow.fetchGame != nil {
             petWindow.fetchGame?.close()

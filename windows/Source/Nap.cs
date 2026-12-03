@@ -7,16 +7,19 @@ namespace ShibaPeek {
         bool requested;
         double? marksStarted;
         public int? MarksFrame { get; private set; }
+        public bool Sleeping { get; private set; }
         public int Frame { get; private set; }
         public bool Asleep { get { return requested || Frame > 0; } }
 
         public void Wake(double now) {
             requested = false;
+            Sleeping = false;
             lastTouch = now;
         }
 
         public void Start(double now) {
             requested = true;
+            Sleeping = true;
             lastTouch = now;
             lastFrame = now;
             progress = Math.Max(progress, 1.0 / 8);
@@ -36,6 +39,7 @@ namespace ShibaPeek {
             }
             if (busy) lastTouch = now;
             bool sleeping = requested || now - lastTouch >= IdleDelay;
+            Sleeping = sleeping;
             if (!animate) progress = sleeping ? 1 : 0;
             else if (sleeping) progress = Math.Min(1, progress + elapsed / 790);
             else progress = Math.Max(0, progress - elapsed / 300);

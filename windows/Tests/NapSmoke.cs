@@ -109,7 +109,7 @@ internal static class NapSmoke {
 
     [STAThread] static void Main(string[] args) {
         var app = Assembly.LoadFrom(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ShibaPeek.exe"));
-        Check(app.GetName().Version == new Version(0, 1, 4, 0), "Wrong Windows executable version");
+        Check(app.GetName().Version == new Version(0, 1, 5, 0), "Wrong Windows executable version");
         CheckPackagedArt(app, args.Single());
         var application = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         var window = (Window)Activator.CreateInstance(app.GetType("ShibaPeek.PetWindow"), true);
@@ -123,6 +123,9 @@ internal static class NapSmoke {
                 Click(window, coat);
                 Tasks(window,app,"Running","Done");
                 Click(window,"打个盹");
+                Click(window,"打个盹");
+                var modes = window.ContextMenu.Items.OfType<MenuItem>().Where(i => i.Tag != null && i.Tag.GetType().IsEnum).ToArray();
+                Check(modes.Length==4 && modes.Count(i => i.IsChecked)==1 && Equals(modes.Single(i=>i.IsChecked).Header,"打个盹"),"One selected mode after repeating nap");
                 Check(Frame(window)>0 && sign.Text=="···", "Start nap while working");
                 WaitFor(window, () => Frame(window)==8, "Eyes did not close");
                 var image = (CroppedBitmap)((Image)Field(window,"fur")).Source;
@@ -150,7 +153,7 @@ internal static class NapSmoke {
                     var dog = (Grid)Field(window,"dog");
                     foreach (var button in new[]{UIElement.MouseLeftButtonDownEvent, UIElement.MouseLeftButtonUpEvent})
                         dog.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice,Environment.TickCount,MouseButton.Left){RoutedEvent=button});
-                } else Click(window,"叫醒柴犬");
+                } else Click(window,"趴下休息");
                 WaitFor(window, () => Frame(window)==0, "Wake action");
                 Check(!marks.IsVisible && sign.Text=="✓" && Field(window,"card")==null,"Waking should keep the badge and card state");
                 Console.WriteLine("PASS " + sheet + ": nap, live badge changes, wake");

@@ -91,6 +91,7 @@ final class PetModel: ObservableObject {
     @Published private(set) var taskStatusEnabled: Bool
     @Published private(set) var napFrame = 0
     private var touched = ProcessInfo.processInfo.systemUptime
+    private(set) var isNapping = false
     private var napRequested = false
     private var lastRestTick: TimeInterval?
     @Published private(set) var sleepMarksFrame: Int?
@@ -138,16 +139,16 @@ final class PetModel: ObservableObject {
     func touchPet(at now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
         touched = now
         napRequested = false
+        isNapping = false
     }
 
-    func toggleNap(at now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
-        let waking = napRequested || napFrame > 0
+    func startNap(at now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
         window?.fetchGame?.close()
         if roaming { restFromRoaming() }
         if presentation == .tasks { closeTasks() }
         if presentation == .docked { stayOnDesktop() }
         touchPet(at: now)
-        napRequested = !waking
+        napRequested = true
         advanceNap(at: now)
     }
 
@@ -159,6 +160,7 @@ final class PetModel: ObservableObject {
         // Task activity resets the automatic idle timer; an explicit nap can coexist with its badge.
         if !parked || (mood != .idle && mood != .disconnected) { touched = now }
         let sleeping = parked && (napRequested || now - touched >= 180)
+        isNapping = sleeping
         napLevel = reduceMotion ? (sleeping ? 1 : 0) : min(1, max(0, napLevel + (sleeping ? dt / 0.79 : -dt / 0.30)))
         // A menu action can arrive immediately after a tracking tick. Show its first frame now.
         if sleeping && napRequested { napLevel = max(napLevel, 1.0 / 8) }
