@@ -37,8 +37,14 @@ namespace ShibaPeek {
         BitmapSource Load(string name) {
             BitmapSource value; if(images.TryGetValue(name,out value)) return value;
             var file=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Heads",name+".png");
-            var bitmap=new BitmapImage(); bitmap.BeginInit();bitmap.CacheOption=BitmapCacheOption.OnLoad;
-            bitmap.UriSource=new Uri(file);bitmap.EndInit(); bitmap.Freeze(); return images[name]=bitmap;
+            string packed = file + ".lzms";
+            using (Stream stream = File.Exists(packed)
+                ? (Stream)new MemoryStream(PackedArtwork.Expand(File.ReadAllBytes(packed)), false)
+                : File.OpenRead(file)) {
+                var bitmap = BitmapDecoder.Create(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad).Frames[0];
+                bitmap.Freeze();
+                return images[name] = bitmap;
+            }
         }
         public BitmapSource Tile(string name,int c,int r,int columns,int rows) {
             return CropTile(prefix + name, c, r, columns, rows);

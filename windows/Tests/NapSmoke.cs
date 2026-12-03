@@ -2,6 +2,8 @@ using System;
 using System.Collections;
 using System.Diagnostics;
 using System.IO;
+using System.Security.Cryptography;
+using System.Windows.Media;
 using System.Linq;
 using System.Reflection;
 using System.Threading;
@@ -79,9 +81,36 @@ internal static class NapSmoke {
         return alpha;
     }
 
-    [STAThread] static void Main() {
+    static byte[] PixelHash(BitmapSource source) {
+        var image = new FormatConvertedBitmap(source, PixelFormats.Bgra32, null, 0);
+        var pixels = new byte[image.PixelWidth * image.PixelHeight * 4];
+        image.CopyPixels(pixels, image.PixelWidth * 4, 0);
+        using (var sha = SHA256.Create()) return sha.ComputeHash(pixels);
+    }
+
+    static void CheckPackagedArt(Assembly app, string originals) {
+        var root = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Heads");
+        int checkedFiles = 0;
+        foreach (string file in Directory.GetFiles(originals,"*.png")) {
+            string name = Path.GetFileNameWithoutExtension(file);
+            if (name.EndsWith("master") || name.EndsWith("face-mask")) continue;
+            string plain = Path.Combine(root,name+".png");
+            Check(File.Exists(plain) != File.Exists(plain+".lzms"),"One copy per image: " + name);
+            var art = Activator.CreateInstance(app.GetType("ShibaPeek.Art"),new object[]{"black"});
+            var actual = (BitmapSource)Call(art,"Load",name);
+            using (var stream = File.OpenRead(file)) {
+                var expected = BitmapDecoder.Create(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad).Frames[0];
+                Check(actual.PixelWidth==expected.PixelWidth && actual.PixelHeight==expected.PixelHeight && PixelHash(actual).SequenceEqual(PixelHash(expected)), "Pixel mismatch: "+name);
+            }
+            checkedFiles++;
+        }
+        Console.WriteLine("Verified lossless decoded pixels of " + checkedFiles + " runtime images.");
+    }
+
+    [STAThread] static void Main(string[] args) {
         var app = Assembly.LoadFrom(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ShibaPeek.exe"));
-        Check(app.GetName().Version == new Version(0, 1, 3, 0), "Wrong Windows executable version");
+        Check(app.GetName().Version == new Version(0, 1, 4, 0), "Wrong Windows executable version");
+        CheckPackagedArt(app, args.Single());
         var application = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         var window = (Window)Activator.CreateInstance(app.GetType("ShibaPeek.PetWindow"), true);
         try {
@@ -99,13 +128,13 @@ internal static class NapSmoke {
                 var image = (CroppedBitmap)((Image)Field(window,"fur")).Source;
                 string prefix = coat=="黑柴" ? "" : coat=="白柴" ? "white-" : "golden-";
                 string sheet = prefix + (left ? "full-nap-left.png" : "full-nap.png");
-                Check(Path.GetFileName(((BitmapImage)image.Source).UriSource.LocalPath)==sheet, "Sleep sprite " + sheet);
+                Check(ReferenceEquals(image.Source, Call(Field(window,"art"), "Load", Path.GetFileNameWithoutExtension(sheet))), "Sleep sprite " + sheet);
                 Check(image.SourceRect==new Int32Rect(990,189,330,189), "Last closed-eye frame");
                 Check(((Image)Field(window,"lids")).Visibility==Visibility.Hidden, "Awake eyes on sleeping dog");
                 var marks = (Image)Field(window,"sleepMarks");
                 string expectedMarks = left ? "sleep-marks-left.png" : "sleep-marks.png";
                 var tile = (CroppedBitmap)marks.Source;
-                Check(marks.IsVisible && !marks.IsHitTestVisible && Path.GetFileName(((BitmapImage)tile.Source).UriSource.LocalPath)==expectedMarks, "Sleep letters overlay");
+                Check(marks.IsVisible && !marks.IsHitTestVisible && ReferenceEquals(tile.Source, Call(Field(window,"art"), "Load", Path.GetFileNameWithoutExtension(expectedMarks))), "Sleep letters overlay");
                 foreach (int target in new[]{28,40,48}) {
                     WaitFor(window, () => TileIndex(marks)%96 >= target && TileIndex(marks)%96 <= target+2, "Animation clock");
                     int alpha = LetterAlpha(window, marks, 0);

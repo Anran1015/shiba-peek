@@ -4,7 +4,7 @@
 
 A little Shiba Inu in a painter’s beret lives at the edge of your screen. Hover to see it peek out, or click to bring it onto your desktop.
 
-[Try fetch in your browser](https://anran1015.github.io/shiba-peek/) · [Download for Mac](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Mac.zip) · [Download the Windows preview](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Windows-0.1.3-preview.zip)
+[Try fetch in your browser](https://anran1015.github.io/shiba-peek/) · [Download for Mac](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Mac.zip) · [Download for Windows](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Windows.zip)
 
 ## Pick your Shiba
 
@@ -43,8 +43,8 @@ Task status is read locally on your Mac. For command approval alerts, see the [o
 
 ## Install or build
 
-**Mac 0.7.7** runs on Apple Silicon with macOS 14 or later. Unzip the download, move **Shiba Peek.app** to Applications, and open it. This build uses a local signature and has not been notarized by Apple. [Apple’s opening instructions](https://support.apple.com/en-us/102445)
+**Mac 0.7.8** runs on Apple Silicon with macOS 14 or later. Unzip the download, move **Shiba Peek.app** to Applications, and open it. This build uses a local signature and has not been notarized by Apple. [Apple’s opening instructions](https://support.apple.com/en-us/102445) If macOS displays “Apple could not verify,” check the ZIP against the release's **SHA256SUMS.txt**. If you trust the download, open **System Settings → Privacy & Security → Open Anyway**.
 
-**Windows 0.1.3 preview** targets Windows 11 and the primary display. Extract the entire ZIP and open **ShibaPeek.exe**, keeping the **Heads** folder beside it. The preview is unsigned. Interaction on a physical Windows machine is still unverified.
+**Windows 0.1.4** targets Windows 11 and the primary display. Extract the entire ZIP and open **ShibaPeek.exe**, keeping the **Heads** folder beside it. The Windows package is unsigned. Interaction on a physical Windows machine is still unverified.
 
 To build from source, follow the [Mac guide](mac/README.md) or open the [Windows Visual Studio project](windows/Source/ShibaPeek.csproj). Third-party licenses are in the [Mac notices](mac/Notices) and [Windows notices](windows/Notices).

@@ -6,6 +6,7 @@ from pathlib import Path
 import plistlib
 import shutil
 import subprocess
+import sys
 
 root = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser()
@@ -25,14 +26,14 @@ macos.mkdir(parents=True, exist_ok=True)
 resources.mkdir(parents=True, exist_ok=True)
 shutil.copy2(binary_dir / "ShibaPeek", macos / "ShibaPeek")
 shutil.copy2(root / "tools/shiba_status_hook.py", resources)
-shutil.copytree(root / "Sources/ShibaPeek/Heads", resources / "Heads", dirs_exist_ok=True)
+subprocess.run([sys.executable, "-B", str(root / "tools/pack_artwork.py"), str(root / "Sources/ShibaPeek/Heads"), str(resources / "Heads")], check=True)
 shutil.copytree(root / "Sources/ShibaPeek/Games", resources / "Games", dirs_exist_ok=True)
 shutil.copytree(root / "Notices", resources / "Notices", dirs_exist_ok=True)
 with open(app / "Contents/Info.plist", "wb") as f:
     plistlib.dump({
         "CFBundleExecutable": "ShibaPeek", "CFBundleIdentifier": "local.anran.shibapeek",
         "CFBundleName": "Shiba Peek", "CFBundleDisplayName": "Shiba Peek",
-        "CFBundleVersion": "22", "CFBundleShortVersionString": "0.7.7",
+        "CFBundleVersion": "23", "CFBundleShortVersionString": "0.7.8",
         "CFBundlePackageType": "APPL", "LSMinimumSystemVersion": "14.0",
         "LSUIElement": True, "NSHighResolutionCapable": True, "CFBundleIconFile": "AppIcon",
     }, f)

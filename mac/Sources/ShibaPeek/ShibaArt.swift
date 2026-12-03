@@ -99,9 +99,15 @@ enum HeadArtwork {
     static func image(_ name: String) -> NSBitmapImageRep {
         if let bitmap = images[name] { return bitmap }
         let bundle = Bundle.main.bundleURL.pathExtension == "app" ? Bundle.main : Bundle.module
-        guard let url = bundle.url(forResource: name, withExtension: "png", subdirectory: "Heads"),
-              let data = try? Data(contentsOf: url), let bitmap = NSBitmapImageRep(data: data),
-              bitmap.cgImage != nil else { preconditionFailure("Missing Shiba Peek artwork: " + name) }
+        let data: Data?
+        if let url = bundle.url(forResource: name, withExtension: "png.lzma", subdirectory: "Heads") {
+            data = NSData(contentsOf: url).flatMap { try? $0.decompressed(using: .lzma) as Data }
+        } else {
+            data = bundle.url(forResource: name, withExtension: "png", subdirectory: "Heads").flatMap { try? Data(contentsOf: $0) }
+        }
+        guard let data, let bitmap = NSBitmapImageRep(data: data), bitmap.cgImage != nil else {
+            preconditionFailure("Could not load Shiba Peek artwork: " + name)
+        }
         images[name] = bitmap
         return bitmap
     }

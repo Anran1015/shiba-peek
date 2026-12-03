@@ -35,6 +35,18 @@ macOS 14+ 原生桌宠。黑柴、黄柴和白柴都戴棕色画家贝雷帽，�
 
 Swift 6.4 的 Command Line Tools 若未自动找到 Testing 宏，可给 swift test 添加 -Xswiftc -plugin-path -Xswiftc /Library/Developer/CommandLineTools/usr/lib/swift/host/plugins/testing。沙箱环境下可通过 --scratch-path 设置可写构建目录。没有第三方包依赖。
 
+## 给其他 Mac 用户发布
+
+GitHub 下载的 Mac 包采用 ZIP 格式。当前无公证的版本在首次打开时可能要求系统授权。确认来自本仓库并核对发布页的 SHA256SUMS.txt 后，可按 [Apple 的首次打开指引](https://support.apple.com/zh-cn/102445) 操作。
+
+维护者公开分发公证版需要有效的 Apple Developer Program 团队、带私钥的 **Developer ID Application** 证书和已保存在钥匙串的 notarytool 凭据配置。构建后运行以下命令，把证书名称和配置名称换成本机实际值。
+
+```sh
+python3 tools/notarize.py ".build/app/Shiba Peek.app" --identity "Developer ID Application: NAME (TEAMID)" --profile "shiba-notary" --output "dist/Shiba-Peek-Mac.zip"
+```
+
+脚本给 App 副本添加带时间戳的 Hardened Runtime 签名。收到 Apple 的 Accepted 结果后，它附加票据，并在重新解压的副本上验证票据、签名和 Gatekeeper。成功后再将输出的 ZIP 及其 SHA-256 上传至发布页。[Apple 公证流程](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow)
+
 ## 复用与兼容性
 
 - [CodexSoftMicro](https://github.com/raylax/CodexSoftMicro)，MIT，版本 81d71670b4eb70a8972dd1db63bcbfeb45a9a506：IPC 传输、状态解析、排序及原测试。

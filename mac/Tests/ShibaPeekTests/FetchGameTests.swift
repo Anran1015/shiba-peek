@@ -66,14 +66,22 @@ struct FetchGameTests {
       try await game.webView.evaluateJavaScript(
         """
         (()=>{
-          const line=document.querySelector('#contourLine');
-          const stand=(line.getBBox().width+Number(line.getAttribute('stroke-width')))*Math.abs(line.getScreenCTM().a);
-          const portrait=134*Math.abs(document.querySelector('#restArt').transform.baseVal.consolidate().matrix.a * document.querySelector('#world').getScreenCTM().a);
-          return [stand,portrait];
+          const active=document.querySelector('#activeArt'), rest=document.querySelector('#restArt');
+          const waiting=getComputedStyle(rest).display!=='none' && getComputedStyle(active).display==='none';
+          const portrait=134*Math.abs(rest.getScreenCTM().a);
+          // Waiting now paints only the portrait. Render the real neutral standing pose for its size check.
+          try {
+            active.setAttribute('display','inline');
+            drawDog(neutral(),still,0);
+            const line=document.querySelector('#contourLine');
+            const stand=(line.getBBox().width+Number(line.getAttribute('stroke-width')))*Math.abs(line.getScreenCTM().a);
+            return [stand,portrait,Number(waiting)];
+          } finally { sample(playhead); }
         })()
         """) as? [Double]
     let widths = try #require(renderedHeadWidths)
-    #expect(widths.count == 2 && widths.allSatisfy { abs($0 - 44.8 * model.scale) < 1 })
+    #expect(widths.count == 3 && widths.last == 1)
+    #expect(widths.prefix(2).allSatisfy { abs($0 - 44.8 * model.scale) < 1 }, "Measured head widths: \(widths)")
     let p = game.display
     let start = CGPoint(x: game.ball.frame.midX, y: game.ball.frame.midY)
     let throwLength = model.petSize(for: .full).width * 1.8
