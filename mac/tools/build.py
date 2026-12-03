@@ -1,0 +1,51 @@
+#!/usr/bin/env python3
+"""Build the native Apple Silicon app without downloading dependencies."""
+import argparse
+import os
+from pathlib import Path
+import plistlib
+import shutil
+import subprocess
+
+root = Path(__file__).resolve().parents[1]
+parser = argparse.ArgumentParser()
+parser.add_argument("--scratch", type=Path, default=root / ".build")
+parser.add_argument("--output", type=Path, default=root.parent)
+args = parser.parse_args()
+scratch = args.scratch.resolve()
+env = dict(os.environ, CLANG_MODULE_CACHE_PATH=str(scratch / "clang-cache"),
+           SWIFTPM_MODULECACHE_OVERRIDE=str(scratch / "swift-cache"))
+command = ["swift", "build", "--disable-sandbox", "-c", "release", "--scratch-path", str(scratch)]
+subprocess.run(command, cwd=root, env=env, check=True)
+binary_dir = Path(subprocess.check_output(command + ["--show-bin-path"], cwd=root, env=env, text=True).strip())
+app = args.output.resolve() / "Shiba Peek.app"
+macos = app / "Contents/MacOS"
+resources = app / "Contents/Resources"
+macos.mkdir(parents=True, exist_ok=True)
+resources.mkdir(parents=True, exist_ok=True)
+shutil.copy2(binary_dir / "ShibaPeek", macos / "ShibaPeek")
+shutil.copy2(root / "tools/shiba_status_hook.py", resources)
+shutil.copytree(root / "Sources/ShibaPeek/Heads", resources / "Heads", dirs_exist_ok=True)
+shutil.copytree(root / "Notices", resources / "Notices", dirs_exist_ok=True)
+with open(app / "Contents/Info.plist", "wb") as f:
+    plistlib.dump({
+        "CFBundleExecutable": "ShibaPeek", "CFBundleIdentifier": "local.anran.shibapeek",
+        "CFBundleName": "Shiba Peek", "CFBundleDisplayName": "Shiba Peek",
+        "CFBundleVersion": "9", "CFBundleShortVersionString": "0.6.1",
+        "CFBundlePackageType": "APPL", "LSMinimumSystemVersion": "14.0",
+        "LSUIElement": True, "NSHighResolutionCapable": True, "CFBundleIconFile": "AppIcon",
+    }, f)
+iconset = scratch / "Shiba.iconset"
+iconset.mkdir(parents=True, exist_ok=True)
+large = scratch / "shiba-1024.png"
+subprocess.run([str(macos / "ShibaPeek"), "--render-icon", str(large)], check=True)
+for size in (16, 32, 128, 256, 512):
+    for scale in (1, 2):
+        suffix = "@2x" if scale == 2 else ""
+        name = iconset / ("icon_%dx%d%s.png" % (size, size, suffix))
+        subprocess.run(["sips", "-z", str(size * scale), str(size * scale), str(large), "--out", str(name)],
+                       check=True, stdout=subprocess.DEVNULL)
+subprocess.run(["iconutil", "-c", "icns", str(iconset), "-o", str(resources / "AppIcon.icns")], check=True)
+subprocess.run(["codesign", "--force", "--sign", "-", str(app)], check=True)
+subprocess.run(["codesign", "--verify", "--strict", str(app)], check=True)
+print(str(app))

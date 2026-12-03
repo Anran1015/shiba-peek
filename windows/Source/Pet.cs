@@ -1,0 +1,149 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Microsoft.Win32;
+
+namespace ShibaPeek {
+    internal static class Program {
+        [STAThread] public static void Main() {
+            bool first;
+            using(var mutex=new Mutex(true,@"Local\ShibaPeek.Windows.Preview",out first)) {
+                if(!first) return;
+                try { new Application().Run(new PetWindow()); }
+                catch(Exception e) { MessageBox.Show("柴犬启动失败。请先完整解压 ZIP。\n"+e.Message,"Shiba Peek"); }
+            }
+        }
+    }
+    internal sealed class Art {
+        readonly string prefix;
+        readonly Dictionary<string,BitmapSource> images=new Dictionary<string,BitmapSource>();
+        readonly Dictionary<string,BitmapSource> frames=new Dictionary<string,BitmapSource>();
+        public Art(string coat) { prefix=coat=="black"?"":coat+"-"; }
+        public BitmapSource Image(string name) {
+            BitmapSource value; if(images.TryGetValue(name,out value)) return value;
+            var file=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Heads",prefix+name+".png");
+            var bitmap=new BitmapImage(); bitmap.BeginInit();bitmap.CacheOption=BitmapCacheOption.OnLoad;
+            bitmap.UriSource=new Uri(file);bitmap.EndInit(); bitmap.Freeze(); return images[name]=bitmap;
+        }
+        public BitmapSource Tile(string name,int c,int r,int columns,int rows) {
+            var key=name+":"+c+":"+r;BitmapSource img;if(frames.TryGetValue(key,out img)) return img;
+            var source=Image(name);int w=source.PixelWidth/columns,h=source.PixelHeight/rows;
+            var crop=new CroppedBitmap(source,new Int32Rect(c*w,r*h,w,h));crop.Freeze();return frames[key]=crop;
+        }
+    }
+    internal sealed class PetWindow : Window {
+        readonly Canvas scene=new Canvas(); readonly Grid dog=new Grid(), pupilsClip=new Grid();
+        readonly Image fur=new Image(), lids=new Image(), backing=new Image(), pupils=new Image();
+        readonly Border bubble=new Border{Background=Brushes.White,CornerRadius=new CornerRadius(7),Padding=new Thickness(5,1,5,1)};
+        readonly TextBlock sign=new TextBlock{FontSize=15,FontWeight=FontWeights.Bold,HorizontalAlignment=HorizontalAlignment.Center};
+        readonly Stopwatch clock=Stopwatch.StartNew(); readonly DispatcherTimer animation=new DispatcherTimer(),poll=new DispatcherTimer();
+        readonly string home=Environment.GetEnvironmentVariable("CODEX_HOME")??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".codex");
+        readonly Activity.QuestionCache questionCache=new Activity.QuestionCache();
+        Activity activity=new Activity(); Art art; string coat="black"; bool desktop,left,hover,held,dragged,polling,closed;
+        double zoom=1.5, x=double.NaN,y=double.NaN,blinkStart=-1000; Point down,origin;
+        Window card; readonly StackPanel rows=new StackPanel(); string listKey=null;
+        const string Prefs=@"Software\ShibaPeek\WindowsPreview"; const double BadgeHeight=28;
+        static double Clamp(double x,double low,double high) { return Math.Min(Math.Max(x,low),Math.Max(low,high)); }
+        string Pose { get {return desktop?"full":hover?"hover":"rest";} }
+        public PetWindow() {
+            Title="Shiba Peek";WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;AllowsTransparency=true;
+            Background=Brushes.Transparent;Topmost=true;ShowInTaskbar=false;ShowActivated=false;SizeToContent=SizeToContent.Manual;
+            using(var k=Registry.CurrentUser.OpenSubKey(Prefs)) if(k!=null) {
+                coat=k.GetValue("coat","black") as string; if(coat!="white"&&coat!="golden")coat="black";
+                zoom=Clamp(Convert.ToInt32(k.GetValue("percent",150))/100.0,1.25,2.50);left=Equals(k.GetValue("left",0),1);desktop=Equals(k.GetValue("desktop",0),1);
+                if(k.GetValue("x") is int) x=(int)k.GetValue("x");if(k.GetValue("y") is int)y=(int)k.GetValue("y");
+            }
+            art=new Art(coat); Content=scene;scene.ClipToBounds=true;scene.Children.Add(dog);scene.Children.Add(bubble);bubble.Child=sign;
+            dog.RenderTransformOrigin=new Point(.5,.5);foreach(var im in new[]{fur,backing,pupils,lids}){ im.Stretch=Stretch.Fill; RenderOptions.SetBitmapScalingMode(im,BitmapScalingMode.HighQuality); }
+            dog.Children.Add(fur);dog.Children.Add(backing);dog.Children.Add(pupilsClip);pupilsClip.Children.Add(pupils);dog.Children.Add(lids);
+            dog.MouseEnter+=(s,e)=>{if(!held){hover=true; blinkStart=clock.Elapsed.TotalMilliseconds;LayoutPet();}};
+            MouseLeave+=(s,e)=>Dispatcher.BeginInvoke(new Action(()=>{if(!held && !IsMouseOver && !ContextMenu.IsOpen){hover=false;LayoutPet();}}));
+            dog.MouseLeftButtonDown+=Down;dog.MouseMove+=Move;dog.MouseLeftButtonUp+=Up;
+            dog.LostMouseCapture+=(s,e)=>{held=false;};bubble.MouseLeftButtonUp+=(s,e)=>{e.Handled=true;OpenCard();};
+            ContextMenu=new ContextMenu();ContextMenu.Opened+=(s,e)=>BuildMenu();ContextMenu.Closed+=(s,e)=>{hover=dog.IsMouseOver;LayoutPet();Save();};
+            BuildMenu();LayoutPet();RenderDog();RefreshBadge();
+            animation.Interval=TimeSpan.FromMilliseconds(40);animation.Tick+=(s,e)=>RenderDog();
+            poll.Interval=TimeSpan.FromSeconds(4);poll.Tick+=(s,e)=>Refresh();
+            Loaded+=(s,e)=>{ LayoutPet();animation.Start();poll.Start();Refresh();};
+            Closed+=(s,e)=>{closed=true;animation.Stop();poll.Stop();Save(); SystemParameters.StaticPropertyChanged-=ScreenChanged;};
+            SystemParameters.StaticPropertyChanged+=ScreenChanged;
+        }
+        void ScreenChanged(object sender,System.ComponentModel.PropertyChangedEventArgs e) { if(e.PropertyName=="WorkArea") Dispatcher.BeginInvoke(new Action(LayoutPet)); }
+        void Save() {
+            using(var k=Registry.CurrentUser.CreateSubKey(Prefs)) { k.SetValue("coat",coat);k.SetValue("percent",(int)Math.Round(zoom*100));k.SetValue("left",left?1:0);k.SetValue("desktop",desktop?1:0);
+                if(!double.IsNaN(x))k.SetValue("x",(int)Math.Round(x)); if(!double.IsNaN(y))k.SetValue("y",(int)Math.Round(y)); }
+        }
+        void LayoutPet() {
+            var wa=SystemParameters.WorkArea;var img=art.Image(Pose);dog.Width=desktop?img.PixelWidth*zoom/3:44.8*zoom;dog.Height=dog.Width*img.PixelHeight/img.PixelWidth;
+            Width=desktop?dog.Width:Math.Ceiling((hover?34.4:24)*zoom);Height=dog.Height+BadgeHeight;
+            if(double.IsNaN(y))y=wa.Top+wa.Height*.55;
+            if(desktop && double.IsNaN(x))x=left?wa.Left+24:wa.Right-Width-24;
+            Left=desktop?Clamp(x,wa.Left,wa.Right-Width):(left?wa.Left:wa.Right-Width);Top=Clamp(y,wa.Top,wa.Bottom-Height);
+            if(desktop){x=Left;y=Top;}dog.RenderTransform=new ScaleTransform(left?-1:1,1);
+            Canvas.SetLeft(dog,!desktop&&left?Width-dog.Width:0);Canvas.SetTop(dog,BadgeHeight);
+            bubble.Measure(new Size(double.PositiveInfinity,BadgeHeight));double bw=bubble.DesiredSize.Width;
+            double anchor=desktop?Width*(left?.785:.215):Width*.5; Canvas.SetLeft(bubble,Clamp(anchor-bw/2,0,Width-bw));Canvas.SetTop(bubble,2);
+            if(card!=null)PlaceCard();
+        }
+        void RenderDog() {
+            var elapsed=clock.Elapsed.TotalMilliseconds;bool motion=SystemParameters.ClientAreaAnimation;
+            int frame=(int)(elapsed/40)%145;string pose=Pose;
+            fur.Source=desktop&&motion?art.Tile("wag-atlas",frame%12,frame/12,12,13):art.Image(pose);
+            double t=elapsed-blinkStart;int phase=!motion||t<20||t>=190?0:t<45?1:t<70?2:t<110?3:t<150?4:5;
+            var p=Mouse.GetPosition(dog);double dx=p.X-dog.Width*.215,dy=p.Y-dog.Height*.457;
+            double length=Math.Sqrt(dx*dx+dy*dy+Math.Pow(dog.Width*.17,2));
+            if(desktop&&!held&&phase!=3) {
+                backing.Visibility=pupilsClip.Visibility=Visibility.Visible;lids.Visibility=Visibility.Hidden;
+                backing.Source=art.Tile("full-gaze",phase,0,6,3);pupils.Source=art.Tile("full-gaze",phase,1,6,3);
+                var mask=new ImageBrush(art.Tile("full-gaze",phase,2,6,3)){Stretch=Stretch.Fill};mask.Freeze();pupilsClip.OpacityMask=mask;
+                double openness=phase==0?1:phase==1?.64:phase==2?.24:phase==4?.37:.75;
+                pupils.RenderTransform=new TranslateTransform(dx/length*dog.Width*.020026,dy/length*dog.Height*.021477*openness);
+            } else { backing.Visibility=pupilsClip.Visibility=Visibility.Hidden;lids.Visibility=phase==0?Visibility.Hidden:Visibility.Visible;if(phase>0)lids.Source=art.Tile(pose+"-blink",phase-1,0,5,1); }
+        }
+        Point ScreenPoint(MouseEventArgs e) { var p=e.GetPosition(this);return new Point(Left+p.X,Top+p.Y); }
+        void Down(object s,MouseButtonEventArgs e) {held=true;dragged=false;down=ScreenPoint(e);origin=new Point(Left,Top);dog.CaptureMouse();e.Handled=true;}
+        void Move(object s,MouseEventArgs e) {
+            if(!held||e.LeftButton!=MouseButtonState.Pressed)return;var p=ScreenPoint(e);var delta=p-down;
+            if(!dragged && Math.Abs(delta.X)+Math.Abs(delta.Y)<6)return;
+            if(!dragged&&!desktop){desktop=true;origin.X=left?down.X-12:down.X-art.Image("full").PixelWidth*zoom/3+12;}
+            dragged=true;x=origin.X+delta.X;y=origin.Y+delta.Y;LayoutPet();
+        }
+        void Up(object s,MouseButtonEventArgs e) {
+            if(!held)return;var p=ScreenPoint(e);held=false;dog.ReleaseMouseCapture();e.Handled=true;
+            if(dragged){var area=SystemParameters.WorkArea;if(p.X-area.Left<=12 || area.Right-p.X<=12)Dock(p.X-area.Left<=12);else Save();return;}
+            if(!desktop){desktop=true;x=double.NaN;LayoutPet();Save();}else OpenCard();
+        }
+        void Dock(bool side){if(card!=null)card.Close();desktop=false;left=side;hover=false;LayoutPet();Save();}
+        void BuildMenu(){var menu=ContextMenu;menu.Items.Clear();
+            foreach(var pair in new[]{new[]{"black","黑柴"},new[]{"golden","黄柴"},new[]{"white","白柴"}}){ var key=pair[0];var item=Add(menu,pair[1],()=>{coat=key;art=new Art(coat);LayoutPet();RenderDog();Save();});item.IsChecked=coat==key; }
+            var slider=new Slider{Minimum=125,Maximum=250,Value=zoom*100,Width=132,TickFrequency=1,IsSnapToTickEnabled=true};var label=new TextBlock();
+            label.Text="大小  "+Math.Round(zoom*100)+"%";var size=new StackPanel();size.Children.Add(label);size.Children.Add(slider);menu.Items.Add(new MenuItem{Header=size,StaysOpenOnClick=true});
+            slider.ValueChanged+=(s,e)=>{zoom=e.NewValue/100;label.Text="大小  "+Math.Round(e.NewValue)+"%";LayoutPet();};
+            menu.Items.Add(new Separator());Add(menu,"贴在左边",()=>Dock(true));Add(menu,"贴在右边",()=>Dock(false));Add(menu,"查看任务",OpenCard);Add(menu,"退出柴犬",()=>Close());
+        }
+        static MenuItem Add(ContextMenu menu,string text,Action action){var item=new MenuItem{Header=text};item.Click+=(s,e)=>action();menu.Items.Add(item);return item;}
+        async void Refresh(){if(polling||closed)return;polling=true;try{var next=await Task.Run(()=>Activity.Read(home,questionCache));if(!closed){activity=next;RefreshBadge();if(card!=null)ShowRows();}}finally{polling=false;}}
+        void RefreshBadge(){int n=activity.Attention;bool done=activity.Entries.Any(e=>e.State==State.Done);sign.Text=n>0?(n>99?"99+":n.ToString()):done?"✓":activity.Entries.Count>0?"•••":activity.Connected?"":"–";
+            bubble.Background=n>0?Brushes.Sienna:done?Brushes.ForestGreen:Brushes.White;sign.Foreground=n>0||done?Brushes.White:Brushes.DimGray;bubble.Visibility=sign.Text.Length==0?Visibility.Hidden:Visibility.Visible;LayoutPet();}
+        void PlaceCard(){var a=SystemParameters.WorkArea;card.Left=Clamp(Left+Width+8+card.Width<=a.Right?Left+Width+8:Left-card.Width-8,a.Left,a.Right-card.Width);card.Top=Clamp(Top,a.Top,a.Bottom-card.Height);}
+        void OpenCard(){if(card!=null){card.Close();return;}desktop=true;LayoutPet();Save();
+            var list=new ScrollViewer{Content=rows,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
+            card=new Window{Title="Codex · 柴犬任务",Width=320,Height=285,Owner=this,ShowInTaskbar=false,Topmost=true,ResizeMode=ResizeMode.NoResize,Background=Brushes.White,Content=list};
+            card.Closed+=(s,e)=>{list.Content=null;((Window)s).Content=null;card=null;listKey=null;};ShowRows();PlaceCard();card.Show();}
+        void ShowRows(){string key=(activity.Connected?"1":"0")+string.Join("|",activity.Entries.Select(e=>e.Id.ToString()+e.State+e.Title));if(key==listKey)return;listKey=key;rows.Children.Clear();rows.Margin=new Thickness(12);
+            if(activity.Entries.Count==0)rows.Children.Add(new TextBlock{Text=activity.Connected?"现在很安静":"等待兼容的本机 Codex 数据",TextWrapping=TextWrapping.Wrap});
+            foreach(var entry in activity.Entries){string state=entry.State==State.Reply?"等你回复":entry.State==State.Review?"需要查看":entry.State==State.Done?"已完成":"进行中";var btn=new Button{Content=new TextBlock{Text=state+"  ·  "+entry.Title,TextWrapping=TextWrapping.Wrap},HorizontalContentAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,0,0,5),Padding=new Thickness(7)};var id=entry.Id;btn.Click+=(s,e)=>{try{Process.Start(new ProcessStartInfo("codex://threads/"+id){UseShellExecute=true});}catch(System.ComponentModel.Win32Exception){MessageBox.Show("请打开 Codex 查看此聊天。","Shiba Peek");}};rows.Children.Add(btn);}
+        }
+    }
+}

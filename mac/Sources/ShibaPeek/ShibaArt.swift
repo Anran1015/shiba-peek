@@ -1,0 +1,161 @@
+import AppKit
+import SwiftUI
+
+enum PetCoat: String, CaseIterable {
+    case black, golden, white
+
+    var title: String {
+        switch self {
+        case .black: return "黑柴"
+        case .golden: return "黄柴"
+        case .white: return "白柴"
+        }
+    }
+    var assetPrefix: String { self == .black ? "" : rawValue + "-" }
+}
+
+/// A binocular direction in unmirrored artwork coordinates (Y increases downward).
+struct PetGaze: Equatable {
+    var x: CGFloat = 0
+    var y: CGFloat = 0
+    static let center = PetGaze()
+
+    static func direction(to point: CGPoint, in rect: CGRect, mirrored: Bool) -> PetGaze {
+        guard rect.width > 0 else { return .center }
+        let eyeX = mirrored ? rect.maxX - rect.width * 0.21474 : rect.minX + rect.width * 0.21474
+        let eyeY = rect.maxY - rect.height * 0.45695
+        let dx = (point.x - eyeX) * (mirrored ? -1 : 1)
+        let dy = eyeY - point.y
+        let distance = hypot(hypot(dx, dy), rect.width * 0.17)
+        return PetGaze(x: dx / distance, y: dy / distance)
+    }
+
+    func approaching(_ target: PetGaze, elapsed: TimeInterval) -> PetGaze {
+        let fraction = 1 - exp(-max(0,elapsed)/0.052)
+        let value = PetGaze(x: x+(target.x-x)*fraction, y: y+(target.y-y)*fraction)
+        return hypot(value.x-target.x, value.y-target.y) < 0.001 ? target : value
+    }
+}
+
+@MainActor
+enum HeadPose: String, CaseIterable {
+    case rest, hover, full
+
+    static let headWidth: CGFloat = 44.8
+
+    var size: CGSize {
+        let bitmap = HeadArtwork.sprite(for: self, coat: .black)
+        let width = self == .full ? CGFloat(bitmap.pixelsWide) / 3 : Self.headWidth
+        return CGSize(width: width, height: width * CGFloat(bitmap.pixelsHigh) / CGFloat(bitmap.pixelsWide))
+    }
+
+    var exposedWidth: CGFloat {
+        switch self {
+        case .rest: return 24
+        case .hover: return 34.4
+        case .full: return size.width
+        }
+    }
+}
+
+/// The view and the transparent panel's pixel hit test sample the same animation clock and artwork.
+@MainActor
+enum HeadArtwork {
+    static let fps = 25.0
+    private static let columns = 12
+    private static let frameCount = 145
+    private static var images: [String: NSBitmapImageRep] = [:]
+    private static var lastFrame: (coat: PetCoat, index: Int, bitmap: NSBitmapImageRep)?
+    private static var gazeFrames: [PetCoat:[Int:GazeLayers]] = [:]
+
+    struct GazeLayers { let backing: CGImage; let pupils: CGImage; let aperture: CGImage }
+
+    static func gazeLayers(for coat: PetCoat, phase: Int) -> GazeLayers {
+        if let frame = gazeFrames[coat]?[phase] { return frame }
+        let sheet = image(coat.assetPrefix + "full-gaze").cgImage!
+        let w = sheet.width / 6, h = sheet.height / 3
+        func cell(_ row: Int) -> CGImage { sheet.cropping(to: CGRect(x: phase*w, y: row*h, width: w, height: h))! }
+        let frame = GazeLayers(backing: cell(0), pupils: cell(1), aperture: cell(2))
+        gazeFrames[coat, default: [:]][phase] = frame
+        return frame
+    }
+
+    static func image(_ name: String) -> NSBitmapImageRep {
+        if let bitmap = images[name] { return bitmap }
+        let bundle = Bundle.main.bundleURL.pathExtension == "app" ? Bundle.main : Bundle.module
+        guard let url = bundle.url(forResource: name, withExtension: "png", subdirectory: "Heads"),
+              let data = try? Data(contentsOf: url), let bitmap = NSBitmapImageRep(data: data),
+              bitmap.cgImage != nil else { preconditionFailure("Missing Shiba Peek artwork: " + name) }
+        images[name] = bitmap
+        return bitmap
+    }
+
+    static func sprite(for pose: HeadPose, coat: PetCoat, animated: Bool = false) -> NSBitmapImageRep {
+        let still = image(coat.assetPrefix + pose.rawValue)
+        guard pose == .full, animated else { return still }
+        let index = Int(ProcessInfo.processInfo.systemUptime * fps) % frameCount
+        if let lastFrame, lastFrame.coat == coat, lastFrame.index == index { return lastFrame.bitmap }
+        let sheet = image(coat.assetPrefix + "wag-atlas").cgImage!
+        let rect = CGRect(x: index % columns * still.pixelsWide, y: index / columns * still.pixelsHigh,
+                          width: still.pixelsWide, height: still.pixelsHigh)
+        let bitmap = NSBitmapImageRep(cgImage: sheet.cropping(to: rect)!)
+        lastFrame = (coat, index, bitmap)
+        return bitmap
+    }
+
+    static func eyelids(for pose: HeadPose, coat: PetCoat, phase: Int) -> CGImage {
+        let sheet = image(coat.assetPrefix + pose.rawValue + "-blink").cgImage!
+        let width = sheet.width / 5
+        return sheet.cropping(to: CGRect(x: (phase - 1) * width, y: 0, width: width, height: sheet.height))!
+    }
+}
+
+struct ShibaArt: View {
+    var pose: HeadPose = .full
+    var coat: PetCoat = .black
+    var wag = false
+    var icon = false
+    var blink: HoverBlink?
+    var gaze: PetGaze = .center
+
+    var body: some View {
+        if !icon && (blink != nil || (pose == .full && wag)) {
+            TimelineView(.animation(minimumInterval: blink == nil ? 1 / HeadArtwork.fps : 1 / 60)) { _ in
+                artwork(eyelidPhase: blink?.phase(at: ContinuousClock().now) ?? 0)
+            }
+        } else {
+            artwork(eyelidPhase: 0)
+        }
+    }
+
+    func artwork(eyelidPhase: Int) -> some View {
+        let base = icon ? HeadArtwork.image("icon-master") : HeadArtwork.sprite(for: pose, coat: coat, animated: wag)
+        return picture(base.cgImage!).overlay {
+            if pose == .full && !icon && gaze != .center && eyelidPhase != 3 {
+                let layers = HeadArtwork.gazeLayers(for: coat, phase: eyelidPhase)
+                let openness: [CGFloat] = [1, 0.64, 0.24, 0, 0.37, 0.75]
+                GeometryReader { area in
+                    ZStack {
+                        picture(layers.backing)
+                        picture(layers.pupils)
+                            .offset(x: area.size.width*0.020026*gaze.x,
+                                    y: area.size.height*0.021477*gaze.y*openness[eyelidPhase])
+                            .mask { picture(layers.aperture) }
+                    }
+                }.allowsHitTesting(false)
+            } else if eyelidPhase > 0 {
+                picture(HeadArtwork.eyelids(for: pose, coat: coat, phase: eyelidPhase))
+                    .allowsHitTesting(false)
+                    .transition(.identity)
+            }
+        }
+    }
+
+    private func picture(_ image: CGImage) -> some View {
+        Image(decorative: image, scale: 3, orientation: .up)
+            .interpolation(.high)
+            .resizable()
+            .aspectRatio(contentMode: .fit)
+    }
+}
+
