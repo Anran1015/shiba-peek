@@ -47,6 +47,8 @@ namespace ShibaPeek {
         readonly Image fur=new Image(), lids=new Image(), backing=new Image(), pupils=new Image();
         readonly Border bubble=new Border{Background=Brushes.White,CornerRadius=new CornerRadius(7),Padding=new Thickness(5,1,5,1)};
         readonly TextBlock sign=new TextBlock{FontSize=15,FontWeight=FontWeights.Bold,HorizontalAlignment=HorizontalAlignment.Center};
+        readonly Nap nap = new Nap();
+        bool tasksActive;
         readonly Stopwatch clock=Stopwatch.StartNew(); readonly DispatcherTimer animation=new DispatcherTimer(),poll=new DispatcherTimer();
         readonly string home=Environment.GetEnvironmentVariable("CODEX_HOME")??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".codex");
         readonly Activity.QuestionCache questionCache=new Activity.QuestionCache();
@@ -98,6 +100,13 @@ namespace ShibaPeek {
         }
         void RenderDog() {
             var elapsed=clock.Elapsed.TotalMilliseconds;bool motion=SystemParameters.ClientAreaAnimation;
+            nap.Advance(elapsed, desktop && card == null && !(held && dragged), tasksActive, motion);
+            if (desktop && nap.Frame > 0) {
+                int tile = nap.Frame - 1;
+                fur.Source = art.Tile(left ? "full-nap-left" : "full-nap", tile % 4, tile / 4, 4, 2);
+                backing.Visibility = pupilsClip.Visibility = lids.Visibility = Visibility.Hidden;
+                return;
+            }
             int frame=(int)(elapsed/40)%145;string pose=Pose;
             fur.Source=desktop&&motion?art.Tile("wag-atlas",frame%12,frame/12,12,13):art.Image(pose);
             double t=elapsed-blinkStart;int phase=!motion||t<20||t>=190?0:t<45?1:t<70?2:t<110?3:t<150?4:5;
@@ -116,28 +125,57 @@ namespace ShibaPeek {
         void Move(object s,MouseEventArgs e) {
             if(!held||e.LeftButton!=MouseButtonState.Pressed)return;var p=ScreenPoint(e);var delta=p-down;
             if(!dragged && Math.Abs(delta.X)+Math.Abs(delta.Y)<6)return;
+            if (!dragged) nap.Wake(clock.Elapsed.TotalMilliseconds);
             if(!dragged&&!desktop){desktop=true;origin.X=left?down.X-12:down.X-art.Image("full").PixelWidth*zoom/3+12;}
             dragged=true;x=origin.X+delta.X;y=origin.Y+delta.Y;LayoutPet();
         }
         void Up(object s,MouseButtonEventArgs e) {
             if(!held)return;var p=ScreenPoint(e);held=false;dog.ReleaseMouseCapture();e.Handled=true;
             if(dragged){var area=SystemParameters.WorkArea;if(p.X-area.Left<=12 || area.Right-p.X<=12)Dock(p.X-area.Left<=12);else Save();return;}
+            bool waking = nap.Asleep;
+            nap.Wake(clock.Elapsed.TotalMilliseconds);
+            if (waking) { RenderDog(); return; }
             if(!desktop){desktop=true;x=double.NaN;LayoutPet();Save();}else OpenCard();
         }
-        void Dock(bool side){if(card!=null)card.Close();desktop=false;left=side;hover=false;LayoutPet();Save();}
+        void Dock(bool side){nap.Wake(clock.Elapsed.TotalMilliseconds);if(card!=null)card.Close();desktop=false;left=side;hover=false;LayoutPet();Save();}
+        void ToggleNap() {
+            double now = clock.Elapsed.TotalMilliseconds;
+            if (nap.Asleep) nap.Wake(now);
+            else {
+                if (card != null) card.Close();
+                if (!desktop) { desktop = true; x = double.NaN; }
+                nap.Start(now);
+            }
+            LayoutPet();
+            RenderDog();
+            Save();
+        }
+
         void BuildMenu(){var menu=ContextMenu;menu.Items.Clear();
             foreach(var pair in new[]{new[]{"black","黑柴"},new[]{"golden","黄柴"},new[]{"white","白柴"}}){ var key=pair[0];var item=Add(menu,pair[1],()=>{coat=key;art=new Art(coat);LayoutPet();RenderDog();Save();});item.IsChecked=coat==key; }
             var slider=new Slider{Minimum=125,Maximum=250,Value=zoom*100,Width=132,TickFrequency=1,IsSnapToTickEnabled=true};var label=new TextBlock();
             label.Text="大小  "+Math.Round(zoom*100)+"%";var size=new StackPanel();size.Children.Add(label);size.Children.Add(slider);menu.Items.Add(new MenuItem{Header=size,StaysOpenOnClick=true});
             slider.ValueChanged+=(s,e)=>{zoom=e.NewValue/100;label.Text="大小  "+Math.Round(e.NewValue)+"%";LayoutPet();};
-            menu.Items.Add(new Separator());Add(menu,"贴在左边",()=>Dock(true));Add(menu,"贴在右边",()=>Dock(false));Add(menu,"查看任务",OpenCard);Add(menu,"退出柴犬",()=>Close());
+            menu.Items.Add(new Separator());Add(menu,"贴在左边",()=>Dock(true));Add(menu,"贴在右边",()=>Dock(false));Add(menu,nap.Asleep ? "叫醒柴犬" : "打个盹",ToggleNap);Add(menu,"退出柴犬",()=>Close());
         }
         static MenuItem Add(ContextMenu menu,string text,Action action){var item=new MenuItem{Header=text};item.Click+=(s,e)=>action();menu.Items.Add(item);return item;}
         async void Refresh(){if(polling||closed)return;polling=true;try{var next=await Task.Run(()=>Activity.Read(home,questionCache));if(!closed){activity=next;RefreshBadge();if(card!=null)ShowRows();}}finally{polling=false;}}
-        void RefreshBadge(){int n=activity.Attention;bool done=activity.Entries.Any(e=>e.State==State.Done);sign.Text=n>0?(n>99?"99+":n.ToString()):done?"✓":activity.Entries.Count>0?"•••":activity.Connected?"":"–";
-            bubble.Background=n>0?Brushes.Sienna:done?Brushes.ForestGreen:Brushes.White;sign.Foreground=n>0||done?Brushes.White:Brushes.DimGray;bubble.Visibility=sign.Text.Length==0?Visibility.Hidden:Visibility.Visible;LayoutPet();}
+        void RefreshBadge() {
+            int count = activity.Attention;
+            bool working = activity.Entries.Any(entry => entry.State == State.Running);
+            bool done = count == 0 && !working && activity.Entries.Any(entry => entry.State == State.Done);
+            tasksActive = activity.Entries.Count > 0;
+            if (count > 0) sign.Text = count > 99 ? "99+" : count.ToString();
+            else if (working) sign.Text = "···";
+            else if (done) sign.Text = "✓";
+            else sign.Text = activity.Connected ? "" : "–";
+            bubble.Background = count > 0 ? Brushes.Sienna : done ? Brushes.ForestGreen : Brushes.White;
+            sign.Foreground = count > 0 || done ? Brushes.White : Brushes.DimGray;
+            bubble.Visibility = sign.Text.Length == 0 ? Visibility.Hidden : Visibility.Visible;
+            LayoutPet();
+        }
         void PlaceCard(){var a=SystemParameters.WorkArea;card.Left=Clamp(Left+Width+8+card.Width<=a.Right?Left+Width+8:Left-card.Width-8,a.Left,a.Right-card.Width);card.Top=Clamp(Top,a.Top,a.Bottom-card.Height);}
-        void OpenCard(){if(card!=null){card.Close();return;}desktop=true;LayoutPet();Save();
+        void OpenCard(){nap.Wake(clock.Elapsed.TotalMilliseconds);if(card!=null){card.Close();return;}desktop=true;LayoutPet();Save();
             var list=new ScrollViewer{Content=rows,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
             card=new Window{Title="Codex · 柴犬任务",Width=320,Height=285,Owner=this,ShowInTaskbar=false,Topmost=true,ResizeMode=ResizeMode.NoResize,Background=Brushes.White,Content=list};
             card.Closed+=(s,e)=>{list.Content=null;((Window)s).Content=null;card=null;listKey=null;};ShowRows();PlaceCard();card.Show();}

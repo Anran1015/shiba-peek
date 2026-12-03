@@ -55,6 +55,43 @@ struct CompanionModeTests {
         pet.setTaskStatusEnabled(false)
     }
 
+    @Test(arguments: [CodexActivityStatus.running, .awaitingApproval, .awaitingReview])
+    func napMenuSleepsAndWakesWithoutClearingTaskBadges(_ status: CodexActivityStatus) throws {
+        let pet = PetModel(preferences: nil, taskStatusEnabled: true)
+        pet.connected = true
+        pet.threads = [TestFixtures.activity(id: "task", status: status, startedAt: nil)]
+        pet.reduceMotion = false
+        let window = PetWindow(model: pet)
+        defer { window.close() }
+        let badge = pet.taskBadge
+        let menu = window.makePetMenu()
+        let nap = try #require(menu.item(withTitle: "打个盹"))
+        menu.performActionForItem(at: menu.index(of: nap))
+        #expect(pet.napFrame > 0 && pet.presentation == .desktop)
+        let start = ProcessInfo.processInfo.systemUptime
+        for tick in 1...20 { pet.advanceNap(at: start + Double(tick) * 0.05) }
+        #expect(pet.napFrame == 8 && pet.taskBadge == badge)
+        let wakeMenu = window.makePetMenu()
+        let wake = try #require(wakeMenu.item(withTitle: "叫醒柴犬"))
+        wakeMenu.performActionForItem(at: wakeMenu.index(of: wake))
+        for tick in 21...30 { pet.advanceNap(at: start + Double(tick) * 0.05) }
+        pet.advanceNap(at: start + 300)
+        #expect(pet.napFrame == 0 && pet.taskBadge == badge)
+    }
+
+    @Test func napStartsOnSameTickAndSettlesARoamingDog() {
+        let pet = PetModel(preferences: nil)
+        pet.reduceMotion = false
+        pet.toggleRoaming()
+        pet.displayWalk(frame: nil, facingRight: true, ledge: 24, inverted: true)
+        pet.advanceNap(at: 100)
+        pet.toggleNap(at: 100)
+        #expect(!pet.roaming && pet.ledgeFrame == nil && !pet.walkInverted)
+        #expect(pet.napFrame > 0)
+        for tick in 1...20 { pet.advanceNap(at: 100 + Double(tick) * 0.05) }
+        #expect(pet.napFrame == 8)
+    }
+
     @Test func onlyAParkedDogNapsAndTouchWakesIt() {
         let pet = PetModel(preferences: nil)
         pet.stayOnDesktop(); pet.reduceMotion = true; pet.touchPet(at: 100)
