@@ -54,7 +54,7 @@ Choose **Watch → Custom → Releases** on GitHub, or subscribe to [commits on 
 Both apps start as standalone pets. To see work updates, right-click your Shiba or open the paw menu and turn on Codex task status.
 
 - A number bubble shows how many chats need a reply, approval, or review.
-- A green check means a chat finished, even while others are running. Open the task card to see what finished. The check clears as soon as the card opens; the results stay in the list while you read. If another chat is running, the three dots return.
+- In builds from main, a green check means a chat finished, even while others are running. Opening the task card clears the check and keeps the result visible for that visit. Three dots return if other work is still in progress.
 - Click the bubble to see the task list, then select a chat to open it in Codex.
 
 Task status is read on your computer. Optional command approval alerts are described in the [Mac guide](mac/README.md) and [Windows guide](windows/README.md).
