@@ -12,7 +12,7 @@ Release **v0.7.10** includes **Mac 0.7.10** and **Windows 0.1.6**. [Release note
 
 Choose **black and tan, red, or white**. Right-click your Shiba to switch coats or adjust its size.
 
-![Black and tan, red, and white Shibas turn around while holding a ball](assets/readme/carrying-turn.gif)
+![Black and tan, red, and white Shibas each holding a ball](assets/readme/carrying-coats.png)
 
 ## Play with the ball
 

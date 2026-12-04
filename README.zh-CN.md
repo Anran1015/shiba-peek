@@ -12,7 +12,7 @@
 
 有**黑柴、赤柴、白柴**三种毛色。右键点狗就能换毛色，也能用滑杆调整大小。
 
-![黑柴、赤柴、白柴各自叼着球转身](assets/readme/carrying-turn.gif)
+![黑柴、赤柴、白柴各自叼着一颗球](assets/readme/carrying-coats.png)
 
 ## 和柴犬玩球
 
