@@ -44,6 +44,23 @@ internal static class GameSmoke {
     [DllImport("user32.dll")]static extern int GetWindowLongW(IntPtr hwnd,int index);
     [DllImport("user32.dll")]static extern bool SetCursorPos(int x,int y);
     [DllImport("user32.dll")]static extern void mouse_event(uint flags,uint dx,uint dy,uint data,UIntPtr extra);
+    [DllImport("user32.dll")]static extern IntPtr GetDC(IntPtr window);
+    [DllImport("user32.dll")]static extern int ReleaseDC(IntPtr window,IntPtr dc);
+    [DllImport("gdi32.dll")]static extern bool BitBlt(IntPtr dest,int x,int y,int w,int h,IntPtr source,int sx,int sy,uint flags);
+    static bool PaintedBall(Pixel point){
+        using(var tile=new System.Drawing.Bitmap(9,9)){
+            using(var g=System.Drawing.Graphics.FromImage(tile)){
+                var src=GetDC(IntPtr.Zero);var dest=g.GetHdc();
+                try{Check(BitBlt(dest,0,0,9,9,src,point.X-4,point.Y-4,0x40CC0020),"screen tile unavailable");}
+                finally{g.ReleaseHdc(dest);ReleaseDC(IntPtr.Zero,src);}
+            }
+            int orange=0;
+            for(int y=0;y<9;y++)for(int x=0;x<9;x++){
+                var c=tile.GetPixel(x,y);if(c.R>140 && c.R>c.G+25 && c.G>c.B+15)orange++;
+            }
+            return orange>=8;
+        }
+    }
     static async Task Run(Window pet){
         pet.Show();Click(pet,"趴下休息");
         var game=await Started(pet,"自己玩球");var scene=(Window)Field(game,"scene");
@@ -78,6 +95,7 @@ internal static class GameSmoke {
         var middle=new Point(ball.ActualWidth/2,ball.ActualHeight/2);var from=new Pixel(ball.PointToScreen(middle));
         var hwnd=new WindowInteropHelper(ball).Handle;
         await Wait(()=>WindowFromPoint(from)==hwnd,"rolling ball does not receive Windows hit testing");
+        await Wait(()=>PaintedBall(from),"The actual Windows desktop does not show the orange ball at its hit target");
         await JS(game,"window.pickScreen=shibaDesktop.toScreen(ballPosition(playhead));true");
         SetCursorPos(from.X,from.Y);mouse_event(2,0,0,0,UIntPtr.Zero);
         try{
@@ -100,11 +118,13 @@ internal static class GameSmoke {
         Console.WriteLine("PASS: transparent live WebView2, native ball hit testing and same-gesture throw, menu/coat/size, mouth registration, one/two rounds and return to rest.");
     }
     [STAThread]static int Main(){
-        var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};int code=1;Window pet=null;
+        var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};int code=1;Window pet=null,backdrop=null;
         app.Startup+=async (s,e)=>{try{
+            var a=SystemParameters.WorkArea;
+            backdrop=new Window{Left=a.Left,Top=a.Top,Width=a.Width,Height=a.Height,ShowActivated=false,ShowInTaskbar=false,WindowStyle=WindowStyle.None,Background=Brushes.SlateGray};backdrop.Show();
             var asm=Assembly.LoadFrom(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"ShibaPeek.exe"));pet=(Window)Activator.CreateInstance(asm.GetType("ShibaPeek.PetWindow"),true);
             await Run(pet);code=0;
-        }catch(Exception ex){Console.Error.WriteLine(ex);}finally{if(pet!=null)pet.Close();app.Shutdown(code);}};
+        }catch(Exception ex){Console.Error.WriteLine(ex);}finally{if(pet!=null)pet.Close();if(backdrop!=null)backdrop.Close();app.Shutdown(code);}};
         return app.Run();
     }
 }
