@@ -92,8 +92,9 @@ internal static class GameSmoke {
         foreach(int rounds in new[]{1,2}){
             game=await Started(pet,"自己玩球");
             Check(await JS(game,"solo.roundsRemaining===1||solo.roundsRemaining===2")=="true","random duration out of range");
-            await JS(game,"solo.roundsRemaining="+rounds+";playhead=timeline.duration();shibaDesktop.tick();true");
-            if(rounds==2){Check(await JS(game,"playing==='solo' && solo.roundsRemaining===1")=="true","second pass lost");await JS(game,"playhead=timeline.duration();shibaDesktop.tick();true");}
+            await JS(game,"solo.roundsRemaining="+rounds+";setTimeout(()=>{playhead=timeline.duration();shibaDesktop.tick()},0);true");
+            await Task.Delay(100);
+            if(rounds==2){Check(await JS(game,"playing==='solo' && solo.roundsRemaining===1")=="true","second pass lost");await JS(game,"setTimeout(()=>{playhead=timeline.duration();shibaDesktop.tick()},0);true");}
             await Wait(()=>Field(pet,"game")==null && pet.IsVisible,"did not return to desktop rest");
         }
         Console.WriteLine("PASS: transparent live WebView2, native ball hit testing and same-gesture throw, menu/coat/size, mouth registration, one/two rounds and return to rest.");

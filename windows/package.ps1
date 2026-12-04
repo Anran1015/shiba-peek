@@ -49,14 +49,17 @@ try {
     $unpack = Join-Path $work 'download'
     Expand-Archive -Path $zip -DestinationPath $unpack
     $pet = Join-Path $unpack 'Shiba Peek'
-    pwsh -NoProfile -File "$PSScriptRoot/SurfaceTests/run.ps1" -AppPath (Join-Path $pet 'ShibaPeek.exe')
-    if ($LASTEXITCODE) { throw 'Real-window geometry smoke test failed.' }
+    $failedChecks = @()
+    $surfaceTest = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot 'SurfaceTests/run.ps1')).Path
+    pwsh -NoProfile -File $surfaceTest -AppPath (Join-Path $pet 'ShibaPeek.exe')
+    if ($LASTEXITCODE) { $failedChecks += 'native window geometry' }
     Copy-Item (Join-Path $verify 'NapSmoke.exe') -Destination $pet
     & (Join-Path $pet 'NapSmoke.exe') $originalArt
-    if ($LASTEXITCODE) { throw 'WPF menu, artwork or task badge check failed.' }
+    if ($LASTEXITCODE) { $failedChecks += 'WPF menu, artwork and task badge' }
     Copy-Item (Join-Path "$work/game-tests" 'GameSmoke.exe') -Destination $pet
     & (Join-Path $pet 'GameSmoke.exe')
-    if ($LASTEXITCODE) { throw 'WebView2 desktop pet game checks failed.' }
+    if ($LASTEXITCODE) { $failedChecks += 'WebView2 desktop pet game' }
+    if ($failedChecks.Count) { throw ('Failed package checks: ' + ($failedChecks -join ', ')) }
     (Get-FileHash $zip -Algorithm SHA256).Hash
 } finally {
     if (Test-Path $work) { Remove-Item -LiteralPath $work -Recurse -Force }
