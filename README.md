@@ -6,7 +6,7 @@ A little Shiba Inu in a painter’s beret lives at the edge of your screen. Hove
 
 [Try fetch in your browser](https://anran1015.github.io/shiba-peek/) · [Download for Mac](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Mac.zip) · [Download for Windows](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Windows.zip)
 
-The downloads come from the [latest public release](https://github.com/Anran1015/shiba-peek/releases/latest). Solo play and the occasional tail wag shown below are in the development build.
+Release **v0.7.10** includes **Mac 0.7.10** and **Windows 0.1.6**. [Release notes and checksums](https://github.com/Anran1015/shiba-peek/releases/tag/v0.7.10)
 
 ## Pick your Shiba
 
@@ -18,11 +18,11 @@ Choose **black and tan, red, or white**. Right-click your Shiba to switch coats 
 
 **Fetch · Mac and browser.** Drag the ball from beside the Shiba’s front paws and release to throw. Its head follows your aim. It follows at a brisk walk, picks it up, turns and carries it back to its paws. On Mac, choose **接球** to play right on your desktop.
 
-**Solo play · Mac development build.** Right-click and choose **自己玩球**. The Shiba taps the ball with a front paw, circles around it and taps it back. After one or two rounds it lies down again. To join in, grab the rolling ball, drag and release in the same gesture to switch to fetch.
+**Solo play · Mac and browser.** Choose **自己玩球** in the Mac pet’s right-click menu or in the browser playground. The Shiba taps the ball with a front paw, circles around it and taps it back. After one or two rounds it lies down again. To join in, grab the rolling ball, drag and release in the same gesture to switch to fetch.
 
 ![Three frames from solo play: the Shiba taps the ball, follows it and taps it back from the other side](assets/readme/solo-paw-taps.png)
 
-While resting quietly on the desktop, the Shiba may start a short round on its own after about two minutes. You can change its coat or size during play.
+A Shiba resting on the desktop may start the same game on its own after two to three quiet minutes. On Mac, right-click during either game to change its coat or size immediately.
 
 ## Your Shiba at a glance
 
@@ -43,11 +43,11 @@ These six animations show the Mac pet on an illustrated desktop.
 
 Click any animation to view it full size. The Wandering clip is sped up. The task list uses sample data.
 
-In the development build, **一边儿去** docks the Shiba at whichever screen edge is closer, left or right.
+On Mac or Windows, choose **一边儿去** to dock at the nearer edge of the screen, left or right.
 
 ## Get release updates
 
-Choose **Watch → Custom → Releases** on GitHub, or subscribe to [commits on main](https://github.com/Anran1015/shiba-peek/commits/main.atom) in a feed reader. The Mac and Windows development builds also offer **提醒我有新版本**, off by default. Turn it on to check now and daily while the pet is running. A new version gets one reminder. Click it to open the download page.
+Choose **Watch → Custom → Releases** on GitHub, or subscribe to [commits on main](https://github.com/Anran1015/shiba-peek/commits/main.atom) in a feed reader. On Mac and Windows, **提醒我有新版本** turns on in-app release alerts. It is off by default. Turn it on to check now and daily while the pet is running. A new version gets one reminder. Click it to open the download page.
 
 ## Optional Codex status
 

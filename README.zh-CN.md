@@ -6,7 +6,7 @@
 
 [在浏览器试玩接球](https://anran1015.github.io/shiba-peek/) · [下载 Mac 版](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Mac.zip) · [下载 Windows 版](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Windows.zip)
 
-下载按钮指向[公开发布版](https://github.com/Anran1015/shiba-peek/releases/latest)。下文展示的「自己玩球」和不定时摇尾已加入开发版。
+**v0.7.10** 包含 **Mac 0.7.10** 和 **Windows 0.1.6**。[更新说明与校验值](https://github.com/Anran1015/shiba-peek/releases/tag/v0.7.10)
 
 ## 选一只柴犬
 
@@ -18,11 +18,11 @@
 
 **接球 · Mac 和网页版。** 按住前爪旁的球，拖到想扔的位置再松手。柴犬会转头盯住球，快步跟过去，低头叼起，转身送回爪边。在 Mac 上右键选「接球」，就能直接在桌面上扔球。
 
-**自己玩球 · Mac 开发版。** 右键选「自己玩球」，柴犬会抬起前爪拨球，绕到另一侧再拨回来。玩一两个来回，它就趴下休息。想加入时，直接按住滚动中的球，顺势拖出去再松手，就切换成了接球。
+**自己玩球 · Mac 和网页版。** 在 Mac 桌宠的右键菜单或网页版试玩中选「自己玩球」，柴犬会抬起前爪拨球，绕到另一侧再拨回来。玩一两个来回，它就趴下休息。想加入时，直接按住滚动中的球，顺势拖出去再松手，就切换成了接球。
 
 ![自己玩球的三个实际画面：前爪碰球、追上滚动的球、从另一侧拨回](assets/readme/solo-paw-taps.png)
 
-柴犬在桌面上安静趴了约两分钟，也可能自己起来玩一会儿。玩球时照样能换毛色、调大小。
+柴犬在桌面上安静趴两三分钟，也可能自己开始玩。Mac 上两种玩法都可以右键换毛色、调大小，当场生效。
 
 ## 柴犬的日常
 
@@ -43,11 +43,11 @@
 
 点击动图可查看大图。Wandering 为加速回放，任务列表使用示例数据。
 
-开发版里，选「一边儿去」，柴犬会贴到离自己较近的左边缘或右边缘。
+Mac 和 Windows 都可以选「一边儿去」，让柴犬贴到离自己较近的左边缘或右边缘。
 
 ## 订阅更新
 
-在 GitHub 仓库顶部选 **Watch → Custom → Releases**，或用阅读器订阅 [main 分支的提交](https://github.com/Anran1015/shiba-peek/commits/main.atom)。Mac 和 Windows 开发版也可以在桌宠菜单勾选「提醒我有新版本」，默认关闭。开启时会立即检查，此后运行期间每天检查一次。同一个新版只提醒一次，点提醒即可打开下载页。
+在 GitHub 仓库顶部选 **Watch → Custom → Releases**，或用阅读器订阅 [main 分支的提交](https://github.com/Anran1015/shiba-peek/commits/main.atom)。Mac 和 Windows 都可以在桌宠菜单勾选「提醒我有新版本」，默认关闭。开启时会立即检查，此后运行期间每天检查一次。同一个新版只提醒一次，点提醒即可打开下载页。
 
 ## 可选的 Codex 状态提醒
 
