@@ -39,7 +39,7 @@ internal static class WanderArtworkChecks {
                           && offset.X+w<=328 && offset.Y+h<=314,"Walking eye placement");
                     var expected=new CroppedBitmap(sheet,new Int32Rect((phase-1)*w,row*h,w,h));
                     var actual=Pixels(result);
-                    Check(actual.SequenceEqual(Pixels(expected)) && actual.Any(b=>b!=0),"Wrong walking eye frame");
+                    Check(actual.SequenceEqual(Pixels(expected)) && actual.Any(channel=>channel!=0),"Wrong walking eye frame");
                 }
             }
             foreach(var key in new[]{0,1,16,24,25,48,75,129,130,153}) {
