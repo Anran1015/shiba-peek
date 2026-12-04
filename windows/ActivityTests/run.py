@@ -1,5 +1,6 @@
 """Run the production Windows reader on isolated Codex/SQLite fixtures. Python 3 + .NET SDK 8+."""
 import argparse
+from contextlib import closing
 import json
 import os
 from pathlib import Path
@@ -38,7 +39,8 @@ with tempfile.TemporaryDirectory(prefix='shiba-activity-') as name:
     outside.write_text(call('function_call','request_permissions','call-outside')+'\n');raw.write_text(call('function_call','functions.request_user_input','call-question')+'\n')
     catalog=home/'state_5.sqlite';history=home/'thread_history_1.sqlite';state=home/'.codex-global-state.sqlite'
     def sql(file,cmd,params=()):
-        with sqlite3.connect(file) as db:db.execute(cmd,params)
+        with closing(sqlite3.connect(file)) as db, db:
+            db.execute(cmd,params)
     sql(catalog,'create table threads(id,title,cwd,archived,agent_path,attached_thread_parent_id,updated_at,rollout_path,name)')
     for i,title,roll,label in [(active,' old title ',log,' \n我的审批聊天\t'),(done,'success',None,None),(failed,'failure',None,None),(partial,'reply',None,None),(untitled,'\x00  ',None,'\t'),(child,'child',None,None),(hidden,'archived',None,None),(answered,'answered',None,None),(external,'outside',outside,None),(rawq,'raw question',raw,None)]:
         sql(catalog,'insert into threads values(?,?,NULL,?,NULL,?,?,?,?)',(i,title,int(i==hidden),active if i==child else None,now,str(roll) if roll else None,label))
@@ -91,4 +93,4 @@ with tempfile.TemporaryDirectory(prefix='shiba-activity-') as name:
         hook({'call-legacy':'approval'},turn_id='',updated_at=now-21900);is_active('Running');hook({'call-legacy':'approval'},turn_id='');is_active('Approval');data,_=snapshot();check(data[active]['Title']=='old title','legacy title fallback')
         print('%s activity fixture assertions passed.'%checks)
     finally:
-        process.stdin.close();process.wait(timeout=15)
+        process.stdin.close();process.wait(timeout=15);process.stdout.close()
