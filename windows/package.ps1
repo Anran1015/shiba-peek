@@ -39,6 +39,7 @@ try {
     python "$PSScriptRoot/../mac/tools/pack_artwork.py" $originalArt "$staged/Heads"
     if ($LASTEXITCODE) { throw 'Lossless artwork packing failed.' }
     Copy-Item "$PSScriptRoot/README.md" -Destination (Join-Path $staged 'README.md')
+    Copy-Item "$PSScriptRoot/APPROVAL-HOOKS.md" -Destination $staged
     $hooks = New-Item -ItemType Directory -Force -Path "$staged/tools"
     Copy-Item "$PSScriptRoot/../mac/tools/shiba_status_hook.py","$PSScriptRoot/../mac/tools/install_hooks.py" -Destination $hooks
     $dist = Join-Path (Split-Path $PSScriptRoot) 'dist'
@@ -48,6 +49,8 @@ try {
     $unpack = Join-Path $work 'download'
     Expand-Archive -Path $zip -DestinationPath $unpack
     $pet = Join-Path $unpack 'Shiba Peek'
+    pwsh -NoProfile -File "$PSScriptRoot/SurfaceTests/run.ps1" -AppPath (Join-Path $pet 'ShibaPeek.exe')
+    if ($LASTEXITCODE) { throw 'Real-window geometry smoke test failed.' }
     Copy-Item (Join-Path $verify 'NapSmoke.exe') -Destination $pet
     & (Join-Path $pet 'NapSmoke.exe') $originalArt
     if ($LASTEXITCODE) { throw 'WPF menu, artwork or task badge check failed.' }

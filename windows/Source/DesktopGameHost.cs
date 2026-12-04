@@ -1,10 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
-using System.Threading.Tasks;
 using System.Windows;
-using System.Windows.Interop;
-using System.Windows.Media;
 
 namespace ShibaPeek {
     internal sealed partial class PetWindow {
@@ -47,18 +43,26 @@ namespace ShibaPeek {
             if (card != null) card.Close();
             if (solo && !desktop) { desktop = true; x = double.NaN; LayoutPet(); Save(); }
             nap.Wake(clock.Elapsed.TotalMilliseconds); ResetGameIdle();
-            var session = new DesktopGame(this, solo, automatic);
-            game = session;
+            DesktopGame session = null;
             try {
+                session = new DesktopGame(this, solo, automatic);
+                game = session;
                 await session.Start();
-            } catch (Exception ex) { GameFailed(session, ex); }
+            } catch (Exception ex) {
+                if (session != null) GameFailed(session, ex);
+                else { restAfterGame = true; if (!automatic && !closed) ReportGameError(ex); }
+            }
         }
 
         internal void GameFailed(DesktopGame session, Exception ex) {
             if (game != session) return;
             bool tell = !session.Automatic;
             StopDesktopGame();
-            if (tell && !closed) MessageBox.Show("无法打开玩球窗口。请确认 Microsoft Edge WebView2 Runtime 已安装，并保留完整 ZIP 的内容。" + Environment.NewLine + ex.Message, "Shiba Peek");
+            if (tell && !closed) ReportGameError(ex);
+        }
+        static void ReportGameError(Exception ex) {
+            Console.Error.WriteLine(ex);
+            MessageBox.Show("无法打开玩球窗口。请确认 Microsoft Edge WebView2 Runtime 已安装，并保留完整 ZIP 的内容。" + Environment.NewLine + ex.Message, "Shiba Peek");
         }
 
         internal void StopDesktopGame() {
@@ -91,11 +95,7 @@ namespace ShibaPeek {
         }
 
         internal Rect GameWorkArea() {
-            var source = PresentationSource.FromVisual(this);
-            if (source == null || source.CompositionTarget == null) return SystemParameters.WorkArea;
-            var screen = System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(this).Handle).WorkingArea;
-            var fromPixels = source.CompositionTarget.TransformFromDevice;
-            return new Rect(fromPixels.Transform(new Point(screen.Left,screen.Top)), fromPixels.Transform(new Point(screen.Right,screen.Bottom)));
+            return WanderSurfaces.WorkAreaAt(this, new Point(Left+Width/2,Top+Height/2));
         }
         internal Dictionary<string,object> GameConfiguration(Rect area, bool solo, bool automatic) {
             double scale = 44.8*zoom/86;
