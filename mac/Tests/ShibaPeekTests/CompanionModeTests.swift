@@ -207,4 +207,69 @@ struct CompanionModeTests {
             }
         }
     }
+
+    @Test func quietSpellsChooseOnceAndGiveSleepTheNextTurn() {
+        var choices = 0
+        var clock = SoloIdleClock { choices += 1; return 150 }
+        func due(_ time: TimeInterval, eligible: Bool = true, sleeping: Bool = false) -> Bool {
+            clock.advance(at: time, eligible: eligible, sleeping: sleeping)
+        }
+        #expect(!due(0))
+        #expect(!due(149))
+        #expect(!due(150, eligible: false))
+        #expect(!due(300))
+        #expect(!due(449))
+        #expect(due(450))
+        #expect(choices == 2)
+        clock.restAfterPlay()
+        #expect(!due(460))
+        #expect(!due(610))
+        #expect(!due(640)) // Docked: another quiet spell can follow.
+        #expect(choices == 2)
+        #expect(!due(641))
+        #expect(choices == 3)
+        #expect(!due(799, eligible: false, sleeping: true))
+    }
+
+    @Test func sleepTasksInteractionAndReducedMotionTakePriority() {
+        let model = PetModel(preferences: nil, taskStatusEnabled: true)
+        model.reduceMotion = false
+        model.soloIdle = SoloIdleClock { 145 }
+        let window = PetWindow(model: model)
+        defer { window.close() }
+        window.orderFrontRegardless()
+        model.stayOnDesktop()
+        model.touchPet(at: 0)
+        window.advanceSoloIdle(at: 0)
+        model.touchPet(at: 144)
+        window.advanceSoloIdle(at: 145)
+        #expect(window.fetchGame == nil)
+        model.reduceMotion = true
+        window.advanceSoloIdle(at: 300)
+        #expect(window.fetchGame == nil)
+        model.reduceMotion = false
+        model.dragging = true
+        #expect(!model.allowsAutomaticPlay)
+        model.dragging = false
+        model.connected = true
+        for status in [CodexActivityStatus.running, .awaitingApproval, .awaitingReview] {
+            model.threads = [TestFixtures.activity(id: "busy", status: status, startedAt: nil)]
+            #expect(!model.allowsAutomaticPlay)
+        }
+        model.threads = []
+        model.openTasks(); #expect(!model.allowsAutomaticPlay)
+        model.closeTasks(); model.toggleRoaming(); #expect(!model.allowsAutomaticPlay)
+        model.restFromRoaming()
+        model.soloIdle = SoloIdleClock { nil }
+        model.touchPet(at: 400)
+        for t in [400.0, 545, 580, 900] {
+            model.advanceNap(at: t)
+            window.advanceSoloIdle(at: t)
+        }
+        #expect(window.currentMode == .nap && window.fetchGame == nil)
+        model.startNap(at: 1000)
+        model.soloIdle = SoloIdleClock { 145 }
+        window.advanceSoloIdle(at: 1000); window.advanceSoloIdle(at: 1180)
+        #expect(window.currentMode == .nap && window.fetchGame == nil)
+    }
 }

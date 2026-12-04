@@ -65,6 +65,11 @@ final class PetScaleControl: NSView {
         percent.stringValue = String(Int(slider.doubleValue.rounded())) + "%"
         slider.setAccessibilityValueDescription(percent.stringValue)
     }
+
+    func refresh() {
+        slider.doubleValue = model.scale / Self.scaleAt100Percent * 100
+        updatePercent()
+    }
 }
 
 
@@ -104,4 +109,6 @@ final class PetCoatControl: NSView {
         guard coats.indices.contains(control.selectedSegment) else { return }
         model.selectCoat(coats[control.selectedSegment])
     }
+
+    func refresh() { control.selectedSegment = coats.firstIndex(of: model.coat) ?? 0 }
 }

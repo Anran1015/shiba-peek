@@ -6,6 +6,7 @@ enum PetMode: String, CaseIterable {
     case rest = "趴下休息"
     case wander = "找自由"
     case fetch = "接球"
+    case solo = "自己玩球"
     case nap = "打个盹"
 }
 
@@ -32,7 +33,7 @@ final class PetWindow: NSPanel {
     private(set) var fetchGame: FetchGameWindow?
 
     var currentMode: PetMode {
-        if fetchGame != nil { return .fetch }
+        if let game = fetchGame { return game.mode == .fetch ? .fetch : .solo }
         if model.roaming { return .wander }
         if model.presentation == .docked { return .edge }
         return model.isNapping ? .nap : .rest
@@ -78,6 +79,7 @@ final class PetWindow: NSPanel {
     override var canBecomeMain: Bool { false }
 
     override func orderOut(_ sender: Any?) {
+        model.soloIdle.interrupt()
         model.updateFaceHover(false)
         model.centerGaze()
         super.orderOut(sender)
@@ -89,6 +91,7 @@ final class PetWindow: NSPanel {
             petMouseDown = hitsPet(at: p, pose: model.pose) || (model.mood != .idle && model.badgeRect.contains(p))
         } else if event.type == .leftMouseUp { petMouseDown = false }
         if requestsPetMenu(event), let host = contentView {
+            model.soloIdle.interrupt()
             showingPetMenu = true
             defer { showingPetMenu = false; trackMouse() }
             NSMenu.popUpContextMenu(makePetMenu(), with: event, for: host)
@@ -105,6 +108,7 @@ final class PetWindow: NSPanel {
 
     func showPetMenu() {
         guard let host = contentView else { return }
+        model.soloIdle.interrupt()
         let rect = model.petRect.intersection(host.bounds)
         let point = host.convert(CGPoint(x: rect.midX, y: rect.midY), from: nil)
         showingPetMenu = true
@@ -112,24 +116,26 @@ final class PetWindow: NSPanel {
         makePetMenu().popUp(positioning: nil, at: point, in: host)
     }
 
-    func makePetMenu(showAppearance: Bool = true) -> NSMenu {
+    func makePetMenu() -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
         menu.addItem(makeTaskSetting())
         menu.addItem(.separator())
-        if showAppearance {
-            let coat = NSMenuItem()
-            coat.view = PetCoatControl(model: model)
-            menu.addItem(coat)
-            let scale = NSMenuItem()
-            scale.view = PetScaleControl(model: model)
-            menu.addItem(scale)
-            menu.addItem(.separator())
-        }
+        addAppearance(to: menu)
+        menu.addItem(.separator())
         addModes(to: menu)
         menu.addItem(.separator())
         releaseReminders.addItems(to: menu)
         return menu
+    }
+
+    func addAppearance(to menu: NSMenu) {
+        let coat = NSMenuItem()
+        coat.view = PetCoatControl(model: model)
+        menu.addItem(coat)
+        let scale = NSMenuItem()
+        scale.view = PetScaleControl(model: model)
+        menu.addItem(scale)
     }
 
     func addModes(to menu: NSMenu) {
@@ -149,6 +155,8 @@ final class PetWindow: NSPanel {
 
     @objc private func chooseMode(_ sender: NSMenuItem) {
         guard let value = sender.representedObject as? String, let mode = PetMode(rawValue: value) else { return }
+        model.soloIdle.interrupt()
+        if mode == .solo { fetchGame?.keepPlayingSolo() }
         if mode != currentMode {
             // Capture the visible pet's location before closing a fetch game or a task card.
             let petCenter = convertPoint(toScreen: CGPoint(x: model.petRect.midX, y: model.petRect.midY))
@@ -166,9 +174,10 @@ final class PetWindow: NSPanel {
                 else { model.touchPet() }
             case .wander:
                 if !model.roaming { model.toggleRoaming() }
-            case .fetch:
+            case .fetch, .solo:
                 if model.roaming { model.restFromRoaming() }
-                startFetch()
+                if mode == .solo && model.presentation == .docked { model.stayOnDesktop() }
+                startFetch(mode == .solo ? .manualSolo : .fetch)
             case .nap: model.startNap()
             }
         }
@@ -183,12 +192,12 @@ final class PetWindow: NSPanel {
         return item
     }
     @objc private func toggleTaskStatus() { model.setTaskStatusEnabled(!model.taskStatusEnabled) }
-    private func startFetch() {
+    private func startFetch(_ mode: FetchSessionMode) {
         model.touchPet()
         guard let screen = self.screen ?? NSScreen.main else { return }
         let start = model.headRect(for: .full).offsetBy(dx: frame.minX, dy: frame.minY)
         let restoreVisibility = isVisible
-        guard let game = FetchGameWindow(model: model, screen: screen, petRect: start, onReady: { [weak self] in
+        guard let game = FetchGameWindow(model: model, screen: screen, petRect: start, mode: mode, onReady: { [weak self] in
             self?.orderOut(nil)
         }, openTasks: { [weak self] in
             guard let self else { return }
@@ -197,9 +206,11 @@ final class PetWindow: NSPanel {
             self.orderFrontRegardless()
         }, onClose: { [weak self] in
             guard let self else { return }
-            let movedHome = self.fetchGame?.movedHome
+            let automatic = self.fetchGame?.mode == .automaticSolo
+            let movedHome = automatic ? nil : self.fetchGame?.movedHome
             self.fetchGame = nil
             self.model.touchPet()
+            self.model.soloIdle.restAfterPlay()
             if let foot = movedHome, let screen = self.screenContaining(foot) {
                 // Only an intentional drag of the idle game dog changes its home. Decouple the
                 // journey from saved placement when the user simply moves a chasing dog.
@@ -220,6 +231,7 @@ final class PetWindow: NSPanel {
             }
             if restoreVisibility { self.orderFrontRegardless() }
         }) else {
+            guard mode != .automaticSolo else { model.soloIdle.restAfterPlay(); return }
             let alert = NSAlert()
             alert.messageText = "找不到接球游戏资源"
             alert.informativeText = "请重新安装完整的 Shiba Peek 应用。"
@@ -310,10 +322,20 @@ final class PetWindow: NSPanel {
         if petMouseDown && NSEvent.pressedMouseButtons & 1 == 0 { petMouseDown = false }
         if isVisible && !model.dragging && !showingPetMenu { model.advanceNap(at: time) }
         model.updateTail(at: time, visible: isVisible)
-        guard isVisible, !model.dragging, !showingPetMenu else { return }
+        guard isVisible, !model.dragging, !showingPetMenu else { model.soloIdle.interrupt(); return }
         let point = CGPoint(x: NSEvent.mouseLocation.x - frame.minX, y: NSEvent.mouseLocation.y - frame.minY)
         updatePointer(at: point)
+        advanceSoloIdle(at: time)
         advanceWalk(elapsed: elapsed)
+    }
+
+    func advanceSoloIdle(at time: TimeInterval) {
+        let eligible = isVisible && !NSApp.isHidden && fetchGame == nil && model.allowsAutomaticPlay
+            && !lastActive && !petMouseDown && !showingPetMenu
+        if model.soloIdle.advance(at: time, eligible: eligible, sleeping: model.isNapping) {
+            startFetch(.automaticSolo)
+            fetchGame?.present()
+        }
     }
 
     func advanceWalk(elapsed: TimeInterval) {

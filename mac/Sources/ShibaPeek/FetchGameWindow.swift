@@ -3,8 +3,10 @@ import Combine
 import SwiftUI
 import WebKit
 
+enum FetchSessionMode: String { case fetch, manualSolo, automaticSolo }
+
 /// The display-sized panel is *always* transparent to input. Only three small input windows exist:
-/// the ball at rest, a hotspot over painted dog pixels under the pointer, and the task badge.
+/// the available ball, a hotspot over painted dog pixels under the pointer, and the task badge.
 @MainActor
 final class FetchDesktopPanel: NSPanel {
   init(rect: NSRect = .zero) {
@@ -81,7 +83,8 @@ final class FetchGameWindow: NSWindowController, WKNavigationDelegate, WKScriptM
   let scene: FetchDesktopPanel
   let ball = FetchDesktopPanel(), dog = FetchDesktopPanel(), badge = FetchDesktopPanel()
   let display: CGRect
-  let artScale: CGFloat
+  private(set) var artScale: CGFloat
+  private var renderedCoat: PetCoat
   private let model: PetModel
   private let url: URL
   private let adapterSetup: String
@@ -97,18 +100,20 @@ final class FetchGameWindow: NSWindowController, WKNavigationDelegate, WKScriptM
   private var tickInFlight = false
   private(set) var ready = false
   private(set) var playing = false
+  private(set) var mode: FetchSessionMode
   private(set) var draggingBall = false
   private(set) var holdingDog = false
   private(set) var movedHome: CGPoint?
   private(set) var foot: CGPoint = .zero
   private var wantsPresentation = false
+  private var trackingMenu = false
   private var closed = false
   private var badgeMood: PetMood = .idle
   private var badgeNumber = -1
   private var lastHitRequest = 0
 
   init?(
-    model: PetModel, screen: NSScreen, petRect: CGRect, onReady: @escaping () -> Void,
+    model: PetModel, screen: NSScreen, petRect: CGRect, mode: FetchSessionMode, onReady: @escaping () -> Void,
     openTasks: @escaping () -> Void, onClose: @escaping () -> Void
   ) {
     let bundle = Bundle.main.bundleURL.pathExtension == "app" ? Bundle.main : Bundle.module
@@ -120,6 +125,8 @@ final class FetchGameWindow: NSWindowController, WKNavigationDelegate, WKScriptM
       let script = try? String(contentsOf: adapter, encoding: .utf8)
     else { return nil }
     self.model = model
+    renderedCoat = model.coat
+    self.mode = mode
     self.url = url
     self.onReady = onReady
     tasksAction = openTasks
@@ -143,7 +150,7 @@ final class FetchGameWindow: NSWindowController, WKNavigationDelegate, WKScriptM
     let options: [String: Any] = [
       "width": display.width, "height": display.height, "scale": artScale,
       "anchorX": anchorX - display.minX, "anchorY": display.maxY - anchorY, "mirrored": mirrored,
-      "coat": model.coat.rawValue,
+      "coat": model.coat.rawValue, "mode": mode.rawValue,
     ]
     guard let data = try? JSONSerialization.data(withJSONObject: options),
       let json = String(data: data, encoding: .utf8)
@@ -213,14 +220,23 @@ final class FetchGameWindow: NSWindowController, WKNavigationDelegate, WKScriptM
   func userContentController(
     _ controller: WKUserContentController, didReceive message: WKScriptMessage
   ) {
-    if !closed, message.frameInfo.isMainFrame, let object = message.body as? [String: [Double]],
+    guard !closed, message.frameInfo.isMainFrame else { return }
+    if let event = message.body as? String {
+      switch event {
+      case "soloTaken" where mode != .fetch: mode = .fetch
+      case "soloEnded" where mode != .fetch: close()
+      default: break
+      }
+      return
+    }
+    if let object = message.body as? [String: [Double]],
       let position = object["home"], position.count == 2, position.allSatisfy({ $0.isFinite })
     {
       movedHome = screenPoint(x: position[0], y: position[1])
       return
     }
     lastMessage = String(describing: message.body).prefix(220).description
-    guard !closed, message.frameInfo.isMainFrame, let row = message.body as? [NSNumber],
+    guard let row = message.body as? [NSNumber],
       row.count == 5,
       row.allSatisfy({ $0.doubleValue.isFinite })
     else { return }
@@ -232,6 +248,8 @@ final class FetchGameWindow: NSWindowController, WKNavigationDelegate, WKScriptM
     }
     if !ready {
       ready = true
+      updateAppearance()
+      if mode == .manualSolo { keepPlayingSolo() }
       onReady?()
       onReady = nil
       scene.alphaValue = 1
@@ -246,7 +264,7 @@ final class FetchGameWindow: NSWindowController, WKNavigationDelegate, WKScriptM
     updateControls()
   }
   private func tickDesktop() {
-    guard ready, wantsPresentation, !closed, scene.isVisible, !NSApp.isHidden else { return }
+    guard ready, wantsPresentation, !closed, !trackingMenu, scene.isVisible, !NSApp.isHidden else { return }
     trackDog(at: NSEvent.mouseLocation)
     guard !tickInFlight else { return }
     tickInFlight = true
@@ -257,7 +275,7 @@ final class FetchGameWindow: NSWindowController, WKNavigationDelegate, WKScriptM
 
   private func updateControls() {
     guard ready, wantsPresentation, !closed else { return }
-    if !playing || draggingBall { show(ball) } else { ball.orderOut(nil) }
+    if mode != .fetch || !playing || draggingBall { show(ball) } else { ball.orderOut(nil) }
     if badgeMood != .idle {
       let w: CGFloat =
         badgeMood == .complete ? 34 : (badgeMood == .attention && badgeNumber >= 10 ? 32 : 23)
@@ -272,11 +290,12 @@ final class FetchGameWindow: NSWindowController, WKNavigationDelegate, WKScriptM
     }
   }
   private func updateStatus() {
-    guard ready, !closed else { return }
+    guard !closed else { return }
+    if mode == .automaticSolo && !model.allowsAutomaticPlay { close(); return }
+    guard ready else { return }
     let mood = model.mood
     let number = model.badgeNumber
     guard badgeNumber != number || badgeMood != mood else { return }
-    let wasAttention = badgeMood == .attention
     badgeMood = mood
     badgeNumber = number
     if let input = badge.contentView {
@@ -288,7 +307,7 @@ final class FetchGameWindow: NSWindowController, WKNavigationDelegate, WKScriptM
     }
     let attention = mood == .attention
     webView.evaluateJavaScript(
-      "window.shibaRest?.setBusy(\(attention)); if(playing && \(attention != wasAttention)){ reviewHeld=\(attention); lastStamp=0; }",
+      "window.shibaDesktop.setAttention(\(attention))",
       completionHandler: nil)
     updateControls()
   }
@@ -332,10 +351,15 @@ final class FetchGameWindow: NSWindowController, WKNavigationDelegate, WKScriptM
       completionHandler: nil)
   }
   func beginDrag(at p: CGPoint) {
-    guard ready, !playing, !closed else { return }
+    guard ready, !closed, !holdingDog, !playing || mode != .fetch else { return }
     draggingBall = true
     dog.orderOut(nil)
-    sendPoint("aim", p)
+    sendPoint("beginBall", p)
+  }
+  func keepPlayingSolo() {
+    guard mode != .fetch else { return }
+    mode = .manualSolo
+    if ready { webView.evaluateJavaScript("window.shibaDesktop.keepPlayingSolo()", completionHandler: nil) }
   }
   func drag(at p: CGPoint) { if draggingBall { sendPoint("aim", p) } }
   func endDrag(at p: CGPoint) {
@@ -357,10 +381,21 @@ final class FetchGameWindow: NSWindowController, WKNavigationDelegate, WKScriptM
   }
   func wake() { webView.evaluateJavaScript("wakeDog()", completionHandler: nil) }
   @objc func openTasks() { if model.taskStatusEnabled { tasksAction() } }
-  func makeMenu() -> NSMenu? { model.window?.makePetMenu(showAppearance: false) }
+  func updateAppearance() {
+    guard ready, !closed else { return }
+    let scale = HeadPose.headWidth * model.scale / 86
+    guard renderedCoat != model.coat || artScale != scale else { return }
+    renderedCoat = model.coat
+    artScale = scale
+    webView.callAsyncJavaScript("window.shibaDesktop.setAppearance(coat, scale)",
+      arguments: ["coat": renderedCoat.rawValue, "scale": Double(scale)], in: nil, in: .page, completionHandler: nil)
+  }
+  func makeMenu() -> NSMenu? { model.window?.makePetMenu() }
 
   func showMenu(with event: NSEvent, in view: NSView) {
     guard let menu = makeMenu() else { return }
+    trackingMenu = true
+    defer { trackingMenu = false }
     NSMenu.popUpContextMenu(menu, with: event, for: view)
   }
   func webView(

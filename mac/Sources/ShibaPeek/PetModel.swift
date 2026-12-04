@@ -98,6 +98,12 @@ final class PetModel: ObservableObject {
     @Published private(set) var taskStatusEnabled: Bool
     @Published private(set) var napFrame = 0
     private var touched = ProcessInfo.processInfo.systemUptime
+    var soloIdle = SoloIdleClock()
+    var allowsAutomaticPlay: Bool {
+        guard presentation == .desktop, !reduceMotion, !roaming, !dragging, !isNapping, napFrame == 0 else { return false }
+        let currentMood = mood
+        return currentMood == .idle || currentMood == .disconnected
+    }
     private(set) var isNapping = false
     private var napRequested = false
     private var lastRestTick: TimeInterval?
@@ -144,6 +150,7 @@ final class PetModel: ObservableObject {
     }
 
     func touchPet(at now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        soloIdle.interrupt()
         touched = now
         napRequested = false
         isNapping = false
@@ -201,6 +208,7 @@ final class PetModel: ObservableObject {
 
     func selectCoat(_ value: PetCoat) {
         coat = value
+        window?.fetchGame?.updateAppearance()
         preferences?.set(value.rawValue, forKey: "petCoat")
     }
 
@@ -215,6 +223,7 @@ final class PetModel: ObservableObject {
         let previousRect = petRect
         scale = next
         window?.resizePet(from: previousRect)
+        window?.fetchGame?.updateAppearance()
         preferences?.set(Double(next), forKey: "petScale")
     }
 

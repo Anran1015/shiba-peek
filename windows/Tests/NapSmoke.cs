@@ -109,7 +109,7 @@ internal static class NapSmoke {
 
     [STAThread] static void Main(string[] args) {
         var app = Assembly.LoadFrom(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ShibaPeek.exe"));
-        Check(app.GetName().Version == new Version(0, 1, 5, 0), "Wrong Windows executable version");
+        Check(app.GetName().Version == new Version(0, 1, 6, 0), "Wrong Windows executable version");
         CheckPackagedArt(app, args.Single());
         var application = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         var window = (Window)Activator.CreateInstance(app.GetType("ShibaPeek.PetWindow"), true);

@@ -123,6 +123,8 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
         let title = menu.addItem(withTitle: "Shiba Peek", action: nil, keyEquivalent: "")
         model.$coat.sink { title.title = "Shiba Peek · " + $0.title }.store(in: &subscriptions)
+        petWindow.addAppearance(to: menu)
+        menu.addItem(.separator())
         petWindow.addModes(to: menu)
         menu.addItem(.separator())
         add("显示桌宠", #selector(toggleVisible), to: menu)
@@ -151,9 +153,12 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         i.target = self; menu.addItem(i)
     }
     func menuWillOpen(_ menu: NSMenu) {
+        model.soloIdle.interrupt()
         petWindow.releaseReminders.refresh(in: menu)
         petWindow.refreshModes(in: menu)
         for item in menu.items {
+            (item.view as? PetCoatControl)?.refresh()
+            (item.view as? PetScaleControl)?.refresh()
             switch item.action {
             case #selector(toggleVisible): item.state = (petWindow.isVisible || petWindow.fetchGame != nil) ? .on : .off
             case #selector(startDemo(_:)): item.state = (item.representedObject as? String) == model.demo?.rawValue ? .on : .off

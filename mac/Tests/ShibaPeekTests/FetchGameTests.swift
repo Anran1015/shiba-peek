@@ -35,6 +35,219 @@ struct FetchGameTests {
     }
   }
 
+  @Test func grabRollingSoloBallAndThrowItInOneGesture() async throws {
+    let model = PetModel(preferences: nil)
+    model.reduceMotion = false
+    let pet = PetWindow(model: model)
+    defer { pet.close() }
+    pet.orderFrontRegardless()
+    let menu = pet.makePetMenu()
+    let soloItem = try #require(menu.item(withTitle: PetMode.solo.rawValue))
+    menu.performActionForItem(at: menu.index(of: soloItem))
+    let game = try #require(pet.fetchGame)
+    try await waitFor("manual solo ready", game: game) { game.ready && game.playing && game.ball.isVisible }
+    #expect(pet.currentMode == .solo && game.scene.ignoresMouseEvents)
+    let didLoop = try await game.webView.evaluateJavaScript("""
+      (()=>{solo.roundsRemaining=2;playhead=timeline.duration();shibaDesktop.tick();
+        return playing==='solo' && playhead===solo.loopStart && !solo.automatic;})()
+      """) as? Bool
+    #expect(didLoop == true)
+    _ = try await game.webView.evaluateJavaScript("playhead=solo.rolls[0].at;lastStamp=0;sample(playhead);shibaDesktop.update()")
+    let initialX = game.ball.frame.midX
+    try await waitFor("native target follows the rolling ball", game: game) { abs(game.ball.frame.midX - initialX) > 4 }
+    // Hold one composited frame so WebKit and WindowServer can be compared at the same instant.
+    let coordinates = try await game.webView.evaluateJavaScript("""
+      (()=>{reviewHeld=true;const b=ballPosition(playhead),p=shibaDesktop.toScreen(b);
+        shibaDesktop.update();return [b.x,b.y,p.x,p.y];})()
+      """) as? [Double]
+    let b = try #require(coordinates)
+    let start = CGPoint(x: game.display.minX + b[2], y: game.display.maxY - b[3])
+    try await waitFor("WindowServer routes the visible ball to its input panel", game: game) {
+      hypot(game.ball.frame.midX-start.x, game.ball.frame.midY-start.y) < 1.5 &&
+        NSWindow.windowNumber(at: start, belowWindowWithWindowNumber: 0) == game.ball.windowNumber
+    }
+    let dest = CGPoint(x: game.display.midX, y: game.display.midY)
+    let view = try #require(game.ball.contentView as? FetchInputView)
+    func event(_ type: NSEvent.EventType, at p: CGPoint) throws -> NSEvent {
+      try #require(NSEvent.mouseEvent(with: type, location: game.ball.convertPoint(fromScreen: p),
+        modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: game.ball.windowNumber,
+        context: nil, eventNumber: 1, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1))
+    }
+    view.mouseDown(with: try event(.leftMouseDown, at: start))
+    view.mouseDragged(with: try event(.leftMouseDragged, at: dest))
+    let aimedFrom = try await game.webView.evaluateJavaScript("!playing && aim && [ballRest.x,ballRest.y]") as? [Double]
+    #expect(aimedFrom == Array(b.prefix(2)) && game.draggingBall)
+    view.mouseUp(with: try event(.leftMouseUp, at: dest))
+    try await waitFor("same gesture launched fetch", game: game) {
+      pet.currentMode == .fetch && game.playing && !game.ball.isVisible
+    }
+    let thrownFrom = try await game.webView.evaluateJavaScript("[throwStart.x,throwStart.y]") as? [Double]
+    #expect(thrownFrom == aimedFrom && pet.fetchGame === game)
+    let checkmarks = game.makeMenu()?.items.filter { $0.representedObject is String && $0.state == .on }
+    #expect(checkmarks?.map { $0.title } == [PetMode.fetch.rawValue])
+  }
+
+  @Test(arguments: [1, 2])
+  func soloFinishesItsRoundCountAndReturnsToRest(_ rounds: Int) async throws {
+    let model = PetModel(preferences: nil)
+    model.reduceMotion = false
+    let pet = PetWindow(model: model)
+    defer { pet.close() }
+    pet.orderFrontRegardless()
+    let game: FetchGameWindow
+    if rounds == 1 {
+      let start = ProcessInfo.processInfo.systemUptime
+      model.soloIdle = SoloIdleClock { 145 }
+      pet.advanceSoloIdle(at: start); pet.advanceSoloIdle(at: start + 145)
+      #expect(pet.fetchGame == nil && pet.currentMode == .edge)
+      model.stayOnDesktop()
+      game = try await startAutomaticPlay(pet)
+    } else {
+      let menu = pet.makePetMenu()
+      let item = try #require(menu.item(withTitle: PetMode.solo.rawValue))
+      menu.performActionForItem(at: menu.index(of: item))
+      game = try #require(pet.fetchGame)
+      try await waitFor("manual solo ready", game: game) { game.ready && game.playing }
+    }
+    let frame = pet.frame, origin = model.desktopLocalOrigin
+    #expect(pet.currentMode == .solo && model.presentation == .desktop)
+    let chosen = try await game.webView.evaluateJavaScript("solo.roundsRemaining") as? Int
+    #expect(chosen == 1 || chosen == 2)
+    _ = try await game.webView.evaluateJavaScript("""
+      solo.roundsRemaining=\(rounds);window.tapCount=0;let previousPhase='';new MutationObserver(()=>{
+        const phase=$('field').dataset.phase;
+        if(phase==='tap' && phase!==previousPhase)window.tapCount++;
+        previousPhase=phase;
+      }).observe($('field'),{attributes:true,attributeFilter:['data-phase']});true
+      """)
+    try await waitFor("auto play finished naturally", game: game, timeout: .seconds(32)) { pet.fetchGame == nil }
+    let taps = try await game.webView.evaluateJavaScript("window.tapCount") as? Int
+    #expect(taps == rounds*2)
+    #expect(pet.isVisible && pet.currentMode == .rest && pet.frame == frame && model.desktopLocalOrigin == origin)
+    let returned = ProcessInfo.processInfo.systemUptime
+    pet.advanceSoloIdle(at: returned)
+    pet.advanceSoloIdle(at: returned + 165)
+    model.advanceNap(at: returned + 181)
+    pet.advanceSoloIdle(at: returned + 181)
+    #expect(pet.fetchGame == nil && model.isNapping)
+  }
+
+  private func startAutomaticPlay(_ pet: PetWindow) async throws -> FetchGameWindow {
+    pet.model.stayOnDesktop()
+    let start = ProcessInfo.processInfo.systemUptime
+    pet.model.soloIdle = SoloIdleClock { 145 }
+    pet.advanceSoloIdle(at: start)
+    pet.advanceSoloIdle(at: start + 145)
+    let game = try #require(pet.fetchGame)
+    try await waitFor("automatic solo ready", game: game) { game.ready && game.ball.isVisible }
+    return game
+  }
+
+  @Test(arguments: [false, true])
+  func automaticPlayYieldsToTasksAndReducedMotion(_ reducedMotion: Bool) async throws {
+    let model = PetModel(preferences: nil, taskStatusEnabled: true)
+    model.reduceMotion = false
+    model.connected = true
+    let pet = PetWindow(model: model)
+    defer { pet.close() }
+    pet.orderFrontRegardless()
+    let game = try await startAutomaticPlay(pet)
+    if reducedMotion { model.reduceMotion = true }
+    else { model.threads = [TestFixtures.activity(id: "busy", status: .running, startedAt: nil)] }
+    try await waitFor("background game yields", game: game) { pet.fetchGame == nil }
+    #expect(pet.currentMode == .rest && pet.isVisible)
+  }
+
+  @Test func selectingAutomaticSoloMakesItManualAndClickingTheBallKeepsItAtRest() async throws {
+    let model = PetModel(preferences: nil, taskStatusEnabled: true)
+    model.connected = true
+    model.reduceMotion = false
+    let pet = PetWindow(model: model)
+    defer { pet.close() }
+    pet.orderFrontRegardless()
+    let game = try await startAutomaticPlay(pet)
+    let menu = try #require(game.makeMenu())
+    let item = try #require(menu.item(withTitle: PetMode.solo.rawValue))
+    let remaining = try await game.webView.evaluateJavaScript("solo.roundsRemaining") as? Int
+    menu.performActionForItem(at: menu.index(of: item))
+    let manual = try await game.webView.evaluateJavaScript("playing==='solo' && !solo.automatic") as? Bool
+    #expect(pet.fetchGame === game && game.mode == .manualSolo && manual == true)
+    let afterSelection = try await game.webView.evaluateJavaScript("solo.roundsRemaining") as? Int
+    #expect(afterSelection == remaining)
+    model.threads = [TestFixtures.activity(id: "approve", status: .awaitingApproval, startedAt: nil)]
+    try await waitFor("manual session shows approval", game: game) { game.badge.isVisible }
+    let paused = try await game.webView.evaluateJavaScript("reviewHeld") as? Bool
+    #expect(paused == true)
+    model.threads = []
+    try await waitFor("manual session unpauses", game: game) { !game.badge.isVisible }
+    let resumed = try await game.webView.evaluateJavaScript("playing==='solo' && !reviewHeld") as? Bool
+    #expect(resumed == true)
+    let p = CGPoint(x: game.ball.frame.midX, y: game.ball.frame.midY)
+    game.beginDrag(at: p)
+    let taken = try await game.webView.evaluateJavaScript("[ballRest.x,ballRest.y]") as? [Double]
+    game.endDrag(at: p)
+    try await waitFor("click leaves fetch waiting", game: game) { pet.currentMode == .fetch && !game.playing && game.ball.isVisible }
+    let waiting = try await game.webView.evaluateJavaScript("!playing && !aim && [ballRest.x,ballRest.y]") as? [Double]
+    #expect(taken != nil && waiting == taken && pet.fetchGame === game)
+  }
+
+  @Test(arguments: [PetMode.solo, .fetch], [PetModel.Edge.left, .right])
+  func gameMenuChangesThePlayingDogInPlace(_ mode: PetMode, _ side: PetModel.Edge) async throws {
+    let suite = "shiba-live-appearance-" + UUID().uuidString
+    let prefs = try #require(UserDefaults(suiteName: suite))
+    defer { prefs.removePersistentDomain(forName: suite) }
+    let model = PetModel(preferences: prefs)
+    model.reduceMotion = false
+    model.edge = side
+    let pet = PetWindow(model: model)
+    defer { pet.close() }
+    pet.orderFrontRegardless()
+    let menu = pet.makePetMenu()
+    let item = try #require(menu.item(withTitle: mode.rawValue))
+    menu.performActionForItem(at: menu.index(of: item))
+    let game = try #require(pet.fetchGame)
+    try await waitFor("game ready", game: game) { game.ready }
+    let controls = try #require(game.makeMenu())
+    #expect(controls.item(withTitle: PetMode.solo.rawValue) != nil && controls.item(withTitle: PetMode.nap.rawValue) != nil)
+    let coat = try #require(controls.items.compactMap { $0.view as? PetCoatControl }.first)
+    let segments = try #require(coat.subviews.compactMap { $0 as? NSSegmentedControl }.first)
+    let scale = try #require(controls.items.compactMap { $0.view as? PetScaleControl }.first)
+    _ = try await game.webView.evaluateJavaScript("""
+      if(!playing)launch({x:home.x+((home.x<world.viewBox.baseVal.width/2)?240:-240),y:home.y-20});
+      reviewHeld=true;playhead=playing==='solo'?solo.rolls[0].at+.2:labels.bite+.1;sample(playhead);
+      window.savedTimeline=timeline;window.savedTime=playhead;shibaDesktop.update();
+      """)
+    for (color, percent) in [(PetCoat.golden, 200.0), (.white, 100.0)] {
+      segments.selectedSegment = try #require(PetCoat.allCases.firstIndex(of: color))
+      #expect(segments.sendAction(segments.action, to: segments.target))
+      scale.slider.doubleValue = percent
+      #expect(scale.slider.sendAction(scale.slider.action, to: scale.slider.target))
+      let geometry = try await game.webView.evaluateJavaScript("""
+        (()=>{const b=shibaDesktop.toScreen(ballPosition(playhead)),m=$('sphere').getScreenCTM();
+          return [Math.abs(world.getScreenCTM().a), b.x,b.y,Math.hypot(m.e-b.x,m.f-b.y),
+            Number(timeline===savedTimeline && playhead===savedTime && $('pivotAtlas').getAttribute('href')===ART[selected].pivotImage)];})()
+        """) as? [Double]
+      let g = try #require(geometry)
+      let selected = try await game.webView.evaluateJavaScript("selected") as? String
+      #expect(selected == color.rawValue && PetModel(preferences: prefs).coat == color)
+      #expect(abs(g[0]-game.artScale)<0.001 && g[3]<0.1 && g[4]==1 && pet.fetchGame === game)
+      #expect(abs(model.scale-percent/100*PetModel.scaleRange.lowerBound)<0.001)
+      if mode == .solo {
+        try await waitFor("input panel matches the resized ball", game: game) {
+          abs(game.ball.frame.midX-game.display.minX-g[1])<1.5 && abs(game.display.maxY-game.ball.frame.midY-g[2])<1.5 &&
+            abs(game.ball.frame.width-20*game.artScale)<1.5
+        }
+      }
+    }
+    if mode == .solo {
+      let p = CGPoint(x:game.ball.frame.midX,y:game.ball.frame.midY)
+      game.beginDrag(at:p);game.endDrag(at:p)
+      try await waitFor("resized ball stays where it was picked up", game:game) {
+        pet.currentMode == .fetch && !game.playing && hypot(game.ball.frame.midX-p.x, game.ball.frame.midY-p.y)<2
+      }
+    }
+  }
+
   @Test func desktopThrowUsesTheScreenAndReturnsToTheSamePet() async throws {
     _ = NSApplication.shared
     let model = PetModel(preferences: nil)
