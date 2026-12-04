@@ -6,6 +6,8 @@ A little Shiba Inu in a painter’s beret lives at the edge of your screen. Hove
 
 [Try fetch in your browser](https://anran1015.github.io/shiba-peek/) · [Download for Mac](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Mac.zip) · [Download for Windows](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Windows.zip)
 
+To hear about new versions, choose **Watch → Custom → Releases** at the top of this repository. If you build from source, you can also follow [every commit on main](https://github.com/Anran1015/shiba-peek/commits/main.atom) in a feed reader.
+
 ## Pick your Shiba
 
 Choose **black and tan, golden, or white**. Right-click your Shiba to switch coats or adjust its size.

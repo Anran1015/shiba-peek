@@ -6,6 +6,8 @@
 
 [在浏览器试玩接球](https://anran1015.github.io/shiba-peek/) · [下载 Mac 版](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Mac.zip) · [下载 Windows 版](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Windows.zip)
 
+要在发新版时收到 GitHub 提醒，在仓库顶部选 **Watch → Custom → Releases**。如果你从源码构建，也可以在订阅阅读器里关注 [main 分支的每次提交](https://github.com/Anran1015/shiba-peek/commits/main.atom)。
+
 ## 选一只柴犬
 
 有**黑柴、黄柴、白柴**三种毛色。右键点狗就能换毛色，也能用滑杆调整大小。
