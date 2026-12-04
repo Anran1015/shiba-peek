@@ -23,7 +23,11 @@ namespace ShibaPeek {
         void SelectMode(PetMode mode) {
             ResetGameIdle();
             if (manuallyHidden) SetPetVisible(true);
-            if (mode == CurrentMode) return;
+            if (mode == CurrentMode) {
+                // A manual selection takes over the current solo session without replaying it.
+                if (mode == PetMode.Solo) StartDesktopGame(true);
+                return;
+            }
             var center = GameFootScreen ?? new Point(Left + Width / 2, Top + Height / 2);
             if (GameOpen) StopDesktopGame();
             if (RoamingActive) StopWandering();
