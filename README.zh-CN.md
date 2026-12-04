@@ -6,7 +6,7 @@
 
 [在浏览器试玩接球](https://anran1015.github.io/shiba-peek/) · [下载 Mac 版](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Mac.zip) · [下载 Windows 版](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Windows.zip)
 
-**v0.7.10** 包含 **Mac 0.7.10** 和 **Windows 0.1.6**。[更新说明与校验值](https://github.com/Anran1015/shiba-peek/releases/tag/v0.7.10)
+**v0.7.11** 包含 **Mac 0.7.11** 和 **Windows 0.1.7**。[更新说明与校验值](https://github.com/Anran1015/shiba-peek/releases/tag/v0.7.11)
 
 ## 选一只柴犬
 
@@ -31,7 +31,7 @@
 <table>
   <tr>
     <td width="33%" valign="top"><a href="assets/readme/peek.gif"><img src="assets/readme/peek.gif" width="240" alt="贴边探头动图"></a><br><strong>贴边探头</strong><br>鼠标移过去，探头并眨眼。</td>
-    <td width="33%" valign="top"><a href="assets/readme/desktop.gif"><img src="assets/readme/desktop.gif" width="240" alt="趴着的柴犬轻轻摇了几下卷尾"></a><br><strong>桌面停驻</strong><br>醒着时偶尔摇几下尾巴，打盹时尾巴也歇着。</td>
+    <td width="33%" valign="top"><a href="assets/readme/desktop.gif"><img src="assets/readme/desktop.gif" width="240" alt="趴着的柴犬轻轻摇了几下卷尾"></a><br><strong>桌面停驻</strong><br>趴着时偶尔眨眨眼、摇摇尾巴，走路时也会自然眨眼。</td>
     <td width="33%" valign="top"><a href="assets/readme/sleep.gif"><img src="assets/readme/sleep.gif" width="240" alt="打盹动图"></a><br><strong>打盹</strong><br>闭眼后，小 Z 依次浮起、淡出。点柴犬即可叫醒。</td>
   </tr>
   <tr>
@@ -54,7 +54,7 @@ Mac 和 Windows 都可以选「一边儿去」，让柴犬贴到离自己较近�
 Mac 和 Windows 版默认都是纯桌宠。想看工作进度时，右键柴犬，或点 Mac 菜单栏、Windows 托盘里的爪印，勾选「显示 Codex 任务状态」。
 
 - 数字气泡显示有几个聊天需要你回复、批准或查看。
-- 从 main 构建的版本里，有聊天完成就会显示绿勾，即使其他聊天还在进行。点开任务卡，绿勾会自动消失，完成结果会留在本次列表里。如果还有任务在跑，头顶会恢复三个点。
+- 有聊天完成就会显示绿勾，即使其他聊天还在进行。点开任务卡，绿勾会自动消失，完成结果会留在本次列表里。如果还有任务在跑，头顶会恢复三个点。
 - 点气泡打开任务列表，再选一项就能回到对应的 Codex 聊天。
 
 柴犬在本机读取任务状态。命令审批提醒的配置见 [Mac 使用说明](mac/README.md) 或 [Windows 使用说明](windows/README.md)。

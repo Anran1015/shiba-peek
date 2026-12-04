@@ -180,10 +180,37 @@ internal static class NapSmoke {
         Console.WriteLine("Verified lossless decoded pixels of " + checkedFiles + " runtime images.");
     }
 
+    static void CheckWalkingBlink(Window window) {
+        var blink = Field(window,"awakeBlink");
+        var dog = (Grid)Field(window,"dog");
+        var overlay = (Image)Field(window,"walkLids");
+        var route = Field(window,"wanderRoute");
+        var pose = route.GetType().GetProperty("Pose").GetValue(route);
+        int frame = (int)Field(pose,"WalkFrame");
+        Check((int)Field(pose,"LedgeFrame")<0 && (int)Field(pose,"Blend")<0,"Walking test starts in a supported pose");
+        double now = ((Stopwatch)Field(window,"clock")).Elapsed.TotalMilliseconds;
+        Call(blink,"Reset"); Call(blink,"Trigger",now);
+        Call(window,"DrawWanderPose",now+80);
+        if (SystemParameters.ClientAreaAnimation) {
+            var artwork = Field(window,"wanderArt");
+            object[] args = {frame,3,null};
+            var tile = (BitmapSource)artwork.GetType().GetMethod("Eyelids").Invoke(artwork,args);
+            var offset = (Point)args[2];
+            Check(ReferenceEquals(overlay.Source,tile) && ReferenceEquals(overlay.Parent,dog) && !overlay.IsHitTestVisible,
+                  "Independent eyelids share the sprite transform and do not intercept hits");
+            Check(overlay.Visibility==Visibility.Visible && Math.Abs(overlay.Margin.Left-offset.X*dog.Width/328)<.001 &&
+                  Math.Abs(overlay.Margin.Top-offset.Y*dog.Height/314)<.001 && Math.Abs(overlay.Width-tile.PixelWidth*dog.Width/328)<.001 &&
+                  Math.Abs(overlay.Height-tile.PixelHeight*dog.Height/314)<.001,"Scaled and aligned closed eyes during walking");
+        } else Check(overlay.Visibility==Visibility.Hidden,"Reduced motion suppresses walking blink");
+        Call(window,"DrawWanderPose",now+190);
+        Check(overlay.Visibility==Visibility.Hidden,"The dog reopens its eyes after 190 ms");
+    }
+
     [STAThread] static void Main(string[] args) {
         var app = Assembly.LoadFrom(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ShibaPeek.exe"));
-        Check(app.GetName().Version == new Version(0, 1, 6, 0), "Wrong Windows executable version");
+        Check(app.GetName().Version == new Version(0, 1, 7, 0), "Wrong Windows executable version");
         CheckPackagedArt(app, args.Single());
+        AwakeBlinkChecks.Verify(app);
         WanderArtworkChecks.Verify(app);
         var application = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         string prefs=@"Software\ShibaPeek\Tests\"+Guid.NewGuid().ToString("N");
@@ -213,6 +240,7 @@ internal static class NapSmoke {
             Click(window,"找自由");
             var roaming=window.GetType().GetProperty("RoamingActive",Instance);
             Check((bool)roaming.GetValue(window),"Wandering starts from the shared menu");
+            CheckWalkingBlink(window);
             Call(window,"DragWandering",window.Left+18,window.Top+5);
             Call(window,"FinishWanderingDrag");
             Check((bool)roaming.GetValue(window),"Dropping a wandering pet preserves its mode");

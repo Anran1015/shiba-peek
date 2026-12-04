@@ -5,7 +5,7 @@
     <OutputType>WinExe</OutputType>
     <StartupObject>ShibaPeek.Program</StartupObject>
     <!-- Info.cs owns the Windows binary identity. GitHub tags use the shared product version. -->
-    <ShibaProductVersion Condition="'$(ShibaProductVersion)' == ''">0.7.10</ShibaProductVersion>
+    <ShibaProductVersion Condition="'$(ShibaProductVersion)' == ''">0.7.11</ShibaProductVersion>
     <InformationalVersion>$(ShibaProductVersion)</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <GenerateAssemblyTitleAttribute>false</GenerateAssemblyTitleAttribute>
@@ -22,7 +22,7 @@
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3537.50" />
     <Reference Include="System.Web.Extensions" />
     <Content Include="..\..\mac\Sources\ShibaPeek\Games\*"><Link>Games\%(Filename)%(Extension)</Link><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></Content>
-    <Content Include="..\..\mac\Sources\ShibaPeek\Heads\*-stand.png;..\..\mac\Sources\ShibaPeek\Heads\*-walk-*.png;..\..\mac\Sources\ShibaPeek\Heads\*-ledge-*.png;..\..\mac\Sources\ShibaPeek\Heads\*-tail-twitch.png;..\..\mac\Sources\ShibaPeek\Heads\ledge-bounds.json;..\..\mac\Sources\ShibaPeek\Heads\tail-twitch.json"><Link>Heads\%(Filename)%(Extension)</Link><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></Content>
+    <Content Include="..\..\mac\Sources\ShibaPeek\Heads\*-stand.png;..\..\mac\Sources\ShibaPeek\Heads\*-walk-*.png;..\..\mac\Sources\ShibaPeek\Heads\*-ledge-*.png;..\..\mac\Sources\ShibaPeek\Heads\*-tail-twitch.png;..\..\mac\Sources\ShibaPeek\Heads\ledge-bounds.json;..\..\mac\Sources\ShibaPeek\Heads\tail-twitch.json;..\..\mac\Sources\ShibaPeek\Heads\walk-blink-offsets.json"><Link>Heads\%(Filename)%(Extension)</Link><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></Content>
     <Reference Include="System.Drawing" />
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Net.Http" />

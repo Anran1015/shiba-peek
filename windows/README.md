@@ -1,4 +1,4 @@
-# Shiba Peek for Windows · 0.1.6
+# Shiba Peek for Windows · 0.1.7
 
 Extract the whole ZIP and open **ShibaPeek.exe**. Keep the included folders beside it. This unsigned build targets Windows 11 with .NET Framework 4.8. The desktop ball games use the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
 

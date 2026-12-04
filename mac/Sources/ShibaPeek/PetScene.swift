@@ -15,6 +15,11 @@ struct PetScene: View {
                 if model.roaming {
                     Image(decorative: model.roamingBitmap.cgImage!, scale: 3)
                         .interpolation(.high).resizable()
+                        .overlay {
+                            if let blink = model.blink, model.ledgeFrame == nil, model.rimBlend == nil {
+                                WalkBlinkOverlay(coat: model.coat, frame: model.walkFrame, blink: blink)
+                            }
+                        }
                 } else if model.pose == .full && model.napFrame > 0 {
                     Image(decorative: HeadArtwork.napSprite(coat: model.coat, frame: model.napFrame, mirrored: model.walkMirrored).cgImage!, scale: 3)
                         .interpolation(.high).resizable()

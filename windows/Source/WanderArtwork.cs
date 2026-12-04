@@ -41,6 +41,13 @@ namespace ShibaPeek {
         });
         static readonly Lazy<int[][]> SharedPatches=new Lazy<int[][]>(()=>ReadTable("tail-twitch.json",154,6));
         public WanderArtwork(Art art,string coat) {this.art=art;this.coat=coat;Geometry=SharedGeometry.Value;patches=SharedPatches.Value;}
+        static readonly Lazy<int[][]> BlinkOffsets = new Lazy<int[][]>(() => ReadTable("walk-blink-offsets.json",25,2));
+        public BitmapSource Eyelids(int walkFrame, int phase, out Point offset) {
+            int row = walkFrame + 1; // stand, then walk-00 through walk-23
+            var xy = BlinkOffsets.Value[row];
+            offset = new Point(xy[0], xy[1]);
+            return art.CropTile(coat + "-walk-blink", phase-1, row, 5, 25);
+        }
         public BitmapSource Image(WanderPose pose,int tailFrame) {
             int degrees=Degrees[Math.Min(Degrees.Length-1,Math.Max(0,tailFrame))];
             int twist=(int)Math.Round(WanderGeometry.Clamp(degrees/7.5,-2,2),MidpointRounding.AwayFromZero);

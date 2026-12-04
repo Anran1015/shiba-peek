@@ -6,7 +6,7 @@ A little Shiba Inu in a painter’s beret lives at the edge of your screen. Hove
 
 [Try fetch in your browser](https://anran1015.github.io/shiba-peek/) · [Download for Mac](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Mac.zip) · [Download for Windows](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Windows.zip)
 
-Release **v0.7.10** includes **Mac 0.7.10** and **Windows 0.1.6**. [Release notes and checksums](https://github.com/Anran1015/shiba-peek/releases/tag/v0.7.10)
+Release **v0.7.11** includes **Mac 0.7.11** and **Windows 0.1.7**. [Release notes and checksums](https://github.com/Anran1015/shiba-peek/releases/tag/v0.7.11)
 
 ## Pick your Shiba
 
@@ -31,7 +31,7 @@ These six animations show the Mac pet on an illustrated desktop.
 <table>
   <tr>
     <td width="33%" valign="top"><a href="assets/readme/peek.gif"><img src="assets/readme/peek.gif" width="240" alt="Peek animated preview"></a><br><strong>Peek</strong><br>Hover to peek out and blink.</td>
-    <td width="33%" valign="top"><a href="assets/readme/desktop.gif"><img src="assets/readme/desktop.gif" width="240" alt="A resting Shiba gives its curled tail a quick wag"></a><br><strong>Rest on the desktop</strong><br>An occasional tail wag while awake. Its tail stays still during naps.</td>
+    <td width="33%" valign="top"><a href="assets/readme/desktop.gif"><img src="assets/readme/desktop.gif" width="240" alt="A resting Shiba gives its curled tail a quick wag"></a><br><strong>Rest on the desktop</strong><br>An occasional blink and tail wag while awake. The Shiba also blinks as it walks.</td>
     <td width="33%" valign="top"><a href="assets/readme/sleep.gif"><img src="assets/readme/sleep.gif" width="240" alt="Take a nap animated preview"></a><br><strong>Take a nap</strong><br>Small Zs rise and fade. Click the Shiba to wake it up.</td>
   </tr>
   <tr>
@@ -54,7 +54,7 @@ Choose **Watch → Custom → Releases** on GitHub, or subscribe to [commits on 
 Both apps start as standalone pets. To see work updates, right-click your Shiba or open the paw menu and turn on Codex task status.
 
 - A number bubble shows how many chats need a reply, approval, or review.
-- In builds from main, a green check means a chat finished, even while others are running. Opening the task card clears the check and keeps the result visible for that visit. Three dots return if other work is still in progress.
+- A green check means a chat finished, even while others are running. Opening the task card clears the check and keeps the result visible for that visit. Three dots return if other work is still in progress.
 - Click the bubble to see the task list, then select a chat to open it in Codex.
 
 Task status is read on your computer. Optional command approval alerts are described in the [Mac guide](mac/README.md) and [Windows guide](windows/README.md).

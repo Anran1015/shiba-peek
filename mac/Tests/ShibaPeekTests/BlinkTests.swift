@@ -52,6 +52,52 @@ struct BlinkTests {
         #expect(entries == 3)
     }
 
+    @Test func spontaneousBlinkUsesFreshDelaysAndNeverCatchesUpAfterASuspension() {
+        var schedule=AwakeBlinkSchedule()
+        var samples=[3.0,8.0,5.0,4.0].makeIterator()
+        func tick(_ now:Double,_ enabled:Bool = true) -> Bool {
+            schedule.shouldStart(at:now,eligible:enabled) { samples.next() ?? 4 }
+        }
+        #expect(!tick(0));#expect(!tick(1));#expect(!tick(2));#expect(tick(3))
+        for i in 4..<12 { #expect(!tick(Double(i))) };#expect(tick(12))
+        #expect(!tick(13));#expect(!tick(14,false));#expect(!tick(100))
+        #expect(!tick(101));#expect(!tick(110));#expect(!tick(111))
+    }
+
+    @Test func randomRestAndWalkReuseHoverLidsAndSleepInterruptsImmediately() {
+        let pet=PetModel(preferences:nil)
+        pet.reduceMotion=false;pet.stayOnDesktop()
+        func waitForBlink(at start:Int) {
+            for i in 0..<3 { pet.advanceAwakeBlink(at:Double(start+i),visible:true,delay:{3});#expect(pet.blink==nil) }
+            pet.advanceAwakeBlink(at:Double(start+3),visible:true,delay:{3});#expect(pet.blink != nil)
+        }
+        waitForBlink(at:0)
+        let first=pet.blink?.start
+        pet.updateFaceHover(true);#expect(pet.blink?.start==first)
+        pet.startNap(at:3);#expect(pet.blink==nil)
+        for i in 4...12 { pet.advanceAwakeBlink(at:Double(i),visible:true,delay:{3});#expect(pet.blink==nil) }
+        pet.touchPet(at:13);pet.advanceNap(at:14)
+        pet.toggleRoaming();waitForBlink(at:20)
+        pet.advanceAwakeBlink(at:23,visible:false);#expect(pet.blink==nil)
+        pet.reduceMotion=true
+        for i in 30...40 { pet.advanceAwakeBlink(at:Double(i),visible:true,delay:{3});#expect(pet.blink==nil) }
+    }
+
+    @Test(arguments: PetCoat.allCases)
+    func everyWalkingFrameHasFiveEyeOnlyPoses(_ coat:PetCoat) throws {
+        for i in 0...24 {
+            let gait=i==0 ? nil : i-1
+            var unique=Set<Data>()
+            for phase in 1...5 {
+                let (patch,rect)=WalkBlinkOverlay.patch(coat:coat,frame:gait,phase:phase)
+                #expect(CGRect(x:0,y:0,width:328,height:314).contains(rect))
+                #expect(rect.minY>65 && rect.maxY<140 && rect.maxX<165)
+                unique.insert(try #require(NSBitmapImageRep(cgImage:patch).representation(using:.png,properties:[:])))
+            }
+            #expect(unique.count==5)
+        }
+    }
+
     @Test func reducedMotionStopsAndSuppressesBlink() async throws {
         let model = PetModel(preferences: nil, taskStatusEnabled: true)
         model.reduceMotion = false

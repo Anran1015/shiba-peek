@@ -91,6 +91,19 @@ namespace ShibaPeek {
             int tail=awakeTail.Sample(elapsedMs,IsVisible && SystemParameters.ClientAreaAnimation);
             fur.Source=wanderArt.Image(pose,tail);
             backing.Visibility=pupilsClip.Visibility=lids.Visibility=sleepMarks.Visibility=Visibility.Hidden;
+            bool walking = pose.LedgeFrame < 0 && pose.Blend < 0;
+            int phase = SampleBlink(elapsedMs, walking, walking);
+            if (phase == 0) walkLids.Visibility = Visibility.Hidden;
+            else {
+                Point offset;
+                var tile = wanderArt.Eyelids(pose.WalkFrame, phase, out offset);
+                double sx = rect.Width / 328, sy = rect.Height / 314;
+                walkLids.Source = tile;
+                walkLids.Width = tile.PixelWidth * sx;
+                walkLids.Height = tile.PixelHeight * sy;
+                walkLids.Margin = new Thickness(offset.X * sx, offset.Y * sy, 0, 0);
+                walkLids.Visibility = Visibility.Visible;
+            }
             bubble.Measure(new Size(double.PositiveInfinity,BadgeHeight));double bw=bubble.DesiredSize.Width;
             double anchor=Width*(pose.LedgeFrame>=0||pose.Blend>=0?.5:(pose.Mirror?.74:.26));
             Canvas.SetLeft(bubble,WanderGeometry.Clamp(anchor-bw/2,0,Width-bw));Canvas.SetTop(bubble,below?rect.Height+2:2);

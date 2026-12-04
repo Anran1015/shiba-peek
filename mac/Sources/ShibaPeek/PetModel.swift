@@ -45,6 +45,24 @@ struct HoverBlink {
     }
 }
 
+/// Sampled by the existing pet animation clock. After a sleep, stall or hidden window,
+/// schedule a fresh blink rather than playing missed blinks in a burst.
+struct AwakeBlinkSchedule {
+    private var due: TimeInterval?
+    private var last: TimeInterval?
+
+    mutating func shouldStart(at now: TimeInterval, eligible: Bool,
+                              delay: () -> TimeInterval = { .random(in: 3...8) }) -> Bool {
+        guard eligible, now.isFinite else { self = Self(); return false }
+        if let last, now < last || now - last > 1 { due = nil }
+        last = now
+        guard let deadline = due else { due = now + delay(); return false }
+        guard now >= deadline else { return false }
+        due = nil
+        return true
+    }
+}
+
 @MainActor
 final class PetModel: ObservableObject {
     @Published var threads: [CodexThreadActivity] = []
@@ -100,6 +118,7 @@ final class PetModel: ObservableObject {
     let preferences: UserDefaults?
     private var hideTask: Task<Void, Never>?
     private var blinkTask: Task<Void, Never>?
+    private var awakeBlinkSchedule = AwakeBlinkSchedule()
     @Published private(set) var taskStatusEnabled: Bool
     @Published private(set) var napFrame = 0
     private var touched = ProcessInfo.processInfo.systemUptime
@@ -220,7 +239,7 @@ final class PetModel: ObservableObject {
         if sleeping && napRequested { napLevel = max(napLevel, 1.0 / 8) }
         let next = Int((napLevel * 8).rounded())
         if napFrame != next { napFrame = next }
-        if sleeping || next > 0 { updateTail(at: now, visible: false) }
+        if sleeping || next > 0 { stopBlink(); updateTail(at: now, visible: false) }
         if sleeping && next == 8 {
             let start = marksStarted ?? now
             marksStarted = start
@@ -333,7 +352,8 @@ final class PetModel: ObservableObject {
         petBlink()
     }
     private func petBlink() {
-        guard !reduceMotion else { return }
+        guard !reduceMotion, !isNapping, napFrame == 0, blink == nil else { return }
+        awakeBlinkSchedule = AwakeBlinkSchedule()
         blinkTask?.cancel()
         let clock = ContinuousClock()
         let current = HoverBlink(start: clock.now)
@@ -361,7 +381,15 @@ final class PetModel: ObservableObject {
         if gaze != .center { gaze = .center }
     }
 
-    private func stopBlink() {
+    func advanceAwakeBlink(at now: TimeInterval, visible: Bool,
+                          delay: () -> TimeInterval = { .random(in: 3...8) }) {
+        guard visible, !reduceMotion, !isNapping, napFrame == 0 else { stopBlink(); return }
+        let eligible = isOnDesktop && !dragging && ledgeFrame == nil && rimBlend == nil && blink == nil
+        if awakeBlinkSchedule.shouldStart(at: now, eligible: eligible, delay: delay) { petBlink() }
+    }
+
+    func stopBlink() {
+        awakeBlinkSchedule = AwakeBlinkSchedule()
         blinkTask?.cancel()
         blinkTask = nil
         if blink != nil { blink = nil }

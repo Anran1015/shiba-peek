@@ -85,6 +85,7 @@ final class PetWindow: NSPanel {
 
     override func orderOut(_ sender: Any?) {
         model.soloIdle.interrupt()
+        model.stopBlink()
         model.updateFaceHover(false)
         model.centerGaze()
         super.orderOut(sender)
@@ -327,6 +328,7 @@ final class PetWindow: NSPanel {
         if petMouseDown && NSEvent.pressedMouseButtons & 1 == 0 { petMouseDown = false }
         if isVisible && !model.dragging && !showingPetMenu { model.advanceNap(at: time) }
         model.updateTail(at: time, visible: isVisible)
+        model.advanceAwakeBlink(at: time, visible: isVisible && !showingPetMenu)
         guard isVisible, !model.dragging, !showingPetMenu else { model.soloIdle.interrupt(); return }
         let point = CGPoint(x: NSEvent.mouseLocation.x - frame.minX, y: NSEvent.mouseLocation.y - frame.minY)
         updatePointer(at: point)

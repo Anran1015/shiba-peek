@@ -50,7 +50,7 @@ namespace ShibaPeek {
         public BitmapSource Tile(string name,int c,int r,int columns,int rows) {
             return CropTile(prefix + name, c, r, columns, rows);
         }
-        BitmapSource CropTile(string name,int c,int r,int columns,int rows) {
+        internal BitmapSource CropTile(string name,int c,int r,int columns,int rows) {
             var key=name+":"+c+":"+r;BitmapSource img;if(frames.TryGetValue(key,out img)) return img;
             var source=Load(name);int w=source.PixelWidth/columns,h=source.PixelHeight/rows;
             var crop=new CroppedBitmap(source,new Int32Rect(c*w,r*h,w,h));crop.Freeze();return frames[key]=crop;
@@ -62,6 +62,9 @@ namespace ShibaPeek {
         readonly TaskStatusBadge bubble=new TaskStatusBadge(15,new Thickness(5,1,5,1));
         readonly TextBlock sign;
         readonly Image sleepMarks = new Image { IsHitTestVisible = false, Stretch = Stretch.Fill, Visibility = Visibility.Hidden };
+        readonly Image walkLids = new Image { IsHitTestVisible = false, Stretch = Stretch.Fill,
+            HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Visibility = Visibility.Hidden };
+        readonly AwakeBlink awakeBlink = new AwakeBlink();
         readonly Nap nap = new Nap();
         readonly AwakeTail awakeTail = new AwakeTail();
         readonly ReleaseReminder releases;
@@ -74,7 +77,7 @@ namespace ShibaPeek {
         readonly string home=Environment.GetEnvironmentVariable("CODEX_HOME")??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".codex");
         Activity.QuestionCache questionCache=new Activity.QuestionCache();
         Activity activity=new Activity(); Art art; string coat="black"; bool desktop,left,hover,held,dragged,polling,closed;
-        double zoom=1.5, x=double.NaN,y=double.NaN,blinkStart=-1000; Point down,origin;
+        double zoom=1.5, x=double.NaN,y=double.NaN; Point down,origin;
         Activity latestRead = new Activity();
         CompletionLedger completions;
         string completionKey;
@@ -105,8 +108,12 @@ namespace ShibaPeek {
             dog.Children.Add(fur);dog.Children.Add(backing);dog.Children.Add(pupilsClip);pupilsClip.Children.Add(pupils);dog.Children.Add(lids);
             sleepMarks.HorizontalAlignment = HorizontalAlignment.Left;
             sleepMarks.VerticalAlignment = VerticalAlignment.Top;
+            RenderOptions.SetBitmapScalingMode(walkLids,BitmapScalingMode.HighQuality);
+            dog.Children.Add(walkLids);
             dog.Children.Add(sleepMarks);
-            dog.MouseEnter+=(s,e)=>{if(!held){hover=true; blinkStart=clock.Elapsed.TotalMilliseconds;LayoutPet();}};
+            IsVisibleChanged += (s,e) => { if (!IsVisible) CancelBlink(); };
+            StateChanged += (s,e) => { if (WindowState == WindowState.Minimized) CancelBlink(); };
+            dog.MouseEnter+=(s,e)=>{if(!held){hover=true; TriggerBlink();LayoutPet();}};
             MouseLeave+=(s,e)=>Dispatcher.BeginInvoke(new Action(()=>{if(!held && !IsMouseOver && !ContextMenu.IsOpen){hover=false;LayoutPet();}}));
             dog.MouseLeftButtonDown+=Down;dog.MouseMove+=Move;dog.MouseLeftButtonUp+=Up;
             dog.LostMouseCapture+=(s,e)=>{
@@ -168,9 +175,10 @@ namespace ShibaPeek {
         void RenderDog() {
             if(closed)return;
             if(IsLoaded && !manuallyHidden && !ContextMenu.IsOpen)AdvanceGameIdle();
-            if(GameOpen || manuallyHidden)return;
+            if(GameOpen || manuallyHidden) { CancelBlink(); return; }
             var elapsed=clock.Elapsed.TotalMilliseconds;bool motion=SystemParameters.ClientAreaAnimation;
             if(RoamingActive) { RenderWandering(elapsed);return; }
+            walkLids.Visibility = Visibility.Hidden;
             nap.Advance(elapsed, desktop && card == null && !(held && dragged), tasksActive, motion);
             bool showMarks = desktop && nap.MarksFrame.HasValue;
             sleepMarks.Visibility = showMarks ? Visibility.Visible : Visibility.Hidden;
@@ -178,6 +186,7 @@ namespace ShibaPeek {
                 sleepMarks.Source = art.SleepMarks(left, nap.MarksFrame.Value);
             }
             int tailFrame = awakeTail.Sample(elapsed, desktop && motion && !nap.Sleeping && nap.Frame == 0);
+            int phase = SampleBlink(elapsed, true, desktop);
             if (desktop && nap.Frame > 0) {
                 int tile = nap.Frame - 1;
                 fur.Source = art.Tile(left ? "full-nap-left" : "full-nap", tile % 4, tile / 4, 4, 2);
@@ -186,7 +195,6 @@ namespace ShibaPeek {
             }
             string pose=Pose;
             fur.Source = tailFrame > 0 ? art.Tile("wag-atlas",tailFrame%12,tailFrame/12,12,13) : art.Image(pose);
-            double t=elapsed-blinkStart;int phase=!motion||t<20||t>=190?0:t<45?1:t<70?2:t<110?3:t<150?4:5;
             var p=Mouse.GetPosition(dog);double dx=p.X-dog.Width*.215,dy=p.Y-dog.Height*.457;
             double length=Math.Sqrt(dx*dx+dy*dy+Math.Pow(dog.Width*.17,2));
             if(desktop&&!held&&phase!=3) {
@@ -198,6 +206,28 @@ namespace ShibaPeek {
                 pupils.RenderTransform=new TranslateTransform(nx*GazeGain(radius*2.18)*dog.Width*.020026,
                     ny*GazeGain(radius*3)*dog.Height*.021477*openness);
             } else { backing.Visibility=pupilsClip.Visibility=Visibility.Hidden;lids.Visibility=phase==0?Visibility.Hidden:Visibility.Visible;if(phase>0)lids.Source=art.Tile(pose+"-blink",phase-1,0,5,1); }
+        }
+        bool CanBlink {
+            get { return IsVisible && WindowState != WindowState.Minimized && !manuallyHidden && !GameOpen && !nap.Sleeping && !nap.Asleep && SystemParameters.ClientAreaAnimation; }
+        }
+        void SetBlinkCadence() {
+            var interval = TimeSpan.FromMilliseconds(awakeBlink.Active ? 16 : 40);
+            if (animation.Interval != interval) animation.Interval = interval;
+        }
+        void CancelBlink() {
+            awakeBlink.Reset();
+            lids.Visibility = walkLids.Visibility = Visibility.Hidden;
+            SetBlinkCadence();
+        }
+        void TriggerBlink() {
+            if (!CanBlink || (RoamingActive && (wanderRoute.Pose.LedgeFrame >= 0 || wanderRoute.Pose.Blend >= 0))) return;
+            awakeBlink.Trigger(clock.Elapsed.TotalMilliseconds);
+            SetBlinkCadence();
+        }
+        int SampleBlink(double elapsedMs, bool hasEyeArt, bool automatic) {
+            int phase = awakeBlink.Sample(elapsedMs, hasEyeArt && CanBlink, automatic);
+            SetBlinkCadence();
+            return phase;
         }
         static double GazeGain(double d) { return d<.000001 ? 1 : Math.Tanh(d)/d; }
         Point ScreenPoint(MouseEventArgs e) { var p=e.GetPosition(this);return new Point(Left+p.X,Top+p.Y); }
@@ -224,7 +254,7 @@ namespace ShibaPeek {
             nap.Wake(clock.Elapsed.TotalMilliseconds);
             if (waking) { RenderDog(); return; }
             if(!desktop){desktop=true;x=Left;LayoutPet();Save();}
-            else if(taskStatusEnabled)OpenCard();else blinkStart=clock.Elapsed.TotalMilliseconds;
+            else if(taskStatusEnabled)OpenCard();else TriggerBlink();
         }
         void Dock(bool side, Rect area) {
             nap.Wake(clock.Elapsed.TotalMilliseconds);

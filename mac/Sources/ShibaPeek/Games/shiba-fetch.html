@@ -126,6 +126,76 @@ function tickAwakeTail(now) {
   if (next !== tailDegrees) { tailDegrees = next; applyAwakeTail(); }
 }
 
+// Blink in the eye's own coordinates so yaw, pitch, and far-eye occlusion keep working.
+// These lid curves and the 109-unit crease match the native hover-blink artwork.
+const closedEyeCurves = ['M66.9 106.5 C72.4 110.6 81.5 113 92.5 110.8',
+                         'M129.8 110.4 C136.6 112.3 144.1 110 150.3 105.5'];
+let awakeEyes = [], eyeOpenness = 1;
+
+function installAwakeEyes() {
+  awakeEyes = Array.from($('faceArt').querySelectorAll('[data-eye]'), (eye, side) => {
+    const detail = eye.querySelector(':scope > g[transform]');
+    const pupil = detail.querySelector(':scope > g');
+    const rim = eye.querySelector(':scope > g[stroke]');
+    const parts = [];
+    function wrap(ink, crease) {
+      const layer = document.createElementNS(ns,'g');
+      ink.before(layer); layer.append(ink); parts.push({layer,crease});
+    }
+    if (rim) wrap(rim,109);
+    // The pupil is inside translate(48.5 72.5) scale(.824); the brow is its sibling.
+    wrap(pupil,(109-72.5)/.824);
+    const lid = document.createElementNS(ns,'g');
+    function stroke(color,width,opacity) {
+      const line = document.createElementNS(ns,'path');
+      line.setAttribute('d',closedEyeCurves[side]); line.setAttribute('fill','none');
+      line.setAttribute('stroke',color); line.setAttribute('stroke-width',width);
+      line.setAttribute('stroke-linecap','round'); line.setAttribute('opacity',opacity); lid.append(line);
+    }
+    if (selected==='black' && rim) stroke(rim.getAttribute('stroke'),2.8+Number(rim.getAttribute('stroke-width'))/2,.6);
+    stroke(pupil.querySelector('path').getAttribute('fill'),2.8,1);
+    eye.append(lid);
+    return {parts, lid, glint:pupil.querySelector('circle')};
+  });
+  paintAwakeEyes(eyeOpenness);
+}
+
+function paintAwakeEyes(open) {
+  for (const {parts,lid,glint} of awakeEyes) {
+    for (const {layer,crease} of parts) {
+      if (open===1) layer.removeAttribute('transform');
+      else layer.setAttribute('transform','translate(0 '+crease+') scale(1 '+open+') translate(0 '+(-crease)+')');
+      layer.setAttribute('visibility',open===0?'hidden':'visible');
+    }
+    glint.setAttribute('opacity',clamp((open-.3)/.7));
+    lid.setAttribute('visibility',open===0?'visible':'hidden');
+  }
+}
+
+function makeAwakeBlinkClock(random=Math.random) {
+  let due=null, last=null;
+  return (now,enabled) => {
+    if (!enabled) { due=last=null; return 1; }
+    if (last!==null && (now<last || now-last>1500)) due=null;
+    last=now;
+    if (due===null || now-due>=190) due=now+3000+5000*random();
+    const elapsed=now-due;
+    // Native hover expression: open, five eyelid frames, then fully open at 190 ms.
+    if (elapsed<20) return 1;
+    if (elapsed<45) return .64;
+    if (elapsed<70) return .24;
+    if (elapsed<110) return 0;
+    if (elapsed<150) return .37;
+    return .75;
+  };
+}
+const sampleAwakeBlink=makeAwakeBlinkClock();
+function tickAwakeBlink(now) {
+  const enabled=!document.hidden && !reduce.matches && !restRequested && sleepLevel===0 && !dogGrab && !reviewHeld;
+  const next=sampleAwakeBlink(now,enabled);
+  if (next!==eyeOpenness) { eyeOpenness=next; paintAwakeEyes(next); }
+}
+
 // The native portrait and its separated layers share a 330 × 189 canvas.
 const restDelay = 3 * 60 * 1000;
 const blinkFrames = [4, 0, 3, 1, 2]; // Native sheet ordered from nearly open to fully shut.
@@ -461,7 +531,7 @@ function installCoat(name){
     return {el,pieces,leg:el.dataset.leg,isFarContour:el.hasAttribute('data-foreleg-contour')};
   });
   tailBase=$('torso').querySelector('[data-tail]');
-  $('faceArt').innerHTML=coatData.head;installRestArt();
+  $('faceArt').innerHTML=coatData.head;installAwakeEyes();installRestArt();
   const tailJoint=addTailJoint(tailBase);
   const tailCopy=tailBase.cloneNode(true);
   tailCopy.querySelectorAll('[id]').forEach(node=>node.removeAttribute('id'));
@@ -829,11 +899,13 @@ window.addEventListener('keydown',e=>{if(e.key==='Escape')reset();});window.addE
 function animate(ts) {
   tickAwakeTail(ts);
   if (dogGrab) {
+    tickAwakeBlink(ts);
     lastStamp = 0;
     requestAnimationFrame(animate);
     return;
   }
   const restDirty = updateRest(ts);
+  tickAwakeBlink(ts);
   if (playing && !reviewHeld) {
     const end = timeline.duration();
     if (lastStamp) playhead += clamp((ts - lastStamp) / 1000, 0, .06);
@@ -848,5 +920,7 @@ function animate(ts) {
   }
   requestAnimationFrame(animate);
 }
+document.addEventListener('visibilitychange',()=>tickAwakeBlink(performance.now()));
+reduce.addEventListener('change',()=>tickAwakeBlink(performance.now()));
 installCoat('black');reset();bindRest();if(document.body.dataset.mode==='solo')startSoloPlay();requestAnimationFrame(animate);
 </script></body></html>
