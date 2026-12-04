@@ -12,6 +12,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using Microsoft.Win32;
 
 // Run next to a packaged ShibaPeek.exe and its Heads directory on a disposable Windows runner.
 internal static class NapSmoke {
@@ -28,6 +29,20 @@ internal static class NapSmoke {
             var item = menu.Items.OfType<MenuItem>().Single(i => Equals(i.Header, title));
             item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, item));
         } finally { menu.IsOpen = false; }
+    }
+
+    static T Appearance<T>(Window window) where T : UIElement {
+        return window.ContextMenu.Items.OfType<MenuItem>().Select(item=>item.Header).OfType<StackPanel>()
+            .SelectMany(panel=>panel.Children.OfType<T>()).Single();
+    }
+
+    static void ChooseCoat(Window window, string title) {
+        var menu=window.ContextMenu;
+        menu.PlacementTarget=window;menu.IsOpen=true;
+        try {
+            var coats=Appearance<ListBox>(window);
+            coats.SelectedItem=coats.Items.OfType<ListBoxItem>().Single(i=>Equals(i.Content,title));
+        } finally { menu.IsOpen=false; }
     }
 
     static void Tasks(Window window, Assembly app, params string[] states) {
@@ -112,9 +127,40 @@ internal static class NapSmoke {
         Check(app.GetName().Version == new Version(0, 1, 6, 0), "Wrong Windows executable version");
         CheckPackagedArt(app, args.Single());
         var application = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-        var window = (Window)Activator.CreateInstance(app.GetType("ShibaPeek.PetWindow"), true);
+        string prefs=@"Software\ShibaPeek\Tests\"+Guid.NewGuid().ToString("N");
+        Func<Window> newPet=()=>(Window)Activator.CreateInstance(app.GetType("ShibaPeek.PetWindow"),
+            Instance,null,new object[]{prefs},null);
+        var window = newPet();
         try {
             window.Show();
+            var poll=(DispatcherTimer)Field(window,"poll");
+            Check(!poll.IsEnabled && !(bool)Field(window,"taskStatusEnabled") && !(bool)Field(window,"polling"),"New installation is a standalone pet");
+            Call(window,"OpenCard");Check(Field(window,"card")==null,"Standalone pet does not open Codex tasks");
+            var coatOptions=Appearance<ListBox>(window);
+            Check(coatOptions.Items.OfType<ListBoxItem>().Select(i=>(string)i.Content).SequenceEqual(new[]{"黑柴","赤柴","白柴"}),"Three coat choices");
+            var slider=Appearance<Slider>(window);
+            Check(slider.Minimum==100 && slider.Maximum==200 && slider.Value==120,"Displayed scale range and default");
+            slider.Value=200;Check((double)Field(window,"zoom")==2.5,"200% keeps the supported physical maximum");
+            slider.Value=100;Check((double)Field(window,"zoom")==1.25,"100% is the old 125%");
+            slider.Value=120;
+            Call(window,"SetPetVisible",false);
+            Check(!window.IsVisible,"Hide pet from the shared menu");
+            Call(window,"OpenTrayMenu");
+            try {
+                Check(window.ContextMenu.IsOpen && Appearance<ListBox>(window).Items.Count==3,"Tray opens the shared appearance menu while hidden");
+                window.ContextMenu.Items.OfType<MenuItem>().Single(i=>Equals(i.Header,"显示桌宠")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            } finally { window.ContextMenu.IsOpen=false; }
+            Check(window.IsVisible,"Show pet from the tray");
+            Click(window,"找自由");
+            var roaming=window.GetType().GetProperty("RoamingActive",Instance);
+            Check((bool)roaming.GetValue(window),"Wandering starts from the shared menu");
+            Call(window,"DragWandering",window.Left+18,window.Top+5);
+            Call(window,"FinishWanderingDrag");
+            Check((bool)roaming.GetValue(window),"Dropping a wandering pet preserves its mode");
+            Click(window,"趴下休息");
+            Check(!(bool)roaming.GetValue(window) && (bool)Field(window,"desktop"),"Rest settles and stops wandering");
+            Click(window,"显示 Codex 任务状态");
+            Check(poll.IsEnabled && (bool)Field(window,"taskStatusEnabled"),"Task status starts only after opt-in");
             ((DispatcherTimer)Field(window,"poll")).Stop();
             WaitFor(window, () => !(bool)Field(window,"polling"), "Initial status poll");
             var sign = (TextBlock)Field(window, "sign");
@@ -125,12 +171,13 @@ internal static class NapSmoke {
                 Click(window,"一边儿去");
                 Click(window,"一边儿去");
                 Check((bool)Field(window,"left") == left, "Dock at nearest edge and stay there on repeat");
-                Click(window, coat);
+                ChooseCoat(window, coat);
                 Tasks(window,app,"Running","Done");
                 Click(window,"打个盹");
                 Click(window,"打个盹");
                 var modes = window.ContextMenu.Items.OfType<MenuItem>().Where(i => i.Tag != null && i.Tag.GetType().IsEnum).ToArray();
-                Check(modes.Length==3 && modes.Count(i => i.IsChecked)==1 && Equals(modes.Single(i=>i.IsChecked).Header,"打个盹"),"One selected mode after repeating nap");
+                Check(modes.Select(i=>(string)i.Header).SequenceEqual(new[]{"一边儿去","趴下休息","找自由","接球","自己玩球","打个盹"}) &&
+                    modes.Count(i => i.IsChecked)==1 && Equals(modes.Single(i=>i.IsChecked).Header,"打个盹"),"Six shared modes; only nap selected");
                 Check(Frame(window)>0 && sign.Text=="···", "Start nap while working");
                 WaitFor(window, () => Frame(window)==8, "Eyes did not close");
                 var image = (CroppedBitmap)((Image)Field(window,"fur")).Source;
@@ -179,6 +226,17 @@ internal static class NapSmoke {
             Check((int)timer.GetType().GetProperty("Frame").GetValue(timer)==0,"Busy automatic nap");
             Call(timer,"Advance",360002d,true,false,false);
             Check((int)timer.GetType().GetProperty("Frame").GetValue(timer)==8,"Quiet automatic nap with reduced motion");
-        } finally { window.Close(); application.Shutdown(); }
+            Tasks(window,app,"Approval","Running","Done");
+            Check(sign.Text=="1","Approval takes priority over running and done");
+            Click(window,"显示 Codex 任务状态");
+            Check(!poll.IsEnabled && sign.Text.Length==0 && Field(window,"card")==null,"Opt-out stops polling and hides task UI");
+            using(var key=Registry.CurrentUser.OpenSubKey(prefs)) {
+                Check(Equals(key.GetValue("showCodexTaskStatus"),0) && Equals(key.GetValue("coat"),"white"),"Persisted task setting and coat");
+            }
+            using(var key=Registry.CurrentUser.CreateSubKey(prefs)) key.SetValue("percent",175);
+            var restored=newPet();
+            try { Check(Appearance<Slider>(restored).Value==140 && (double)Field(restored,"zoom")==1.75,"Legacy scale retains its size after relaunch"); }
+            finally { restored.Close(); }
+        } finally { window.Close();application.Shutdown();Registry.CurrentUser.DeleteSubKeyTree(prefs,false); }
     }
 }

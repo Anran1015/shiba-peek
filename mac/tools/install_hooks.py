@@ -13,18 +13,29 @@ import tempfile
 EVENTS = ("UserPromptSubmit", "PreToolUse", "PermissionRequest", "PostToolUse", "Stop", "Interrupt", "SessionEnd")
 
 
+def hook_handler(executable, script, windows):
+    if windows:
+        # Codex's native Windows shell is PowerShell. Single quotes are literal there;
+        # doubling an embedded quote preserves names with spaces, $ or apostrophes.
+        def literal(path):
+            return "'" + str(path).replace("'", "''") + "'"
+        command = "& " + literal(executable) + " " + literal(script)
+        return {"type": "command", "command": command, "commandWindows": command, "timeout": 1}
+    return {"type": "command", "command": shlex.quote(executable) + " " + shlex.quote(str(script)), "timeout": 1}
+
+
 def install(home, script, apply=False):
     path = home / "hooks.json"
     existing = json.loads(path.read_text()) if path.exists() else {}
     hooks = existing.setdefault("hooks", {})
-    command = shlex.quote(sys.executable) + " " + shlex.quote(str(script.resolve()))
+    handler = hook_handler(sys.executable, script.resolve(), os.name == "nt")
     for event in EVENTS:
         groups = hooks.setdefault(event, [])
         # Idempotent upgrades remove only this notifier's old handler entries.
         for group in groups:
             group["hooks"] = [h for h in group.get("hooks", []) if "shiba_status_hook.py" not in h.get("command", "")]
         groups[:] = [g for g in groups if g.get("hooks")]
-        groups.append({"hooks": [{"type": "command", "command": command, "timeout": 1}]})
+        groups.append({"hooks": [handler.copy()]})
     text = json.dumps(existing, ensure_ascii=False, indent=2) + "\n"
     if not apply:
         print(text)

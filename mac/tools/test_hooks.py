@@ -1,5 +1,9 @@
 import importlib.util
 import json
+import os
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 import tempfile
 import unittest
@@ -62,6 +66,40 @@ class HookTests(unittest.TestCase):
             state=json.loads((Path(d)/(sid+".json")).read_text())
             self.assertEqual(state["pending"],{"request-2":"approval"})
             self.assertEqual(state["approval_calls"],["request-2"])
+
+    def test_powershell_command_quotes_literal_paths_and_receives_stdin(self):
+        shell = shutil.which("pwsh") or shutil.which("powershell.exe")
+        if not shell:
+            self.skipTest("PowerShell is not installed")
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            scripts = root / "我的 $Pet's files"
+            scripts.mkdir()
+            callback = scripts / "shiba_status_hook.py"
+            shutil.copyfile(spec.origin, callback)
+            handler = installer.hook_handler(sys.executable, callback, True)
+            sid = "00000000-0000-0000-0000-000000000001"
+            result = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-Command", handler["commandWindows"]],
+                input=json.dumps(dict(session_id=sid,turn_id="t",hook_event_name="PermissionRequest",request_id="explicit-1",tool_name="Bash")),
+                text=True,capture_output=True,env=dict(os.environ,CODEX_HOME=str(root / "isolated-codex")),check=True)
+            self.assertEqual(result.stdout.strip(), "")
+            record = json.loads((root / "isolated-codex" / "shiba-peek" / "events" / (sid + ".json")).read_text())
+            self.assertEqual(record["approval_calls"], ["explicit-1"])
+
+    def test_concurrent_hook_processes_keep_independent_requests(self):
+        with tempfile.TemporaryDirectory() as d:
+            sid = "00000000-0000-0000-0000-000000000001"
+            env = dict(os.environ,CODEX_HOME=d)
+            processes = []
+            for i in range(6):
+                proc = subprocess.Popen([sys.executable,"-B",spec.origin],stdin=subprocess.PIPE,stdout=subprocess.PIPE,env=env)
+                proc.stdin.write(json.dumps(dict(session_id=sid,turn_id="one",tool_name="Bash",hook_event_name="PermissionRequest",approval_id="request-"+str(i))).encode())
+                proc.stdin.close()
+                processes.append(proc)
+            for proc in processes:
+                self.assertEqual(proc.stdout.read(), b"");proc.stdout.close();self.assertEqual(proc.wait(timeout=10),0)
+            record = json.loads((Path(d)/"shiba-peek"/"events"/(sid+".json")).read_text())
+            self.assertEqual(set(record["approval_calls"]),{"request-"+str(i) for i in range(6)})
 
     def test_installer_preserves_other_hooks_and_is_idempotent(self):
         with tempfile.TemporaryDirectory() as d:

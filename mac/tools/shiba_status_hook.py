@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Local status signal only. Never returns an approval decision or conversation text."""
-import fcntl
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -10,10 +10,38 @@ import time
 import uuid
 
 
+@contextmanager
+def event_lock(path):
+    with open(path, "a+b") as lock:
+        if os.name == "nt":
+            import msvcrt
+            # Windows locks byte ranges, including ranges extending beyond EOF.
+            deadline = time.monotonic() + 0.6
+            while True:
+                lock.seek(0)
+                try:
+                    msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+                    break
+                except OSError:
+                    if time.monotonic() >= deadline:
+                        raise
+                    time.sleep(0.01)
+            try:
+                yield
+            finally:
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            yield
+
+
 def update(payload, directory=None):
     sid = str(payload.get("session_id", ""))
     try:
-        uuid.UUID(sid)
+        session = uuid.UUID(sid)
+        if os.name == "nt": sid = str(session)
     except ValueError:
         return
     home = Path(os.environ.get("CODEX_HOME", str(Path.home() / ".codex")))
@@ -25,8 +53,7 @@ def update(payload, directory=None):
     call = explicit_call or tool
     turn = str(payload.get("turn_id", ""))
     path = root / (sid + ".json")
-    with open(root / (sid + ".lock"), "a", encoding="utf-8") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    with event_lock(root / (sid + ".lock")):
         try:
             state = json.loads(path.read_text())
         except (OSError, ValueError):

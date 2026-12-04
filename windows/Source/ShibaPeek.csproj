@@ -23,6 +23,8 @@
     <Reference Include="System.Web.Extensions" />
     <Content Include="..\..\mac\Sources\ShibaPeek\Games\*"><Link>Games\%(Filename)%(Extension)</Link><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></Content>
     <Content Include="..\..\mac\Sources\ShibaPeek\Heads\*-stand.png;..\..\mac\Sources\ShibaPeek\Heads\*-walk-*.png;..\..\mac\Sources\ShibaPeek\Heads\*-ledge-*.png;..\..\mac\Sources\ShibaPeek\Heads\*-tail-twitch.png;..\..\mac\Sources\ShibaPeek\Heads\ledge-bounds.json;..\..\mac\Sources\ShibaPeek\Heads\tail-twitch.json"><Link>Heads\%(Filename)%(Extension)</Link><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></Content>
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Net.Http" />
     <Reference Include="System.Runtime.Serialization" />
     <Content Include="..\Heads\*.png"><Link>Heads\%(Filename)%(Extension)</Link><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></Content>

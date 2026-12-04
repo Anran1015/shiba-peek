@@ -31,6 +31,7 @@ namespace ShibaPeek {
         readonly Dictionary<string,BitmapSource> frames=new Dictionary<string,BitmapSource>();
         public Art(string coat) { prefix=coat=="black"?"":coat+"-"; }
         public BitmapSource Image(string name) { return Load(prefix + name); }
+        public BitmapSource LoadAsset(string name) { return Load(name); }
         public BitmapSource SleepMarks(bool mirrored, int frame) {
             return CropTile(mirrored ? "sleep-marks-left" : "sleep-marks", frame % 12, frame / 12, 12, 16);
         }
@@ -55,7 +56,7 @@ namespace ShibaPeek {
             var crop=new CroppedBitmap(source,new Int32Rect(c*w,r*h,w,h));crop.Freeze();return frames[key]=crop;
         }
     }
-    internal sealed class PetWindow : Window {
+    internal sealed partial class PetWindow : Window {
         readonly Canvas scene=new Canvas(); readonly Grid dog=new Grid(), pupilsClip=new Grid();
         readonly Image fur=new Image(), lids=new Image(), backing=new Image(), pupils=new Image();
         readonly Border bubble=new Border{Background=Brushes.White,CornerRadius=new CornerRadius(7),Padding=new Thickness(5,1,5,1)};
@@ -64,20 +65,31 @@ namespace ShibaPeek {
         readonly Nap nap = new Nap();
         readonly AwakeTail awakeTail = new AwakeTail();
         readonly ReleaseReminder releases;
-        bool tasksActive;
+        bool tasksActive, taskStatusEnabled, resumeWander;
+        bool? savedHeading;
+        PetTray tray;
+        CancellationTokenSource statusRead;
+        int statusGeneration;
         readonly Stopwatch clock=Stopwatch.StartNew(); readonly DispatcherTimer animation=new DispatcherTimer(),poll=new DispatcherTimer();
         readonly string home=Environment.GetEnvironmentVariable("CODEX_HOME")??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".codex");
-        readonly Activity.QuestionCache questionCache=new Activity.QuestionCache();
+        Activity.QuestionCache questionCache=new Activity.QuestionCache();
         Activity activity=new Activity(); Art art; string coat="black"; bool desktop,left,hover,held,dragged,polling,closed;
         double zoom=1.5, x=double.NaN,y=double.NaN,blinkStart=-1000; Point down,origin;
         Window card; readonly StackPanel rows=new StackPanel(); string listKey=null;
-        const string Prefs=@"Software\ShibaPeek\WindowsPreview"; const double BadgeHeight=28;
+        const string DefaultPrefs=@"Software\ShibaPeek\WindowsPreview";
+        readonly string Prefs;
+        const double BadgeHeight=28;
         static double Clamp(double x,double low,double high) { return Math.Min(Math.Max(x,low),Math.Max(low,high)); }
         string Pose { get {return desktop?"full":hover?"hover":"rest";} }
-        public PetWindow() {
+        public PetWindow() : this(DefaultPrefs) { }
+        internal PetWindow(string preferencesPath) {
+            Prefs=preferencesPath;
             Title="Shiba Peek";WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;AllowsTransparency=true;
             Background=Brushes.Transparent;Topmost=true;ShowInTaskbar=false;ShowActivated=false;SizeToContent=SizeToContent.Manual;
             using(var k=Registry.CurrentUser.OpenSubKey(Prefs)) if(k!=null) {
+                taskStatusEnabled=Equals(k.GetValue("showCodexTaskStatus",0),1);
+                resumeWander=Equals(k.GetValue("wandering",0),1);
+                if(k.GetValue("wanderRight") is int) savedHeading=Equals(k.GetValue("wanderRight"),1);
                 coat=k.GetValue("coat","black") as string; if(coat!="white"&&coat!="golden")coat="black";
                 zoom=Clamp(Convert.ToInt32(k.GetValue("percent",150))/100.0,1.25,2.50);left=Equals(k.GetValue("left",0),1);desktop=Equals(k.GetValue("desktop",0),1);
                 if(k.GetValue("x") is int) x=(int)k.GetValue("x");if(k.GetValue("y") is int)y=(int)k.GetValue("y");
@@ -91,23 +103,48 @@ namespace ShibaPeek {
             dog.MouseEnter+=(s,e)=>{if(!held){hover=true; blinkStart=clock.Elapsed.TotalMilliseconds;LayoutPet();}};
             MouseLeave+=(s,e)=>Dispatcher.BeginInvoke(new Action(()=>{if(!held && !IsMouseOver && !ContextMenu.IsOpen){hover=false;LayoutPet();}}));
             dog.MouseLeftButtonDown+=Down;dog.MouseMove+=Move;dog.MouseLeftButtonUp+=Up;
-            dog.LostMouseCapture+=(s,e)=>{held=false;};bubble.MouseLeftButtonUp+=(s,e)=>{e.Handled=true;OpenCard();};
-            ContextMenu=new ContextMenu();ContextMenu.Opened+=(s,e)=>BuildMenu();ContextMenu.Closed+=(s,e)=>{hover=dog.IsMouseOver;LayoutPet();Save();};
+            dog.LostMouseCapture+=(s,e)=>{
+                if (held && dragged && RoamingActive) FinishWanderingDrag();
+                held=false;
+            };
+            bubble.MouseLeftButtonUp+=(s,e)=>{e.Handled=true;OpenCard();};
+            ContextMenu=new ContextMenu();
+            ContextMenu.Opened+=(s,e)=>{ResetGameIdle();BuildMenu();};
+            ContextMenu.Closed+=(s,e)=>{hover=dog.IsMouseOver;LayoutPet();Save();};
+            ContextMenuOpening+=(s,e)=>{
+                if (RoamingActive && e.CursorLeft>=0 && e.CursorTop>=0 && !bubble.IsMouseOver && !HitWanderingDog(Mouse.GetPosition(this))) e.Handled=true;
+            };
             releases = new ReleaseReminder(this, Prefs);
             BuildMenu();LayoutPet();RenderDog();RefreshBadge();
             animation.Interval=TimeSpan.FromMilliseconds(40);animation.Tick+=(s,e)=>RenderDog();
             poll.Interval=TimeSpan.FromSeconds(4);poll.Tick+=(s,e)=>Refresh();
-            Loaded+=(s,e)=>{ LayoutPet();animation.Start();poll.Start();Refresh();};
-            Closed+=(s,e)=>{closed=true;animation.Stop();poll.Stop();Save(); SystemParameters.StaticPropertyChanged-=ScreenChanged;};
+            Loaded+=(s,e)=>{
+                if(tray==null) tray=new PetTray(OpenTrayMenu);
+                LayoutPet();
+                if(resumeWander) { resumeWander=false; StartWandering(savedHeading ?? left); }
+                RefreshBadge();animation.Start();
+                if(taskStatusEnabled) { poll.Start(); Refresh(); }
+            };
+            Closing+=(s,e)=>{
+                closed=true;animation.Stop();poll.Stop();CancelStatusRead();
+                if(GameOpen) StopDesktopGame();
+                Save();
+            };
+            Closed+=(s,e)=>{if(tray!=null)tray.Dispose();SystemParameters.StaticPropertyChanged-=ScreenChanged;};
             SystemParameters.StaticPropertyChanged+=ScreenChanged;
         }
         void ScreenChanged(object sender,System.ComponentModel.PropertyChangedEventArgs e) { if(e.PropertyName=="WorkArea") Dispatcher.BeginInvoke(new Action(LayoutPet)); }
         void Save() {
             using(var k=Registry.CurrentUser.CreateSubKey(Prefs)) { k.SetValue("coat",coat);k.SetValue("percent",(int)Math.Round(zoom*100));k.SetValue("left",left?1:0);k.SetValue("desktop",desktop?1:0);
+                k.SetValue("showCodexTaskStatus",taskStatusEnabled?1:0);
+                k.SetValue("wandering",RoamingActive || resumeWander ? 1 : 0);
+                if(RoamingActive)k.SetValue("wanderRight",WanderHeadingRight?1:0);
                 if(!double.IsNaN(x))k.SetValue("x",(int)Math.Round(x)); if(!double.IsNaN(y))k.SetValue("y",(int)Math.Round(y)); }
         }
         void LayoutPet() {
-            var wa=SystemParameters.WorkArea;var img=art.Image(Pose);dog.Width=desktop?img.PixelWidth*zoom/3:44.8*zoom;dog.Height=dog.Width*img.PixelHeight/img.PixelWidth;
+            if(RoamingActive) { LayoutWandering();return; }
+            var wa=double.IsNaN(x)||double.IsNaN(y) ? WanderSurfaces.WorkArea(this) : WanderSurfaces.WorkAreaAt(this,new Point(x+1,y+1));
+            var img=art.Image(Pose);dog.Width=desktop?img.PixelWidth*zoom/3:44.8*zoom;dog.Height=dog.Width*img.PixelHeight/img.PixelWidth;
             sleepMarks.Width = dog.Width * 80 / 330;
             sleepMarks.Height = dog.Height * 80 / 189;
             sleepMarks.Margin = new Thickness(dog.Width * 136 / 330, dog.Height * 3 / 189, 0, 0);
@@ -122,7 +159,11 @@ namespace ShibaPeek {
             if(card!=null)PlaceCard();
         }
         void RenderDog() {
+            if(closed)return;
+            if(IsLoaded && !manuallyHidden && !ContextMenu.IsOpen)AdvanceGameIdle();
+            if(GameOpen || manuallyHidden)return;
             var elapsed=clock.Elapsed.TotalMilliseconds;bool motion=SystemParameters.ClientAreaAnimation;
+            if(RoamingActive) { RenderWandering(elapsed);return; }
             nap.Advance(elapsed, desktop && card == null && !(held && dragged), tasksActive, motion);
             bool showMarks = desktop && nap.MarksFrame.HasValue;
             sleepMarks.Visibility = showMarks ? Visibility.Visible : Visibility.Hidden;
@@ -146,109 +187,119 @@ namespace ShibaPeek {
                 backing.Source=art.Tile("full-gaze",phase,0,6,3);pupils.Source=art.Tile("full-gaze",phase,1,6,3);
                 var mask=new ImageBrush(art.Tile("full-gaze",phase,2,6,3)){Stretch=Stretch.Fill};mask.Freeze();pupilsClip.OpacityMask=mask;
                 double openness=phase==0?1:phase==1?.64:phase==2?.24:phase==4?.37:.75;
-                pupils.RenderTransform=new TranslateTransform(dx/length*dog.Width*.020026,dy/length*dog.Height*.021477*openness);
+                double nx=dx/length,ny=dy/length,radius=Math.Sqrt(nx*nx+ny*ny);
+                pupils.RenderTransform=new TranslateTransform(nx*GazeGain(radius*2.18)*dog.Width*.020026,
+                    ny*GazeGain(radius*3)*dog.Height*.021477*openness);
             } else { backing.Visibility=pupilsClip.Visibility=Visibility.Hidden;lids.Visibility=phase==0?Visibility.Hidden:Visibility.Visible;if(phase>0)lids.Source=art.Tile(pose+"-blink",phase-1,0,5,1); }
         }
+        static double GazeGain(double d) { return d<.000001 ? 1 : Math.Tanh(d)/d; }
         Point ScreenPoint(MouseEventArgs e) { var p=e.GetPosition(this);return new Point(Left+p.X,Top+p.Y); }
-        void Down(object s,MouseButtonEventArgs e) {held=true;dragged=false;down=ScreenPoint(e);origin=new Point(Left,Top);dog.CaptureMouse();e.Handled=true;}
+        void Down(object s,MouseButtonEventArgs e) {
+            if (RoamingActive && !HitWanderingDog(e.GetPosition(this))) return;
+            ResetGameIdle();held=true;dragged=false;down=ScreenPoint(e);origin=new Point(Left,Top);dog.CaptureMouse();e.Handled=true;
+        }
         void Move(object s,MouseEventArgs e) {
             if(!held||e.LeftButton!=MouseButtonState.Pressed)return;var p=ScreenPoint(e);var delta=p-down;
             if(!dragged && Math.Abs(delta.X)+Math.Abs(delta.Y)<6)return;
             if (!dragged) nap.Wake(clock.Elapsed.TotalMilliseconds);
+            if(RoamingActive) { dragged=true;DragWandering(origin.X+delta.X,origin.Y+delta.Y);return; }
             if(!dragged&&!desktop){desktop=true;origin.X=left?down.X-12:down.X-art.Image("full").PixelWidth*zoom/3+12;}
             dragged=true;x=origin.X+delta.X;y=origin.Y+delta.Y;LayoutPet();
         }
         void Up(object s,MouseButtonEventArgs e) {
             if(!held)return;var p=ScreenPoint(e);held=false;dog.ReleaseMouseCapture();e.Handled=true;
-            if(dragged){var area=SystemParameters.WorkArea;if(p.X-area.Left<=12 || area.Right-p.X<=12)Dock(p.X-area.Left<=12);else Save();return;}
+            if(dragged){
+                if(RoamingActive){FinishWanderingDrag();return;}
+                var area=WanderSurfaces.WorkAreaAt(this,p);
+                if(p.X-area.Left<=12 || area.Right-p.X<=12)Dock(p.X-area.Left<=12,area);else Save();return;
+            }
             bool waking = nap.Asleep;
             nap.Wake(clock.Elapsed.TotalMilliseconds);
             if (waking) { RenderDog(); return; }
-            if(!desktop){desktop=true;x=double.NaN;LayoutPet();Save();}else OpenCard();
+            if(!desktop){desktop=true;x=Left;LayoutPet();Save();}
+            else if(taskStatusEnabled)OpenCard();else blinkStart=clock.Elapsed.TotalMilliseconds;
         }
-        void Dock(bool side){nap.Wake(clock.Elapsed.TotalMilliseconds);if(card!=null)card.Close();desktop=false;left=side;hover=false;LayoutPet();Save();}
-        enum PetMode { Edge, Rest, Nap }
-        PetMode CurrentMode {
-            get {
-                if (!desktop) return PetMode.Edge;
-                return nap.Sleeping ? PetMode.Nap : PetMode.Rest;
-            }
-        }
-
-        void SelectMode(PetMode mode) {
-            if (mode == CurrentMode) return;
-            if (mode == PetMode.Edge) {
-                var area = SystemParameters.WorkArea;
-                Dock(Left + Width / 2 < area.Left + area.Width / 2);
-                return;
-            }
-            if (card != null) card.Close();
-            if (!desktop) { desktop = true; x = double.NaN; }
-            double now = clock.Elapsed.TotalMilliseconds;
-            if (mode == PetMode.Nap) nap.Start(now); else nap.Wake(now);
-            LayoutPet();
-            RenderDog();
-            Save();
+        void Dock(bool side, Rect area) {
+            nap.Wake(clock.Elapsed.TotalMilliseconds);
+            if(card!=null) card.Close();
+            desktop=false;left=side;hover=false;
+            x=side ? area.Left : area.Right-2;
+            y=Clamp(Top,area.Top,area.Bottom-Height);
+            LayoutPet();Save();
         }
 
-        void AddMode(ContextMenu menu, string title, PetMode mode) {
-            var item = Add(menu, title, () => {
-                SelectMode(mode);
-                foreach (var choice in menu.Items.OfType<MenuItem>().Where(i => i.Tag is PetMode))
-                    choice.IsChecked = (PetMode)choice.Tag == CurrentMode;
-            });
-            item.Tag = mode;
-            item.IsCheckable = true;
-            item.IsChecked = mode == CurrentMode;
+        void CancelStatusRead() {
+            statusGeneration++;
+            if(statusRead!=null) statusRead.Cancel();
+            statusRead=null;
+            polling=false;
         }
 
-        void BuildMenu(){var menu=ContextMenu;menu.Items.Clear();
-            foreach (var pair in new[]{new[]{"black","黑柴"},new[]{"golden","赤柴"},new[]{"white","白柴"}}) {
-                string key = pair[0];
-                var item = Add(menu, pair[1], () => {
-                    if (coat != key) { coat = key; art = new Art(coat); LayoutPet(); RenderDog(); Save(); }
-                    foreach (var choice in menu.Items.OfType<MenuItem>().Where(i => i.Tag is string))
-                        choice.IsChecked = (string)choice.Tag == coat;
-                });
-                item.Tag = key;
-                item.IsCheckable = true;
-                item.IsChecked = coat == key;
-            }
-            var slider=new Slider{Minimum=125,Maximum=250,Value=zoom*100,Width=132,TickFrequency=1,IsSnapToTickEnabled=true};var label=new TextBlock();
-            label.Text="大小  "+Math.Round(zoom*100)+"%";var size=new StackPanel();size.Children.Add(label);size.Children.Add(slider);menu.Items.Add(new MenuItem{Header=size,StaysOpenOnClick=true});
-            slider.ValueChanged+=(s,e)=>{zoom=e.NewValue/100;label.Text="大小  "+Math.Round(e.NewValue)+"%";LayoutPet();};
-            menu.Items.Add(new Separator());
-            AddMode(menu,"一边儿去",PetMode.Edge);
-            AddMode(menu,"趴下休息",PetMode.Rest);
-            AddMode(menu,"打个盹",PetMode.Nap);
-            menu.Items.Add(new Separator());
-            releases.AddTo(menu);
-            Add(menu,"退出柴犬",()=>Close());
+        void SetTaskStatus(bool enabled) {
+            if(taskStatusEnabled==enabled) return;
+            taskStatusEnabled=enabled;
+            poll.Stop();CancelStatusRead();
+            questionCache=new Activity.QuestionCache();
+            activity=new Activity();
+            if(card!=null) card.Close();
+            RefreshBadge();Save();
+            if(enabled && IsLoaded) { poll.Start();Refresh(); }
         }
-        static MenuItem Add(ContextMenu menu,string text,Action action){var item=new MenuItem{Header=text};item.Click+=(s,e)=>action();menu.Items.Add(item);return item;}
-        async void Refresh(){if(polling||closed)return;polling=true;try{var next=await Task.Run(()=>Activity.Read(home,questionCache));if(!closed){activity=next;RefreshBadge();if(card!=null)ShowRows();}}finally{polling=false;}}
+
+        async void Refresh() {
+            if(!taskStatusEnabled || polling || closed) return;
+            var generation=statusGeneration;
+            var cache=questionCache;
+            using(var read=new CancellationTokenSource()) {
+                statusRead=read;polling=true;
+                try {
+                    var next=await Task.Run(()=>Activity.Read(home,cache,read.Token),read.Token);
+                    if(!closed && generation==statusGeneration && taskStatusEnabled) {
+                        activity=next;RefreshBadge();if(card!=null)ShowRows();
+                    }
+                } catch(OperationCanceledException) when(read.IsCancellationRequested) {
+                } finally {
+                    if(ReferenceEquals(statusRead,read)) { statusRead=null;polling=false; }
+                }
+            }
+        }
         void RefreshBadge() {
             int count = activity.Attention;
             bool working = activity.Entries.Any(entry => entry.State == State.Running);
             bool done = count == 0 && !working && activity.Entries.Any(entry => entry.State == State.Done);
-            tasksActive = activity.Entries.Count > 0;
-            if (count > 0) sign.Text = count > 99 ? "99+" : count.ToString();
+            tasksActive = taskStatusEnabled && activity.Entries.Count > 0;
+            if (!taskStatusEnabled) sign.Text = "";
+            else if (count > 0) sign.Text = count > 99 ? "99+" : count.ToString();
             else if (working) sign.Text = "···";
             else if (done) sign.Text = "✓";
             else sign.Text = activity.Connected ? "" : "–";
             bubble.Background = count > 0 ? Brushes.Sienna : done ? Brushes.ForestGreen : Brushes.White;
             sign.Foreground = count > 0 || done ? Brushes.White : Brushes.DimGray;
             bubble.Visibility = sign.Text.Length == 0 ? Visibility.Hidden : Visibility.Visible;
+            if (tray!=null) {
+                string message = !taskStatusEnabled ? "柴犬桌宠" : count > 0 ? count+" 个聊天需要你" :
+                    working ? "Codex 正在工作" : done ? "Codex 任务已完成" : activity.Connected ? "已连接 Codex" : "正在连接 Codex";
+                tray.Update(sign.Text,message);
+            }
             LayoutPet();
         }
-        void PlaceCard(){var a=SystemParameters.WorkArea;card.Left=Clamp(Left+Width+8+card.Width<=a.Right?Left+Width+8:Left-card.Width-8,a.Left,a.Right-card.Width);card.Top=Clamp(Top,a.Top,a.Bottom-card.Height);}
-        void OpenCard(){nap.Wake(clock.Elapsed.TotalMilliseconds);if(card!=null){card.Close();return;}desktop=true;LayoutPet();Save();
+        void PlaceCard(){var a=WanderSurfaces.WorkArea(this);card.Left=Clamp(Left+Width+8+card.Width<=a.Right?Left+Width+8:Left-card.Width-8,a.Left,a.Right-card.Width);card.Top=Clamp(Top,a.Top,a.Bottom-card.Height);}
+        void OpenCard(){if (!taskStatusEnabled) return;ResetGameIdle();nap.Wake(clock.Elapsed.TotalMilliseconds);if(card!=null){card.Close();return;}desktop=true;LayoutPet();Save();
             var list=new ScrollViewer{Content=rows,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
-            card=new Window{Title="Codex · 柴犬任务",Width=320,Height=285,Owner=this,ShowInTaskbar=false,Topmost=true,ResizeMode=ResizeMode.NoResize,Background=Brushes.White,Content=list};
+            var panel=new DockPanel();
+            var header=new DockPanel{Margin=new Thickness(10,6,8,2)};
+            var collapse=new Button{Content="−",Width=27,Height=24,ToolTip="收起任务"};
+            System.Windows.Automation.AutomationProperties.SetName(collapse,"收起任务");
+            collapse.Click+=(s,e)=>card?.Close();
+            DockPanel.SetDock(collapse,System.Windows.Controls.Dock.Right);header.Children.Add(collapse);
+            header.Children.Add(new TextBlock{Text="Codex 任务",FontWeight=FontWeights.SemiBold,VerticalAlignment=VerticalAlignment.Center});
+            DockPanel.SetDock(header,System.Windows.Controls.Dock.Top);panel.Children.Add(header);panel.Children.Add(list);
+            card=new Window{Title="Codex · 柴犬任务",Width=320,Height=285,Owner=this,ShowInTaskbar=false,Topmost=true,ResizeMode=ResizeMode.NoResize,
+                WindowStyle=WindowStyle.ToolWindow,Background=Brushes.White,Content=panel};
             card.Closed+=(s,e)=>{list.Content=null;((Window)s).Content=null;card=null;listKey=null;};ShowRows();PlaceCard();card.Show();}
         void ShowRows(){string key=(activity.Connected?"1":"0")+string.Join("|",activity.Entries.Select(e=>e.Id.ToString()+e.State+e.Title));if(key==listKey)return;listKey=key;rows.Children.Clear();rows.Margin=new Thickness(12);
             if(activity.Entries.Count==0)rows.Children.Add(new TextBlock{Text=activity.Connected?"现在很安静":"等待兼容的本机 Codex 数据",TextWrapping=TextWrapping.Wrap});
-            foreach(var entry in activity.Entries){string state=entry.State==State.Reply?"等你回复":entry.State==State.Review?"需要查看":entry.State==State.Done?"已完成":"进行中";var btn=new Button{Content=new TextBlock{Text=state+"  ·  "+entry.Title,TextWrapping=TextWrapping.Wrap},HorizontalContentAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,0,0,5),Padding=new Thickness(7)};var id=entry.Id;btn.Click+=(s,e)=>{try{Process.Start(new ProcessStartInfo("codex://threads/"+id){UseShellExecute=true});}catch(System.ComponentModel.Win32Exception){MessageBox.Show("请打开 Codex 查看此聊天。","Shiba Peek");}};rows.Children.Add(btn);}
+            foreach(var entry in activity.Entries){string state=entry.State==State.Approval?"需要批准":entry.State==State.Reply?"等你回复":entry.State==State.Review?"需要查看":entry.State==State.Done?"已完成":"进行中";var btn=new Button{Content=new TextBlock{Text=state+"  ·  "+entry.Title,TextWrapping=TextWrapping.Wrap},HorizontalContentAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,0,0,5),Padding=new Thickness(7)};var id=entry.Id;btn.Click+=(s,e)=>{try{Process.Start(new ProcessStartInfo("codex://threads/"+id){UseShellExecute=true});}catch(System.ComponentModel.Win32Exception){MessageBox.Show("请打开 Codex 查看此聊天。","Shiba Peek");}};rows.Children.Add(btn);}
         }
     }
 }
