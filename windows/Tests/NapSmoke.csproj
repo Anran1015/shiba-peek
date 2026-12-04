@@ -4,4 +4,8 @@
     <UseWPF>true</UseWPF>
     <OutputType>Exe</OutputType>
   </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System.Runtime.Serialization" />
+    <Compile Include="../WanderTests/WanderArtworkChecks.cs" Link="WanderArtworkChecks.cs" />
+  </ItemGroup>
 </Project>

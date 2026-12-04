@@ -13,8 +13,7 @@ internal static class WanderArtworkChecks {
         var image=new FormatConvertedBitmap(source,PixelFormats.Pbgra32,null,0);
         var data=new byte[image.PixelWidth*image.PixelHeight*4];image.CopyPixels(data,image.PixelWidth*4,0);return data;
     }
-    [STAThread] public static void Main(string[] args) {
-        var app=Assembly.LoadFrom(args[0]);
+    public static void Verify(Assembly app) {
         var type=app.GetType("ShibaPeek.WanderArtwork",true);
         var action=type.GetMethod("Image");var poseType=app.GetType("ShibaPeek.WanderPose",true);
         int[][] rows;
