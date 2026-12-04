@@ -14,7 +14,7 @@ namespace ShibaPeek {
     // Only the active turn's request/result IDs influence the badge. No command, tool arguments,
     // or model output enters the status model. The cursor buffers at most one unfinished JSONL line.
     internal sealed class TurnRequests {
-        internal bool Ended;
+        internal bool Ended, CatchingUp;
         internal readonly HashSet<string> Approvals = new HashSet<string>(StringComparer.Ordinal);
         internal readonly HashSet<string> Questions = new HashSet<string>(StringComparer.Ordinal);
         internal readonly HashSet<string> Finished = new HashSet<string>(StringComparer.Ordinal);
@@ -99,7 +99,7 @@ namespace ShibaPeek {
                         }
                     }
                 }
-                return cursor.Position==size ? cursor.Signals : new TurnRequests();
+                return cursor.Position==size ? cursor.Signals : new TurnRequests { CatchingUp=true };
             } catch(Exception e) when (OptionalFileError(e)) { return new TurnRequests(); }
         }
         static void ClearFragment(Cursor cursor) {
@@ -148,7 +148,7 @@ namespace ShibaPeek {
         }
     }
 
-    internal static class ApprovalHook {
+    internal static class ActivityHook {
         [DataContract] sealed class Notice {
             [DataMember(Name="session_id")] public string Session {get;set;}
             [DataMember(Name="turn_id")] public string Turn {get;set;}
@@ -156,35 +156,40 @@ namespace ShibaPeek {
             [DataMember(Name="approval_calls")] public string[] Calls {get;set;}
             [DataMember(Name="pending")] public Dictionary<string,string> Pending {get;set;}
         }
-        internal static bool Pending(string home, Guid thread, string turn, string startedAt, TurnRequests tools, CancellationToken token) {
+        internal static State? Pending(string home, Guid thread, string turn, string startedAt, TurnRequests tools, Activity.Questions questions, CancellationToken token) {
             token.ThrowIfCancellationRequested();
             string path=Path.Combine(home,"shiba-peek","events",thread.ToString("D")+".json");
-            if(tools.Ended || !File.Exists(path))return false;
+            if(tools.Ended || tools.CatchingUp || !File.Exists(path))return null;
             try {
                 Notice item;
                 using(var input=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete)) {
-                    if(input.Length>128*1024)return false;
+                    if(input.Length>128*1024)return null;
                     var settings=new DataContractJsonSerializerSettings{UseSimpleDictionaryFormat=true};
                     item=(Notice)new DataContractJsonSerializer(typeof(Notice),settings).ReadObject(input);
                 }
-                if(item==null || item.Pending==null || Double.IsNaN(item.Updated) || Double.IsInfinity(item.Updated))return false;
+                if(item==null || item.Pending==null || Double.IsNaN(item.Updated) || Double.IsInfinity(item.Updated))return null;
                 Guid sid;
-                if(!String.IsNullOrEmpty(item.Session) && (!Guid.TryParse(item.Session,out sid) || sid!=thread))return false;
+                if(!String.IsNullOrEmpty(item.Session) && (!Guid.TryParse(item.Session,out sid) || sid!=thread))return null;
                 var now=DateTimeOffset.UtcNow.ToUnixTimeSeconds();double started;
-                if(item.Updated<=0 || item.Updated>now+120)return false;
+                if(item.Updated<=0 || item.Updated>now+120)return null;
                 if(Double.TryParse(startedAt,NumberStyles.Float,CultureInfo.InvariantCulture,out started)
-                    && item.Updated<(started>100000000000.0 ? started/1000 : started)-2)return false;
+                    && item.Updated<(started>100000000000.0 ? started/1000 : started)-2)return null;
                 if(!String.IsNullOrEmpty(turn) && !String.IsNullOrEmpty(item.Turn)) {
-                    if(turn!=item.Turn)return false;
-                } else if(now-item.Updated>=21600)return false;
+                    if(turn!=item.Turn)return null;
+                } else if(now-item.Updated>=21600)return null;
                 var correlated=new HashSet<string>(item.Calls??new string[0],StringComparer.Ordinal);
+                bool reply=false;
                 foreach(var pair in item.Pending) {
                     token.ThrowIfCancellationRequested();Guid id;string key=pair.Key;
-                    if(pair.Value=="approval" && !String.IsNullOrWhiteSpace(key) && !tools.Finished.Contains(key) &&
-                        (correlated.Contains(key) || key.StartsWith("call_",StringComparison.Ordinal) || key.StartsWith("call-",StringComparison.Ordinal) || Guid.TryParseExact(key,"D",out id)))return true;
+                    if(String.IsNullOrWhiteSpace(key))continue;
+                    bool stable=key.StartsWith("call_",StringComparison.Ordinal) || key.StartsWith("call-",StringComparison.Ordinal) || Guid.TryParseExact(key,"D",out id);
+                    if(pair.Value=="approval" && (correlated.Contains(key) || stable) && !tools.Finished.Contains(key))return State.Approval;
+                    if(stable && ((pair.Value=="input" && !tools.Finished.Contains(key)) ||
+                        (pair.Value=="inputAsync" && !questions.Observed.Contains(key))))reply=true;
                 }
+                return reply ? (State?)State.Reply : null;
             } catch(Exception e) when (TurnRequestReader.OptionalFileError(e) || e is SerializationException || e is XmlException || e is FormatException) { }
-            return false;
+            return null;
         }
     }
 }

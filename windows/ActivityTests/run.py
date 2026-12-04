@@ -70,6 +70,13 @@ with tempfile.TemporaryDirectory(prefix='shiba-activity-') as name:
         data,x=snapshot();check(x['Attention']==3,'reply, failure and raw question');check(data[active]['State']=='Running' and data[active]['Title']=='我的审批聊天','name preferred, earlier turn outside range');check(data[untitled]['Title']=='未命名任务','unnamed fallback');check(data[done]['State']=='Done' and data[failed]['State']=='Review','unread states');check(data[partial]['State']=='Reply' and data[rawq]['State']=='Reply','partial and native question');check(data[external]['State']=='Running','outside sessions ignored');check(not {answered,child,hidden}.intersection(data),'resolved, hidden and child absent')
         append(call('function_call','functions.exec_command','call-shell',{'arguments':'{"sandbox_permissions":"require_escalated"}'}));append(call('function_call','mcp__custom.request_permissions','mcp-call'));is_active('Running')
         hook({'mcp__codex_app__send_message_to_thread':'approval','shell':'approval'});is_active('Running')
+        hook({'request_user_input':'input'});is_active('Running')
+        hook({'call-sync':'input'});is_active('Reply');append(call('function_call_output',cid='call-sync'));is_active('Running')
+        hook({'call-early':'inputAsync'});is_active('Reply');append(call('function_call_output',cid='call-early'));is_active('Reply')
+        sql(history,'insert into thread_items values(?,"one","call-early","agentMessage",?,1)',(active,json.dumps({'questions':[{}]})))
+        early='<send_user_message_question_reply>'+json.dumps([{'questionItemId':json.dumps(['request_user_input_async','call-early',0])}])+'</send_user_message_question_reply>'
+        sql(history,'insert into thread_items values(?,"one","early-answer","userMessage",?,2)',(active,json.dumps({'content':[{'type':'text','text':early}]})))
+        is_active('Running')
         hook({'request-not-a-tool-name':'approval'},approval_calls=['request-not-a-tool-name']);is_active('Approval');data,x=snapshot();check(x['Attention']==4 and x['Entries'][0]['State']=='Approval','approval counted once, ranked before reply')
         append(call('function_call_output',cid='unrelated'));is_active('Approval');append(call('function_call_output',cid='request-not-a-tool-name'));is_active('Running')
         hook({'call-wait':'approval'},turn_id='older');is_active('Running');hook({'call-wait':'approval'},updated_at=now-20);is_active('Running');hook({'call-wait':'approval'},session_id=done);is_active('Running')

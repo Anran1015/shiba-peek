@@ -76,7 +76,14 @@ namespace ShibaPeek {
         static List<string[]> Answers(Database db,string thread,string selector,string key) {
             return db.Rows(string.Format(Replies,selector),thread,key,"<send_user_message_question_reply>","</send_user_message_question_reply>");
         }
-        static bool NeedsReply(Database db,string thread,string turn) {
+        internal sealed class Questions {
+            internal readonly HashSet<string> Observed;
+            internal readonly bool Pending;
+            internal Questions(IEnumerable<string> observed=null, bool pending=false) {
+                Observed=new HashSet<string>(observed??Enumerable.Empty<string>(),StringComparer.Ordinal);Pending=pending;
+            }
+        }
+        static Questions ReadQuestions(Database db,string thread,string turn) {
             var origins=new HashSet<string>{turn};
             foreach(var reply in Answers(db,thread,"i.turn_id=?2",turn)) {
                 foreach(var row in db.Rows("SELECT i.turn_id FROM thread_items i JOIN thread_turns t ON t.thread_id=i.thread_id AND t.turn_id=i.turn_id WHERE i.thread_id=? AND i.item_id=? AND i.item_type='agentMessage' AND t.status IN ('inProgress','completed') LIMIT 1",thread,reply[0])) origins.Add(row[0]);
@@ -88,12 +95,12 @@ namespace ShibaPeek {
                     asks[q[0]]=count;first=Math.Min(first,ordinal);
                 }
             }
-            if(asks.Count==0) return false;
+            if(asks.Count==0) return new Questions();
             var answered=new HashSet<Tuple<string,int>>();
             foreach(var r in Answers(db,thread,"i.rollout_ordinal>CAST(?2 AS INTEGER)",first.ToString(System.Globalization.CultureInfo.InvariantCulture))) {
                 int i,n; if(r[0]!=null && asks.TryGetValue(r[0],out n) && int.TryParse(r[1],out i) && i>=0 && i<n) answered.Add(Tuple.Create(r[0],i));
             }
-            return answered.Count<asks.Values.Sum(value=>(long)value);
+            return new Questions(asks.Keys,answered.Count<asks.Values.Sum(value=>(long)value));
         }
         static HashSet<string> Unread(string home, CancellationToken token) {
             var set=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -103,13 +110,13 @@ namespace ShibaPeek {
         }
         internal sealed class QuestionCache {
             internal readonly TurnRequestReader Requests=new TurnRequestReader();
-            internal readonly Dictionary<string,Tuple<string,string,bool>> Answers = new Dictionary<string,Tuple<string,string,bool>>();
+            internal readonly Dictionary<string,Tuple<string,string,Questions>> Answers = new Dictionary<string,Tuple<string,string,Questions>>();
         }
-        static bool Pending(Database db, QuestionCache cache, string thread, string[] turn) {
-            if(turn[0]!="completed" || turn[2]==null) return NeedsReply(db,thread,turn[1]);
-            Tuple<string,string,bool> last;
+        static Questions QuestionsForTurn(Database db, QuestionCache cache, string thread, string[] turn) {
+            if(turn[0]!="completed" || turn[2]==null) return ReadQuestions(db,thread,turn[1]);
+            Tuple<string,string,Questions> last;
             if(cache.Answers.TryGetValue(thread,out last) && last.Item1==turn[1] && last.Item2==turn[2]) return last.Item3;
-            bool pending=NeedsReply(db,thread,turn[1]);cache.Answers[thread]=Tuple.Create(turn[1],turn[2],pending);return pending;
+            var pending=ReadQuestions(db,thread,turn[1]);cache.Answers[thread]=Tuple.Create(turn[1],turn[2],pending);return pending;
         }
         static HashSet<string> Columns(Database database,string table) {
             return new HashSet<string>(database.Rows("PRAGMA table_info("+table+")").Select(row=>row[1]),StringComparer.OrdinalIgnoreCase);
@@ -161,9 +168,10 @@ namespace ShibaPeek {
                             active.Add(row[0]);
                             requests=cache.Requests.Read(row[0],turn[1],home,row[3],offset,cancellation);
                         }
-                        if(working && (requests.Approvals.Count>0 || ApprovalHook.Pending(home,id,turn[1],turn[3],requests,cancellation)))state=State.Approval;
-                        else if(working && requests.Questions.Count>0)state=State.Reply;
-                        else if((working || completed) && hasItems && turn[1]!=null && Pending(history,cache,row[0],turn))state=State.Reply;
+                        var questions=(working || completed) && hasItems && turn[1]!=null ? QuestionsForTurn(history,cache,row[0],turn) : new Questions();
+                        State? hook=working ? ActivityHook.Pending(home,id,turn[1],turn[3],requests,questions,cancellation) : null;
+                        if(working && (requests.Approvals.Count>0 || hook==State.Approval))state=State.Approval;
+                        else if(questions.Pending || (working && (requests.Questions.Count>0 || hook==State.Reply)))state=State.Reply;
                         else if(working) state=State.Running;
                         else if(completed && isUnread) state=State.Done;
                         else if((turn[0]=="failed" || turn[0]=="interrupted") && isUnread) state=State.Review;
