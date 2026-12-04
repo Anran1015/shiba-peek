@@ -16,9 +16,11 @@ jobs:
           python mac/tools/test_hooks.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Verify wandering route transitions
+        if: ${{ !cancelled() }}
         shell: pwsh
         run: ./windows/WanderTests/run.ps1
       - name: Build, test and package the Windows pet
+        if: ${{ !cancelled() }}
         shell: pwsh
         run: ./windows/package.ps1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
