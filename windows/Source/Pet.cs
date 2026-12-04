@@ -250,16 +250,24 @@ namespace ShibaPeek {
             if(!taskStatusEnabled || polling || closed) return;
             var generation=statusGeneration;
             var cache=questionCache;
+            var ui=Dispatcher;
             using(var read=new CancellationTokenSource()) {
                 statusRead=read;polling=true;
+                Activity next=null;
                 try {
-                    var next=await Task.Run(()=>Activity.Read(home,cache,read.Token),read.Token);
-                    if(!closed && generation==statusGeneration && taskStatusEnabled) {
-                        activity=next;RefreshBadge();if(card!=null)ShowRows();
-                    }
+                    next=await Task.Run(()=>Activity.Read(home,cache,read.Token),read.Token).ConfigureAwait(false);
                 } catch(OperationCanceledException) when(read.IsCancellationRequested) {
                 } finally {
-                    if(ReferenceEquals(statusRead,read)) { statusRead=null;polling=false; }
+                    // The window can be used without a WPF SynchronizationContext at the call site.
+                    // Commit the result and release the active slot together on its actual dispatcher.
+                    try {
+                        await ui.InvokeAsync(()=>{
+                            if(!ReferenceEquals(statusRead,read)) return;
+                            statusRead=null;polling=false;
+                            if(next==null || closed || generation!=statusGeneration || !taskStatusEnabled) return;
+                            activity=next;RefreshBadge();if(card!=null)ShowRows();
+                        }).Task.ConfigureAwait(false);
+                    } catch(OperationCanceledException) when(ui.HasShutdownStarted || ui.HasShutdownFinished) { }
                 }
             }
         }

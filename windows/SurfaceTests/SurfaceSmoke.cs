@@ -1,3 +1,5 @@
+using System.IO;
+using System.Text;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -139,7 +141,10 @@ internal static class SurfaceSmoke
         Window tool=null;window.Show();var id=new WindowInteropHelper(window).Handle.ToInt64();
         Console.WriteLine(string.Format(Numeric,"READY {0} {1:R} {2:R} {3:R} {4:R}",id,window.Left,window.Top,window.ActualWidth,window.ActualHeight));
         var reader=new Thread(delegate(){
-            string cmd;while((cmd=Console.ReadLine())!=null){string action=cmd;
+            // .NET Framework can put a BOM on the redirected child stdin. Decode the pipe
+            // explicitly instead of inheriting the interactive console's OEM code page.
+            using(var commands=new StreamReader(Console.OpenStandardInput(),new UTF8Encoding(false),true)) {
+            string cmd;while((cmd=commands.ReadLine())!=null){string action=cmd.TrimStart((char)0xfeff);
                 string reply=app.Dispatcher.Invoke(new Func<string>(delegate{
                     switch(action){
                         case "block":tool=new Window{Title="Shiba occlusion fixture",WindowStyle=WindowStyle.ToolWindow,ShowInTaskbar=false,ShowActivated=false,Owner=window,WindowStartupLocation=WindowStartupLocation.Manual,
@@ -151,9 +156,10 @@ internal static class SurfaceSmoke
                         case "maximize":window.WindowState=WindowState.Maximized;break;
                         case "close":window.Close();break;
                         case "quit":app.Shutdown();break;
-                        default:throw new ArgumentException("Unknown fixture command");
+                        default:throw new ArgumentException("Unknown fixture command: " + action);
                     }return "OK";
                 }));Console.WriteLine(reply);if(action=="quit")return;}
+            }
             app.Dispatcher.BeginInvoke(new Action(app.Shutdown));
         });reader.IsBackground=true;reader.Start();app.Run();
     }
