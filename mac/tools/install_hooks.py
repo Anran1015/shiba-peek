@@ -26,7 +26,7 @@ def hook_handler(executable, script, windows):
 
 def install(home, script, apply=False):
     path = home / "hooks.json"
-    existing = json.loads(path.read_text()) if path.exists() else {}
+    existing = json.loads(path.read_text(encoding="utf-8-sig")) if path.exists() else {}
     hooks = existing.setdefault("hooks", {})
     handler = hook_handler(sys.executable, script.resolve(), os.name == "nt")
     for event in EVENTS:
@@ -38,7 +38,10 @@ def install(home, script, apply=False):
         groups.append({"hooks": [handler.copy()]})
     text = json.dumps(existing, ensure_ascii=False, indent=2) + "\n"
     if not apply:
-        print(text)
+        try:
+            print(text)
+        except UnicodeEncodeError:
+            print(json.dumps(existing, ensure_ascii=True, indent=2))
         return
     home.mkdir(parents=True, exist_ok=True)
     if path.exists():
@@ -48,8 +51,12 @@ def install(home, script, apply=False):
     with os.fdopen(fd, "w", encoding="utf-8") as target:
         target.write(text)
     os.replace(temporary, path)
-    print("已添加柴犬状态钩子：" + str(path))
-    print("请在 Codex CLI 的 /hooks 中审阅并信任新增钩子，再在桌面版打开新聊天。")
+    try:
+        print("已添加柴犬状态钩子：" + str(path))
+        print("请在 Codex CLI 的 /hooks 中审阅并信任新增钩子，再在桌面版打开新聊天。")
+    except UnicodeEncodeError:
+        print("Shiba Peek hooks saved to " + ascii(str(path)))
+        print("Review and trust the new hooks in Codex CLI /hooks, then open a new desktop chat.")
 
 
 if __name__ == "__main__":
