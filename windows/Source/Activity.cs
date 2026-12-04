@@ -64,6 +64,14 @@ namespace ShibaPeek {
     internal sealed class Activity {
         public bool Connected;
         public List<Entry> Entries = new List<Entry>();
+        internal readonly Dictionary<Guid,CompletionSample> CompletionSamples = new Dictionary<Guid,CompletionSample>();
+        static long Milliseconds(string value) {
+            double time;
+            if (double.TryParse(value,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out time))
+                return time>0 && time<=253402300800000d ? (long)(time < 100000000000d ? time*1000 : time) : 0;
+            DateTimeOffset iso;
+            return DateTimeOffset.TryParse(value,System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.AssumeUniversal,out iso) ? iso.ToUnixTimeMilliseconds() : 0;
+        }
         public int Attention { get { return Entries.Count(e=>e.State==State.Approval || e.State==State.Reply || e.State==State.Review); } }
         const string Replies = @"WITH content AS (
             SELECT trim(json_extract(CASE WHEN c.type='object' THEN c.value END,'$.text'),char(9,10,13,32)) AS body
@@ -150,8 +158,11 @@ namespace ShibaPeek {
                     bool hasRollout=hasTurn && turnColumns.Contains("rollout_byte_offset") && catalogColumns.Contains("rollout_path");
                     bool hasRevision=hasItems && Columns(history,"thread_history_projection_state").Contains("next_rollout_ordinal");
                     string selector=hasRevision ? "(SELECT next_rollout_ordinal FROM thread_history_projection_state WHERE thread_id=?1)" : "NULL";
-                    string turns="SELECT status,"+(hasTurn?"turn_id":"NULL")+","+selector+","+(turnColumns.Contains("started_at")?"started_at":"NULL")+","+(hasRollout?"rollout_byte_offset":"NULL")+
-                        " FROM thread_turns WHERE thread_id=?1 ORDER BY rollout_ordinal DESC LIMIT 1";
+                    string turnFields="SELECT status,"+(hasTurn?"turn_id":"NULL")+","+selector+","+(turnColumns.Contains("started_at")?"started_at":"NULL")+","+(hasRollout?"rollout_byte_offset":"NULL")+
+                        ",rollout_ordinal,"+(turnColumns.Contains("completed_at")?"completed_at":"NULL")+" FROM thread_turns WHERE thread_id=?1";
+                    const string newest=" ORDER BY rollout_ordinal DESC LIMIT 1";
+                    string turns=turnFields+newest;
+                    string successful=turnFields+" AND status='completed'"+newest;
                     string catalog="SELECT id,title,"+(catalogColumns.Contains("name")?"name":"NULL")+","+(hasRollout?"rollout_path":"NULL")+
                         " FROM threads WHERE archived=0 AND attached_thread_parent_id IS NULL AND (agent_path IS NULL OR agent_path='') ORDER BY updated_at DESC LIMIT 500";
                     var visited=new HashSet<string>(StringComparer.OrdinalIgnoreCase);var active=new HashSet<string>(StringComparer.OrdinalIgnoreCase);var unique=new HashSet<Guid>();
@@ -162,13 +173,30 @@ namespace ShibaPeek {
                         visited.Add(row[0]);unique.Add(id);
                         State state; bool isUnread=unread.Contains(row[0]);
                         bool working=turn[0]=="inProgress", completed=turn[0]=="completed";
-                        if(!working && !completed && turn[0]!="failed" && turn[0]!="interrupted")continue;
                         var requests=new TurnRequests();long offset;
                         if(working && !String.IsNullOrEmpty(turn[1]) && row[3]!=null && Int64.TryParse(turn[4],out offset)) {
                             active.Add(row[0]);
                             requests=cache.Requests.Read(row[0],turn[1],home,row[3],offset,cancellation);
                         }
                         var questions=(working || completed) && hasItems && turn[1]!=null ? QuestionsForTurn(history,cache,row[0],turn) : new Questions();
+                        var sample=new CompletionSample { Title=Title(row[2],row[1]) };
+                        result.CompletionSamples[id]=sample;
+                        // A whole turn can finish and another start between polls. Look up the latest
+                        // success separately; unread belongs to the current turn only at initial seeding.
+                        var success=completed ? turn : history.Rows(successful,row[0]).FirstOrDefault();
+                        if(success!=null) {
+                            var asks=completed ? questions : (hasItems && success[1]!=null ? QuestionsForTurn(history,cache,row[0],success) : new Questions());
+                            long ordinal;
+                            if (!long.TryParse(success[5],out ordinal)) ordinal=-1;
+                            var idText=string.IsNullOrWhiteSpace(success[1]) ? null : success[1];
+                            var ended=Milliseconds(success[6]);
+                            if (ended==0) ended=Milliseconds(success[3]);
+                            if(idText!=null || ordinal>=0 || ended>0) {
+                                sample.AwaitingAnswer=asks.Pending;
+                                sample.Turn=new CompletionTurn { Id=idText, Ordinal=ordinal, EndedMs=ended };
+                                sample.CurrentUnread=completed && isUnread;
+                            }
+                        }
                         State? hook=working ? ActivityHook.Pending(home,id,turn[1],turn[3],requests,questions,cancellation) : null;
                         if(working && (requests.Approvals.Count>0 || hook==State.Approval))state=State.Approval;
                         else if(questions.Pending || (working && (requests.Questions.Count>0 || hook==State.Reply)))state=State.Reply;
@@ -176,7 +204,7 @@ namespace ShibaPeek {
                         else if(completed && isUnread) state=State.Done;
                         else if((turn[0]=="failed" || turn[0]=="interrupted") && isUnread) state=State.Review;
                         else continue;
-                        result.Entries.Add(new Entry{Id=id,Title=Title(row[2],row[1]),State=state});
+                        result.Entries.Add(new Entry{Id=id,Title=sample.Title,State=state});
                     }
                     foreach(var expired in cache.Answers.Keys.Where(id=>!visited.Contains(id)).ToArray()) cache.Answers.Remove(expired);
                     cache.Requests.Retain(active);

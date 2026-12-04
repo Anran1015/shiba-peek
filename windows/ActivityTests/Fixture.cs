@@ -39,14 +39,23 @@ internal static class Fixture {
             NativeLibrary.SetDllImportResolver(typeof(Activity).Assembly,(name,asm,paths)=>name=="winsqlite3.dll"
                 ? NativeLibrary.Load(RuntimeInformation.IsOSPlatform(OSPlatform.OSX)?"/usr/lib/libsqlite3.dylib":"libsqlite3.so.0") : IntPtr.Zero);
         }
+        string saved=Path.Combine(args[0],"fixture-only-reminders.json");
+        var ledger=new CompletionLedger();
         var cache=new Activity.QuestionCache();string command;
         while((command=Console.ReadLine())!=null) {
             using(var cancel=new CancellationTokenSource()) {
                 if(command=="cancel")cancel.Cancel();
                 try {
                     if(command=="cancel-during")CancelDuringQuery(args[0],cancel);
-                    var data=Activity.Read(args[0],cache,cancel.Token);
-                    Console.WriteLine(JsonSerializer.Serialize(new{data.Connected,data.Attention, Entries=data.Entries.Select(e=>new {Id=e.Id.ToString("D"),e.Title,State=e.State.ToString()})}));
+                    if(command=="restart" || command=="offline") ledger=CompletionLedger.Restore(File.Exists(saved)?File.ReadAllText(saved):null);
+                    var data=command=="offline" ? new Activity() : Activity.Read(args[0],cache,cancel.Token);
+                    if(command=="visible" || command=="restart" || command=="clear" || command=="offline") {
+                        bool changed=ledger.Observe(data,DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+                        if(command=="clear") changed=ledger.Clear() || changed;
+                        if(changed) File.WriteAllText(saved,ledger.Serialize());
+                        data=ledger.Display(data);
+                    }
+                    Console.WriteLine(JsonSerializer.Serialize(new{data.Connected,data.Attention,Pending=ledger.PendingCount, Entries=data.Entries.Select(e=>new {Id=e.Id.ToString("D"),e.Title,State=e.State.ToString()})}));
                 } catch(OperationCanceledException) { Console.WriteLine("{\"canceled\":true}"); }
             }
         }

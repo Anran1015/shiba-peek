@@ -75,6 +75,11 @@ namespace ShibaPeek {
         Activity.QuestionCache questionCache=new Activity.QuestionCache();
         Activity activity=new Activity(); Art art; string coat="black"; bool desktop,left,hover,held,dragged,polling,closed;
         double zoom=1.5, x=double.NaN,y=double.NaN,blinkStart=-1000; Point down,origin;
+        Activity latestRead = new Activity();
+        CompletionLedger completions;
+        string completionKey;
+        bool completionSavePending;
+        Button clearCompletionButton;
         Window card; readonly StackPanel rows=new StackPanel(); string listKey=null;
         const string DefaultPrefs=@"Software\ShibaPeek\WindowsPreview";
         readonly string Prefs;
@@ -114,6 +119,7 @@ namespace ShibaPeek {
             ContextMenuOpening+=(s,e)=>{
                 if (RoamingActive && e.CursorLeft>=0 && e.CursorTop>=0 && !bubble.IsMouseOver && !HitWanderingDog(Mouse.GetPosition(this))) e.Handled=true;
             };
+            if (taskStatusEnabled) LoadCompletions();
             releases = new ReleaseReminder(this, Prefs);
             BuildMenu();LayoutPet();RenderDog();RefreshBadge();
             animation.Interval=TimeSpan.FromMilliseconds(40);animation.Tick+=(s,e)=>RenderDog();
@@ -128,7 +134,7 @@ namespace ShibaPeek {
             Closing+=(s,e)=>{
                 closed=true;animation.Stop();poll.Stop();CancelStatusRead();
                 if(GameOpen) StopDesktopGame();
-                Save();
+                SaveCompletions(); Save();
             };
             Closed+=(s,e)=>{if(tray!=null)tray.Dispose();SystemParameters.StaticPropertyChanged-=ScreenChanged;};
             SystemParameters.StaticPropertyChanged+=ScreenChanged;
@@ -240,7 +246,8 @@ namespace ShibaPeek {
             taskStatusEnabled=enabled;
             poll.Stop();CancelStatusRead();
             questionCache=new Activity.QuestionCache();
-            activity=new Activity();
+            latestRead=new Activity();
+            if (enabled) LoadCompletions(); else activity=new Activity();
             if(card!=null) card.Close();
             RefreshBadge();Save();
             if(enabled && IsLoaded) { poll.Start();Refresh(); }
@@ -265,28 +272,67 @@ namespace ShibaPeek {
                             if(!ReferenceEquals(statusRead,read)) return;
                             statusRead=null;polling=false;
                             if(next==null || closed || generation!=statusGeneration || !taskStatusEnabled) return;
-                            activity=next;RefreshBadge();if(card!=null)ShowRows();
+                            ApplyStatusSnapshot(next);
                         }).Task.ConfigureAwait(false);
                     } catch(OperationCanceledException) when(ui.HasShutdownStarted || ui.HasShutdownFinished) { }
                 }
             }
         }
+        void LoadCompletions() {
+            if (completions == null) {
+                // A custom CODEX_HOME is a separate set of chats and acknowledgements.
+                using (var hash = System.Security.Cryptography.SHA256.Create()) {
+                    var path = Path.GetFullPath(home).TrimEnd(Path.DirectorySeparatorChar).ToUpperInvariant();
+                    completionKey = "completionRemindersV1_" + BitConverter.ToString(hash.ComputeHash(System.Text.Encoding.UTF8.GetBytes(path))).Replace("-", "");
+                }
+                string saved = null;
+                using (var key=Registry.CurrentUser.OpenSubKey(Prefs)) if (key!=null) saved=key.GetValue(completionKey) as string;
+                completions=CompletionLedger.Restore(saved);
+            }
+            activity=completions.Display(latestRead);
+        }
+        void SaveCompletions() {
+            if (!completionSavePending) return;
+            try {
+                using(var key=Registry.CurrentUser.CreateSubKey(Prefs)) key.SetValue(completionKey,completions.Serialize(),RegistryValueKind.String);
+                completionSavePending=false;
+            } catch(Exception e) when (e is IOException || e is UnauthorizedAccessException || e is System.Security.SecurityException) {
+                // Keep the in-memory receipt and retry on the next poll or shutdown.
+            }
+        }
+        void ApplyStatusSnapshot(Activity next) {
+            latestRead=next;
+            completionSavePending |= completions.Observe(next,DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+            SaveCompletions();
+            activity=completions.Display(next);
+            RefreshBadge();
+            if (card!=null) ShowRows();
+        }
+        void ClearCompletionReminders() {
+            if (!taskStatusEnabled || completions==null || !completions.Clear()) return;
+            completionSavePending=true;
+            SaveCompletions();
+            activity=completions.Display(latestRead);
+            RefreshBadge();
+            if (card!=null) ShowRows();
+        }
         void RefreshBadge() {
             int count = activity.Attention;
             bool working = activity.Entries.Any(entry => entry.State == State.Running);
-            bool done = count == 0 && !working && activity.Entries.Any(entry => entry.State == State.Done);
-            tasksActive = taskStatusEnabled && activity.Entries.Count > 0;
+            bool done = count == 0 && activity.Entries.Any(entry => entry.State == State.Done);
+            // A retained receipt is a visual reminder; live Codex work still drives pet behavior.
+            tasksActive = taskStatusEnabled && (latestRead.Entries.Count > 0 || count > 0 || working);
             if (!taskStatusEnabled) sign.Text = "";
             else if (count > 0) sign.Text = count > 99 ? "99+" : count.ToString();
-            else if (working) sign.Text = "···";
             else if (done) sign.Text = "✓";
+            else if (working) sign.Text = "···";
             else sign.Text = activity.Connected ? "" : "–";
             bubble.Background = count > 0 ? Brushes.Sienna : done ? Brushes.ForestGreen : Brushes.White;
             sign.Foreground = count > 0 || done ? Brushes.White : Brushes.DimGray;
             bubble.Visibility = sign.Text.Length == 0 ? Visibility.Hidden : Visibility.Visible;
             if (tray!=null) {
                 string message = !taskStatusEnabled ? "柴犬桌宠" : count > 0 ? count+" 个聊天需要你" :
-                    working ? "Codex 正在工作" : done ? "Codex 任务已完成" : activity.Connected ? "已连接 Codex" : "正在连接 Codex";
+                    done ? "Codex 任务已完成" : working ? "Codex 正在工作" : activity.Connected ? "已连接 Codex" : "正在连接 Codex";
                 tray.Update(sign.Text,message);
             }
             LayoutPet();
@@ -300,12 +346,17 @@ namespace ShibaPeek {
             System.Windows.Automation.AutomationProperties.SetName(collapse,"收起任务");
             collapse.Click+=(s,e)=>card?.Close();
             DockPanel.SetDock(collapse,System.Windows.Controls.Dock.Right);header.Children.Add(collapse);
+            clearCompletionButton=new Button { Content="清除完成提醒", Padding=new Thickness(5,2,5,2), Margin=new Thickness(0,0,6,0) };
+            clearCompletionButton.Click+=(s,e)=>ClearCompletionReminders();
+            DockPanel.SetDock(clearCompletionButton,System.Windows.Controls.Dock.Right); header.Children.Add(clearCompletionButton);
             header.Children.Add(new TextBlock{Text="Codex 任务",FontWeight=FontWeights.SemiBold,VerticalAlignment=VerticalAlignment.Center});
             DockPanel.SetDock(header,System.Windows.Controls.Dock.Top);panel.Children.Add(header);panel.Children.Add(list);
             card=new Window{Title="Codex · 柴犬任务",Width=320,Height=285,Owner=this,ShowInTaskbar=false,Topmost=true,ResizeMode=ResizeMode.NoResize,
                 WindowStyle=WindowStyle.ToolWindow,Background=Brushes.White,Content=panel};
-            card.Closed+=(s,e)=>{list.Content=null;((Window)s).Content=null;card=null;listKey=null;};ShowRows();PlaceCard();card.Show();}
-        void ShowRows(){string key=(activity.Connected?"1":"0")+string.Join("|",activity.Entries.Select(e=>e.Id.ToString()+e.State+e.Title));if(key==listKey)return;listKey=key;rows.Children.Clear();rows.Margin=new Thickness(12);
+            card.Closed+=(s,e)=>{list.Content=null;((Window)s).Content=null;card=null;clearCompletionButton=null;listKey=null;};ShowRows();PlaceCard();card.Show();}
+        void ShowRows(){
+            if(clearCompletionButton!=null) clearCompletionButton.Visibility=completions!=null && completions.PendingCount>0 ? Visibility.Visible : Visibility.Collapsed;
+            string key=(activity.Connected?"1":"0")+string.Join("|",activity.Entries.Select(e=>e.Id.ToString()+e.State+e.Title));if(key==listKey)return;listKey=key;rows.Children.Clear();rows.Margin=new Thickness(12);
             if(activity.Entries.Count==0)rows.Children.Add(new TextBlock{Text=activity.Connected?"现在很安静":"等待兼容的本机 Codex 数据",TextWrapping=TextWrapping.Wrap});
             foreach(var entry in activity.Entries){string state=entry.State==State.Approval?"需要批准":entry.State==State.Reply?"等你回复":entry.State==State.Review?"需要查看":entry.State==State.Done?"已完成":"进行中";var btn=new Button{Content=new TextBlock{Text=state+"  ·  "+entry.Title,TextWrapping=TextWrapping.Wrap},HorizontalContentAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,0,0,5),Padding=new Thickness(7)};var id=entry.Id;btn.Click+=(s,e)=>{try{Process.Start(new ProcessStartInfo("codex://threads/"+id){UseShellExecute=true});}catch(System.ComponentModel.Win32Exception){MessageBox.Show("请打开 Codex 查看此聊天。","Shiba Peek");}};rows.Children.Add(btn);}
         }

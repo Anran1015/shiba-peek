@@ -88,12 +88,13 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }.store(in: &subscriptions)
     }
 
-    func observeTaskStatus(for pet: PetModel, makeClient: @escaping @MainActor () -> CodexDesktopIPCClient = {
-        CodexDesktopIPCClient(initialTargets: ThreadCatalog.recentTargets(), nativeFallback: true)
-    }) {
+    func observeTaskStatus(for pet: PetModel, makeClient: (@MainActor () -> CodexDesktopIPCClient)? = nil) {
         pet.$taskStatusEnabled.removeDuplicates().sink { [weak self, weak pet] enabled in
             guard let self, let pet else { return }
-            self.configureMonitoring(enabled, pet: pet, makeClient: makeClient)
+            self.configureMonitoring(enabled, pet: pet, makeClient: makeClient ?? {
+                CodexDesktopIPCClient(initialTargets: ThreadCatalog.recentTargets(), nativeFallback: true,
+                                      completedSince: pet.completionTrackingSince)
+            })
         }.store(in: &subscriptions)
     }
 
@@ -104,7 +105,7 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard enabled else { return }
         let monitor = makeClient()
         client = monitor
-        monitor.$activeThreads.assign(to: \.threads, on: pet).store(in: &taskSubscriptions)
+        monitor.$activeThreads.sink { [weak pet] in pet?.receiveTaskSnapshot($0) }.store(in: &taskSubscriptions)
         monitor.$isConnected.assign(to: \.connected, on: pet).store(in: &taskSubscriptions)
         monitor.$status.assign(to: \.connectionText, on: pet).store(in: &taskSubscriptions)
         monitor.$attentionAvailable.assign(to: \.attentionAvailable, on: pet).store(in: &taskSubscriptions)

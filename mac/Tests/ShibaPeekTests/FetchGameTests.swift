@@ -463,7 +463,7 @@ struct FetchGameTests {
     let finished = TestFixtures.activity(id: "done", status: .awaitingReview, startedAt: nil)
     let busy = TestFixtures.activity(id: "busy", status: .running, startedAt: nil)
     let approval = TestFixtures.activity(id: "approve", status: .awaitingApproval, startedAt: nil)
-    for (threads, mood) in [([finished], PetMood.complete), ([finished, busy], .working), ([finished, busy, approval], .attention)] {
+    for (threads, mood) in [([finished], PetMood.complete), ([finished, busy], .complete), ([finished, busy, approval], .attention)] {
       model.threads = threads
       try await waitFor("one native badge shows " + mood.rawValue, game: game) {
         let hosts = game.badge.contentView?.subviews.compactMap { $0 as? NSHostingView<StatusBubble> } ?? []

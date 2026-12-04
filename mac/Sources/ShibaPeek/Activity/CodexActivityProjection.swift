@@ -17,17 +17,44 @@ final class CodexActivityProjection {
     private var revisions: [String: Int] = [:]
     private var pendingUnreadStates: [String: Bool] = [:]
     private var observedTimings: [String: ObservedTurnTiming] = [:]
+    private let completedSince: Date?
+    private var runningTurns: [String:Set<String>] = [:]
+    private var successes: [String:[String:CodexThreadActivity]] = [:]
     private let now: () -> Date
 
-    init(now: @escaping () -> Date = Date.init) {
+    init(completedSince: Date? = nil, now: @escaping () -> Date = Date.init) {
+        self.completedSince = completedSince
         self.now = now
     }
 
     var activities: [CodexThreadActivity] {
-        states
-            .map(projectedActivity)
-            .filter { $0.status != .idle }
-            .sorted(by: Self.precedes)
+        let current = states.map(projectedActivity).filter { row in
+            guard row.status != .idle else { return false }
+            guard row.status == .awaitingReview, let turn = row.completionTurnID else { return true }
+            return successes[row.id]?[turn] == nil
+        }
+        return (current + successes.values.flatMap { $0.values }).sorted(by: Self.precedes)
+    }
+
+    /// IPC supplies the current state; SQLite can recover successful turns missed
+    /// during disconnection or omitted from a compact IPC snapshot.
+    func activities(includingNativeCompletions native: [CodexThreadActivity]) -> [CodexThreadActivity] {
+        let live = activities
+        var known: [String:Set<String>] = [:]
+        for row in live where row.status == .awaitingReview {
+            if let key = row.completionTurnID { known[row.id,default:[]].insert(key) }
+        }
+        let supplemental = native.filter { row in
+            guard row.status == .awaitingReview, let key = row.completionTurnID, known[row.id]?.contains(key) != true else { return false }
+            if let state = states[row.id] {
+                let current = CodexActivityParser.activity(conversationID:row.id,state:state)
+                let turns = CodexActivityParser.turnSummaries(in:state)
+                if let matching = turns.first(where:{ $0.id == key }), matching.status != "completed" { return false }
+                if current.status.requiresAttention, turns.max(by:{ $0.sortKey < $1.sortKey })?.id == key { return false }
+            }
+            return true
+        }
+        return (live + supplemental).sorted(by:Self.precedes)
     }
 
     func apply(
@@ -60,7 +87,9 @@ final class CodexActivityProjection {
             ).status == .needsReview
         }
         let retainedIDs = Set(states.keys)
-        revisions = revisions.filter { retainedIDs.contains($0.key) }
+        // Reconnecting clients negotiate a new stream. Retained unread rows are
+        // display data, not a valid base for patches from the next connection.
+        revisions.removeAll()
         pendingUnreadStates = pendingUnreadStates.filter { $0.value }
         observedTimings = observedTimings.filter {
             retainedIDs.contains($0.key)
@@ -79,6 +108,7 @@ final class CodexActivityProjection {
             return .ignored
         }
 
+        if let prior = revisions[conversationID], revision <= prior { return .ignored }
         switch changeType {
         case "snapshot":
             guard var state = change["conversationState"] as? [String: Any] else {
@@ -96,6 +126,7 @@ final class CodexActivityProjection {
 
         case "patches":
             guard
+                revisions[conversationID] != nil,
                 var state = states[conversationID],
                 let patches = change["patches"] as? [[String: Any]]
             else {
@@ -169,9 +200,10 @@ final class CodexActivityProjection {
             work: activity.work,
             turnStartedAt: activity.turnStartedAt ?? timing.startedAt,
             turnCompletedAt: activity.status == .awaitingReview
-                ? timing.completedAt
+                ? (activity.turnCompletedAt ?? timing.completedAt)
                 : nil,
-            updatedAt: activity.updatedAt
+            updatedAt: activity.updatedAt,
+            completionTurnID: activity.completionTurnID
         )
     }
 
@@ -181,6 +213,8 @@ final class CodexActivityProjection {
             conversationID: conversationID,
             state: state
         )
+
+        observeSuccesses(thread: conversationID, state: state, current: activity)
 
         switch activity.status {
         case .running, .awaitingFeedback, .awaitingApproval:
@@ -207,7 +241,36 @@ final class CodexActivityProjection {
         }
     }
 
+    private func observeSuccesses(thread: String, state: [String:Any], current: CodexThreadActivity) {
+        guard let since = completedSince else { return }
+        let turns = CodexActivityParser.turnSummaries(in:state)
+        let latest = turns.max(by:{ $0.sortKey < $1.sortKey })?.id
+        var running = runningTurns[thread] ?? []
+        var saved = successes[thread] ?? [:]
+        for turn in turns {
+            if turn.status == "inProgress" { running.insert(turn.id); saved[turn.id] = nil; continue }
+            if turn.status != "completed" { running.remove(turn.id); saved[turn.id] = nil; continue }
+            if (current.status == .awaitingApproval || current.status == .awaitingFeedback) && latest == turn.id {
+                saved[turn.id] = nil
+                continue
+            }
+            let observed = running.remove(turn.id) != nil
+            let end = turn.completedAt ?? saved[turn.id]?.turnCompletedAt ?? (observed ? now() : nil)
+            let eligible = (end ?? turn.startedAt ?? .distantPast) >= since
+            let unread = current.status == .awaitingReview && current.completionTurnID == turn.id
+            guard eligible || unread || saved[turn.id] != nil else { continue }
+            saved[turn.id] = .init(id:thread, title:current.title, cwd:current.cwd, status:.awaitingReview,
+                                   work:CodexWorkDetail(kind:.completed,text:"任务已完成，等待查看"),
+                                   turnStartedAt:turn.startedAt ?? saved[turn.id]?.turnStartedAt,
+                                   turnCompletedAt:end, updatedAt:end ?? turn.startedAt, completionTurnID:turn.id)
+        }
+        runningTurns[thread] = running.isEmpty ? nil : running
+        successes[thread] = saved.isEmpty ? nil : saved
+    }
+
     private func remove(conversationID: String) {
+        successes[conversationID] = nil
+        runningTurns[conversationID] = nil
         states.removeValue(forKey: conversationID)
         revisions.removeValue(forKey: conversationID)
         pendingUnreadStates.removeValue(forKey: conversationID)
@@ -234,6 +297,7 @@ final class CodexActivityProjection {
             return lhsUpdatedAt > rhsUpdatedAt
         }
 
-        return lhs.id < rhs.id
+        if lhs.id != rhs.id { return lhs.id < rhs.id }
+        return (lhs.completionTurnID ?? "") < (rhs.completionTurnID ?? "")
     }
 }

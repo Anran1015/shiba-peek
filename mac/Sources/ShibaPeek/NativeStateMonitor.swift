@@ -6,12 +6,21 @@ struct NativeSnapshot {
     let hooksObserved: Bool
 }
 
+/// In-memory cursor, committed only after a complete poll. The owner persists the
+/// initial tracking date, so restarting can recover time spent away from the app.
+final class NativeCompletionScan {
+    var trackingSince: Date?
+    var lastScan: Date?
+    var revisions: [String:Int64] = [:]
+}
+
 actor NativeActivityReader {
     private let questions = QuestionCache()
+    private let completions = NativeCompletionScan()
 
-    func snapshot() -> NativeSnapshot? {
+    func snapshot(completedSince: Date? = nil) -> NativeSnapshot? {
         guard !Task.isCancelled else { return nil }
-        return NativeStateMonitor.read(questions: questions)
+        return NativeStateMonitor.read(questions: questions, completedSince: completedSince, scan: completions)
     }
 }
 
@@ -23,28 +32,46 @@ enum NativeStateMonitor {
         ProcessInfo.processInfo.environment["CODEX_HOME"].map { URL(fileURLWithPath: $0) }
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex")
     }
-    static func read(home: URL = codexHome, questions: QuestionCache = QuestionCache()) -> NativeSnapshot? {
+    static func read(home: URL = codexHome, questions: QuestionCache = QuestionCache(), completedSince: Date? = nil,
+                     scan: NativeCompletionScan? = nil, now: Date = Date()) -> NativeSnapshot? {
         guard let catalog = ReadOnlyDB(home.appendingPathComponent("state_5.sqlite")),
               let history = ReadOnlyDB(home.appendingPathComponent("thread_history_1.sqlite")) else { return nil }
         let hasRollout = catalog.rows("SELECT rollout_path FROM threads LIMIT 0") != nil && history.rows("SELECT rollout_byte_offset FROM thread_turns LIMIT 0") != nil
         let pathColumn = hasRollout ? "rollout_path" : "NULL"
         // Newer catalogs keep the user-visible name separately from the initial title.
         let nameColumn = catalog.rows("SELECT name FROM threads LIMIT 0") == nil ? "NULL" : "name"
-        let rows = catalog.rows("SELECT id,title,cwd," + pathColumn + "," + nameColumn + " FROM threads WHERE archived=0 AND attached_thread_parent_id IS NULL AND (agent_path IS NULL OR agent_path='') ORDER BY updated_at DESC LIMIT 500")
-        guard let rows else { return nil }
+        let select = "SELECT id,title,cwd," + pathColumn + "," + nameColumn + " FROM threads"
+        let eligible = "archived=0 AND attached_thread_parent_id IS NULL AND (agent_path IS NULL OR agent_path='')"
+        guard var rows = catalog.rows(select + " WHERE " + eligible + " ORDER BY updated_at DESC LIMIT 500") else { return nil }
+        let unread = unreadIDs(home: home)
+        let extraUnread = unread.subtracting(rows.compactMap { $0[0] })
+        func metadata(for ids: Set<String>) -> [[String?]]? {
+            let keys = ids.filter { UUID(uuidString:$0) != nil }.sorted()
+            var found: [[String?]] = []
+            for i in stride(from:0,to:keys.count,by:400) {
+                let batch = Array(keys[i..<min(i+400,keys.count)])
+                let slots = Array(repeating:"?",count:batch.count).joined(separator:",")
+                guard let extra = catalog.rows(select + " WHERE " + eligible + " AND id IN (" + slots + ")",bindings:batch) else { return nil }
+                found += extra
+            }
+            return found
+        }
+        guard let unreadRows = metadata(for:extraUnread) else { return nil }
+        rows += unreadRows
         questions.retain(threads: Set(rows.compactMap { $0[0] }))
-        let hasItems = history.rows("SELECT turn_id FROM thread_turns LIMIT 0") != nil && history.rows("SELECT item_json FROM thread_items LIMIT 0") != nil
+        let hasTurnID = history.rows("SELECT turn_id FROM thread_turns LIMIT 0") != nil
+        let hasItems = hasTurnID && history.rows("SELECT item_json FROM thread_items LIMIT 0") != nil
         let hasRevision = hasItems && history.rows("SELECT next_rollout_ordinal FROM thread_history_projection_state LIMIT 0") != nil
-        let turnID = hasItems ? "turn_id" : "NULL"
+        let turnID = hasTurnID ? "turn_id" : "NULL"
         let revision = hasRevision ? "(SELECT next_rollout_ordinal FROM thread_history_projection_state WHERE thread_id=?1)" : "NULL"
         let offset = hasRollout ? "rollout_byte_offset" : "NULL"
-        let latest = "SELECT status,started_at,completed_at," + turnID + "," + revision + "," + offset + " FROM thread_turns WHERE thread_id=?1 ORDER BY rollout_ordinal DESC LIMIT 1"
-        let unread = unreadIDs(home: home)
+        let latest = "SELECT status,started_at,completed_at," + turnID + "," + revision + "," + offset + ",rollout_ordinal FROM thread_turns WHERE thread_id=?1 ORDER BY rollout_ordinal DESC LIMIT 1"
         let eventDir = home.appendingPathComponent("shiba-peek/events", isDirectory: true)
         let eventFiles = (try? FileManager.default.contentsOfDirectory(at: eventDir, includingPropertiesForKeys: nil)) ?? []
         let hooksObserved = eventFiles.contains { $0.pathExtension == "json" }
         var result: [CodexThreadActivity] = []
         var active: Set<String> = []
+        var latestHandled: [String:String] = [:]
         for row in rows {
             guard row.count >= 3, let id = row[0], UUID(uuidString: id) != nil,
                   let turn = history.rows(latest, bindings: [id])?.first,
@@ -55,11 +82,11 @@ enum NativeStateMonitor {
             switch rawStatus {
             case "inProgress": status = .running
             case "completed": status = unread.contains(id) ? .awaitingReview : .idle
-            case "failed", "interrupted": status = unread.contains(id) ? .needsReview : .idle
+            case "failed", "interrupted", "canceled", "cancelled": status = unread.contains(id) ? .needsReview : .idle
             default: continue
             }
             let questionState: HistoryQuestions
-            if let turnID = turn[3], rawStatus == "inProgress" || rawStatus == "completed" {
+            if hasItems, let turnID = turn[3], rawStatus == "inProgress" || rawStatus == "completed" {
                 questionState = questions.read(thread: id, turn: turnID, revision: turn[4], from: history)
             } else { questionState = HistoryQuestions() }
             var tools = TurnRequests()
@@ -88,8 +115,74 @@ enum NativeStateMonitor {
             }
             if needsApproval { status = .awaitingApproval }
             guard status != .idle else { continue }
+            let key = turn[3] ?? "ordinal:" + (turn[6] ?? "")
+            // A completed turn may still hold an unanswered form. Publish only its
+            // actionable state until the form resolves, even if its read flag changes.
+            latestHandled[id] = key
             result.append(.init(id: id, title: CodexThreadActivity.displayTitle(name: row[4], title: row[1]), cwd: row[2], status: status,
-                                work: nil, turnStartedAt: started, turnCompletedAt: completed, updatedAt: completed ?? started))
+                                work: nil, turnStartedAt: started, turnCompletedAt: completed, updatedAt: completed ?? started,
+                                completionTurnID: status == .awaitingReview ? key : nil))
+        }
+        if let since = completedSince {
+            // A newer running turn or an immediate mark-as-read must not obscure a
+            // successful turn. Query successes directly rather than toggling unread.
+            // Legacy histories store whole seconds; keep the boundary second for deduplication.
+            let asks = hasItems ? """
+                EXISTS (SELECT 1 FROM thread_items i WHERE i.thread_id=t.thread_id AND i.turn_id=t.turn_id
+                    AND i.item_type='agentMessage' AND json_valid(i.item_json)
+                    AND json_array_length(i.item_json,'$.questions')>0)
+                """ : "0"
+            // Sample projection watermarks before events, avoiding a race where an
+            // event arrives between the event query and a later high-water read.
+            let canReadDeltas = scan != nil && history.rows("SELECT rollout_end_ordinal FROM thread_turns LIMIT 0") != nil
+            let ordinalRows = canReadDeltas ? history.rows("SELECT thread_id,next_rollout_ordinal FROM thread_history_projection_state") : nil
+            let revisions: [String:Int64] = Dictionary(uniqueKeysWithValues: (ordinalRows ?? []).compactMap { row in
+                guard let id = row[0], let rev = row[1].flatMap(Int64.init) else { return nil }
+                return (id,rev)
+            })
+            let last = scan?.trackingSince == since ? scan?.lastScan : nil
+            let lower = last.map { $0 <= now ? max(since,$0.addingTimeInterval(-120)) : since } ?? since
+            let sql = """
+                SELECT thread_id,\(turnID),started_at,completed_at,rollout_ordinal,\(asks) FROM thread_turns t
+                WHERE status='completed' AND COALESCE(completed_at,started_at)>0 AND (
+                    (COALESCE(completed_at,started_at)<100000000000 AND COALESCE(completed_at,started_at)>=CAST(? AS REAL)) OR
+                    (COALESCE(completed_at,started_at)>=100000000000 AND COALESCE(completed_at,started_at)>=CAST(? AS REAL)))
+                """
+            func bindings(_ date: Date) -> [String] {
+                [String(floor(date.timeIntervalSince1970)),String(ceil(date.timeIntervalSince1970*1000))]
+            }
+            guard var successes = history.rows(sql,bindings:bindings(lower)) else { return nil }
+            if last != nil, let scan, ordinalRows != nil {
+                for (id, next) in revisions where scan.revisions[id] != next {
+                    let old = scan.revisions[id] ?? 0
+                    // Rebuilt and newly discovered projections start at ordinal zero.
+                    let threshold = next < old ? 0 : old
+                    let delta = sql + " AND thread_id=? AND rollout_end_ordinal>=CAST(? AS INTEGER)"
+                    guard let late = history.rows(delta,bindings:bindings(since)+[id,String(threshold)]) else { return nil }
+                    successes += late
+                }
+            }
+            var catalogByID = Dictionary(uniqueKeysWithValues: rows.compactMap { row in row[0].map { ($0,row) } })
+            // Offline intervals can contain more than the live catalog's 500 recent chats.
+            let missing = Set(successes.compactMap { $0[0] }).subtracting(catalogByID.keys)
+            guard let extra = metadata(for:missing) else { return nil }
+            for row in extra { if let id = row[0] { catalogByID[id] = row } }
+            var emitted: [String:Set<String>] = [:]
+            for turn in successes {
+                guard let id = turn[0], UUID(uuidString:id) != nil, let row = catalogByID[id] else { continue }
+                let key = turn[1] ?? "ordinal:" + (turn[4] ?? "")
+                guard latestHandled[id] != key, emitted[id,default:[]].insert(key).inserted else { continue }
+                if turn[5] == "1", let actualID = turn[1] {
+                    guard let info = HistoryQuestions.read(thread:id,turn:actualID,from:history), info.pending.isEmpty else { continue }
+                }
+                let end = date(turn[3])
+                result.append(.init(id:id, title:CodexThreadActivity.displayTitle(name:row[4], title:row[1]), cwd:row[2],
+                                    status:.awaitingReview, work:nil, turnStartedAt:date(turn[2]), turnCompletedAt:end,
+                                    updatedAt:end, completionTurnID:key))
+            }
+            scan?.trackingSince = since
+            scan?.lastScan = now
+            scan?.revisions = revisions
         }
         questions.activeTools.retain(active:active)
         result.sort {

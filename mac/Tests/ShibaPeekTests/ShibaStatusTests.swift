@@ -24,7 +24,7 @@ struct ShibaStatusTests {
         let input = TestFixtures.activity(id: "reply", status: .awaitingFeedback, startedAt: nil)
         for order in [[finished, running], [running, finished]] {
             model.threads = order
-            #expect(model.mood == .working && model.taskBadge.menuSuffix == " ···")
+            #expect(model.mood == .complete && model.taskBadge.menuSuffix == " ✓")
             #expect(model.displayThreads.contains { $0.id == finished.id })
             model.threads += [approval, input]
             #expect(model.mood == .attention && model.taskBadge.menuSuffix == " 2")
@@ -47,6 +47,6 @@ struct ShibaStatusTests {
         model.threads.removeLast()
         #expect(model.mood == .complete)
         model.connected = false
-        #expect(model.mood == .disconnected)
+        #expect(model.mood == .complete)
     }
 }

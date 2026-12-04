@@ -19,6 +19,7 @@ nonisolated enum CodexActivityParser {
         let hasApproval = flags.contains("waitingOnApproval") || requests.contains(where: isApprovalRequest)
         let hasFeedback = flags.contains("waitingOnUserInput") || (!requests.isEmpty && !hasApproval)
 
+        let latest = turnSummaries(in: state).max(by: { $0.sortKey < $1.sortKey })
         let status: CodexActivityStatus
         if hasApproval {
             status = .awaitingApproval
@@ -27,11 +28,11 @@ nonisolated enum CodexActivityParser {
         } else if isRunning(state: state, requests: requests) {
             status = .running
         } else if state["hasUnreadTurn"] as? Bool == true {
-            let latest = turns(in: state).max {
-                milliseconds($0["turnStartedAtMs"]) < milliseconds($1["turnStartedAtMs"])
-            }?["status"] as? String
-            status = ["failed", "interrupted", "cancelled", "canceled"].contains(latest ?? "")
-                ? .needsReview : .awaitingReview
+            switch latest?.status {
+            case "completed", nil: status = .awaitingReview // Legacy broadcasts can contain just the unread flag.
+            case "failed", "interrupted", "cancelled", "canceled": status = .needsReview
+            default: status = .idle
+            }
         } else {
             status = .idle
         }
@@ -50,11 +51,10 @@ nonisolated enum CodexActivityParser {
                 hasApproval: hasApproval,
                 hasFeedback: hasFeedback
             ),
-            turnStartedAt: date(
-                fromMilliseconds: activeTurn?["turnStartedAtMs"]
-            ),
-            turnCompletedAt: nil,
-            updatedAt: date(fromMilliseconds: state["updatedAt"])
+            turnStartedAt: status == .awaitingReview ? latest?.startedAt : date(fromMilliseconds: activeTurn?["turnStartedAtMs"]),
+            turnCompletedAt: status == .awaitingReview ? latest?.completedAt : nil,
+            updatedAt: date(fromMilliseconds: state["updatedAt"]),
+            completionTurnID: status == .awaitingReview && latest?.status == "completed" ? latest?.id : nil
         )
     }
 
@@ -357,18 +357,35 @@ nonisolated enum CodexActivityParser {
             }
     }
 
-    private static func turns(
-        in state: [String: Any]
-    ) -> [[String: Any]] {
-        guard
-            let turnHistory = state["turnHistory"] as? [String: Any],
-            let history = turnHistory["history"] as? [String: Any],
-            let entities = history["entitiesByKey"] as? [String: Any]
-        else {
-            return []
-        }
+    struct TurnSummary {
+        let id: String
+        let status: String
+        let startedAt: Date?
+        let completedAt: Date?
+        // Old snapshots sometimes omit start times, especially for finished turns.
+        var sortKey: (Date, String) { (startedAt ?? completedAt ?? .distantPast, id) }
+    }
 
-        return entities.values.compactMap { $0 as? [String: Any] }
+    static func turnSummaries(in state: [String: Any]) -> [TurnSummary] {
+        entities(in: state).compactMap { key, turn in
+            guard let status = turn["status"] as? String else { return nil }
+            let id = (turn["turnId"] as? String) ?? (turn["id"] as? String) ?? key
+            guard !id.isEmpty else { return nil }
+            return TurnSummary(id: id, status: status,
+                               startedAt: date(fromMilliseconds: turn["turnStartedAtMs"]),
+                               completedAt: date(fromMilliseconds: turn["turnCompletedAtMs"] ?? turn["completedAtMs"] ?? turn["turnEndedAtMs"]))
+        }
+    }
+
+    private static func entities(in state: [String:Any]) -> [String:[String:Any]] {
+        guard let turnHistory = state["turnHistory"] as? [String: Any],
+              let history = turnHistory["history"] as? [String: Any],
+              let entities = history["entitiesByKey"] as? [String: Any] else { return [:] }
+        return entities.compactMapValues { $0 as? [String:Any] }
+    }
+
+    private static func turns(in state: [String:Any]) -> [[String:Any]] {
+        Array(entities(in: state).values)
     }
 
     private static func summarized(_ rawValue: String) -> String? {

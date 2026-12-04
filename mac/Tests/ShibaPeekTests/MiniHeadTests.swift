@@ -22,8 +22,8 @@ struct MiniHeadTests {
         try await Task.sleep(for: .milliseconds(100))
         host.layoutSubtreeIfNeeded()
 
-        func button(in view: NSView) -> CardCollapseButton? {
-            if let match = view as? CardCollapseButton { return match }
+        func button(in view: NSView) -> CardActionButton? {
+            if let match = view as? CardActionButton, match.accessibilityLabel() == "收起任务卡片" { return match }
             return view.subviews.lazy.compactMap { button(in: $0) }.first
         }
         let minus = try #require(button(in: host))

@@ -17,7 +17,8 @@ final class CodexDesktopIPCClient: ObservableObject {
     private let nativeReader = NativeActivityReader()
 
     private let session: DesktopIPCSession
-    private let projection = CodexActivityProjection()
+    private let projection: CodexActivityProjection
+    private let completedSince: Date?
     private var subscriptions = DesktopIPCSubscriptionRegistry()
 
     init(
@@ -25,8 +26,11 @@ final class CodexDesktopIPCClient: ObservableObject {
         transport: (any DesktopIPCTransporting)? = nil,
         reconnectDelay: Duration = .seconds(1),
         initialTargets: [DesktopIPCFollowTarget] = [],
-        nativeFallback: Bool = false
+        nativeFallback: Bool = false,
+        completedSince: Date? = nil
     ) {
+        self.completedSince = completedSince
+        projection = CodexActivityProjection(completedSince:completedSince)
         let resolvedTransport: any DesktopIPCTransporting =
             transport ?? DesktopIPCTransport()
         session = DesktopIPCSession(
@@ -138,23 +142,28 @@ final class CodexDesktopIPCClient: ObservableObject {
     }
 
     private func publishActivities() {
-        activeThreads = projection.activities
+        if completedSince != nil, let nativeSnapshot {
+            activeThreads = projection.activities(includingNativeCompletions:nativeSnapshot.threads)
+        } else { activeThreads = projection.activities }
     }
 
     private func pollNative() {
-        guard !stopped, !ipcConnected, !polling else { return }
+        guard !stopped, !polling, !ipcConnected || completedSince != nil else { return }
         let running = !NSRunningApplication.runningApplications(withBundleIdentifier: "com.openai.codex").isEmpty
         guard running else {
-            nativeSnapshot = nil; isConnected = false; activeThreads = []; status = "等待 Codex"; return
+            nativeSnapshot = nil
+            if ipcConnected { return }
+            isConnected = false; activeThreads = []; status = "等待 Codex"; return
         }
         polling = true
-        nativeRead = Task { [weak self, nativeReader] in
+        nativeRead = Task { [weak self, nativeReader, completedSince] in
             guard !Task.isCancelled else { return }
-            let snapshot = await nativeReader.snapshot()
+            let snapshot = await nativeReader.snapshot(completedSince:completedSince)
             guard let self else { return }
             self.polling = false
-            guard !self.stopped, !self.ipcConnected else { return }
+            guard !self.stopped else { return }
             self.nativeSnapshot = snapshot
+            if self.ipcConnected { self.publishActivities(); return }
             if snapshot == nil {
                 self.isConnected = false
                 self.activeThreads = []

@@ -2,34 +2,35 @@ import AppKit
 import SwiftUI
 
 /// A floating panel is never key. Accept its first click across the entire button.
-struct CollapseControl: NSViewRepresentable {
+struct CardActionControl: NSViewRepresentable {
+    let label: String
     let onPress: () -> Void
 
-    func makeNSView(context: Context) -> CardCollapseButton {
-        let button = CardCollapseButton(frame: .zero)
+    func makeNSView(context: Context) -> CardActionButton {
+        let button = CardActionButton(frame: .zero)
         button.title = ""
         button.isBordered = false
         button.isTransparent = true
-        button.setAccessibilityLabel("收起任务卡片")
-        button.toolTip = "收起任务卡片"
+        button.setAccessibilityLabel(label)
+        button.toolTip = label
         button.target = button
-        button.action = #selector(CardCollapseButton.collapse)
+        button.action = #selector(CardActionButton.performAction)
         button.onPress = onPress
         return button
     }
 
-    func updateNSView(_ button: CardCollapseButton, context: Context) {
+    func updateNSView(_ button: CardActionButton, context: Context) {
         button.onPress = onPress
     }
 
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView: CardCollapseButton, context: Context) -> CGSize? {
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: CardActionButton, context: Context) -> CGSize? {
         proposal.replacingUnspecifiedDimensions(by: CGSize(width: 32, height: 28))
     }
 }
 
-final class CardCollapseButton: NSButton {
+final class CardActionButton: NSButton {
     var onPress: (() -> Void)?
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override var needsPanelToBecomeKey: Bool { false }
-    @objc func collapse() { onPress?() }
+    @objc func performAction() { onPress?() }
 }

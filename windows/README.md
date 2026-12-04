@@ -13,7 +13,7 @@ Right-click the Shiba or open its paw icon in the system tray. Choose a black an
 | 自己玩球 | Taps the ball back and forth for one or two rounds, then lies down. Grab the rolling ball to start a throw in the same gesture. |
 | 打个盹 | Settles down to sleep. Click the dog or choose 趴下休息 to wake it. |
 
-Turn on **显示 Codex 任务状态** to see replies, approvals, running chats and completed work on this computer. Click the bubble to open the task list. To include command approval events, follow the [optional hook instructions](APPROVAL-HOOKS.md). Turn on **提醒我有新版本** to hear about new releases. Both settings start off.
+Turn on **显示 Codex 任务状态** to see replies, approvals, running chats and completed work on this computer. Click the bubble to open the task list. A reply, approval or failure takes priority. The green check for a completed chat stays above running work until you select **清除完成提醒** in the task list. Reading the chat, closing the list or restarting the pet preserves it. To include command approval events, follow the [optional hook instructions](APPROVAL-HOOKS.md). Turn on **提醒我有新版本** to hear about new releases. Both settings start off.
 
 ## 中文
 
@@ -24,3 +24,5 @@ Turn on **显示 Codex 任务状态** to see replies, approvals, running chats a
 选「接球」，按住前爪旁的球拖动，松手即可扔出。选「自己玩球」，狗会用前爪把球拨出去，绕回来再拨，玩一两个来回后趴下。抓住滚动中的球就可以接手投掷。安静趴着时也可能自己玩球或打盹。点睡着的狗可以叫醒它。
 
 「显示 Codex 任务状态」和「提醒我有新版本」默认关闭。开启任务状态后，点气泡可以查看任务，选择聊天可在 Codex 打开。命令审批提醒请见[可选钩子说明](APPROVAL-HOOKS.md)。
+
+绿色完成提醒按聊天合并。等待回复、批准或查看异常时优先显示数字；有完成提醒时优先显示绿勾。打开或收起任务卡、阅读聊天或重启桌宠都保留提醒。点任务卡中的 **清除完成提醒** 会清掉当前这批，同一聊天之后成功完成的新轮次还会提醒。

@@ -15,10 +15,10 @@ struct PetTaskBadge: Equatable {
         let pending = threads.filter { $0.status.requiresAttention }.count
         if !enabled { mood = .idle }
         else if let demo { mood = demo }
-        else if !connected { mood = .disconnected }
-        else if pending > 0 { mood = .attention }
-        else if threads.contains(where: { $0.status == .running }) { mood = .working }
+        else if connected && pending > 0 { mood = .attention }
         else if threads.contains(where: { $0.status == .awaitingReview }) { mood = .complete }
+        else if !connected { mood = .disconnected }
+        else if threads.contains(where: { $0.status == .running }) { mood = .working }
         else { mood = .idle }
         number = mood == .attention ? (demo == .attention ? 3 : pending) : 0
     }
@@ -48,6 +48,10 @@ struct HoverBlink {
 @MainActor
 final class PetModel: ObservableObject {
     @Published var threads: [CodexThreadActivity] = []
+    private var completionInbox: CompletionInbox
+    private var liveThreads: [CodexThreadActivity] = []
+    private(set) var completionTrackingSince: Date
+
     @Published private(set) var roaming = false
     @Published private(set) var rimBlend: RimBlend?
     @Published private(set) var ledgeFrame: Int?
@@ -120,12 +124,18 @@ final class PetModel: ObservableObject {
     init(preferences: UserDefaults? = .standard, taskStatusEnabled: Bool? = nil) {
         self.preferences = preferences
         self.taskStatusEnabled = taskStatusEnabled ?? (preferences?.bool(forKey: "showCodexTaskStatus") == true)
+        self.completionInbox = CompletionInbox.load(from: preferences)
+        self.completionTrackingSince = (preferences?.object(forKey: "petCompletionTrackingSince") as? Date) ?? Date()
         self.coat = PetCoat(rawValue: preferences?.string(forKey: "petCoat") ?? "") ?? .black
         let savedScale = preferences?.object(forKey: "petScale") as? Double ?? Self.defaultScale
         self.scale = Self.boundedScale(savedScale)
         self.presentation = preferences?.bool(forKey: "staysOnDesktop") == true ? .desktop : .docked
         self.roaming = self.presentation == .desktop && preferences?.bool(forKey: "petRoaming") == true
         if let saved = preferences?.string(forKey: "edge"), let e = Edge(rawValue: saved) { edge = e }
+        if self.taskStatusEnabled {
+            preferences?.set(completionTrackingSince, forKey: "petCompletionTrackingSince")
+            threads = completionInbox.rows(with: [])
+        }
         if roaming {
             walkFacesRight = preferences?.object(forKey: "petRoamingHeadingRight") as? Bool ?? (edge == .left)
         }
@@ -140,13 +150,37 @@ final class PetModel: ObservableObject {
         if !enabled {
             closeTasks()
             demo = nil
+            liveThreads = []
             threads = []
             connected = false
             attentionAvailable = false
             connectionText = "连接 Codex…"
         }
+        if enabled {
+            completionTrackingSince = Date()
+            preferences?.set(completionTrackingSince, forKey: "petCompletionTrackingSince")
+            threads = completionInbox.rows(with: [])
+        }
         preferences?.set(enabled, forKey: "showCodexTaskStatus")
         taskStatusEnabled = enabled
+    }
+
+    func receiveTaskSnapshot(_ activities: [CodexThreadActivity]) {
+        guard taskStatusEnabled else { return }
+        var changed = false
+        for row in activities where row.status == .awaitingReview {
+            if completionInbox.record(row) { changed = true }
+        }
+        if changed { completionInbox.save(to: preferences) }
+        liveThreads = activities.filter { $0.status != .awaitingReview }
+        let rows = completionInbox.rows(with: liveThreads)
+        if threads != rows { threads = rows }
+    }
+
+    func dismissCompletions(_ displayed: [CodexThreadActivity]) {
+        guard taskStatusEnabled, demo == nil, completionInbox.dismiss(displayed) else { return }
+        completionInbox.save(to: preferences)
+        threads = completionInbox.rows(with: liveThreads)
     }
 
     func touchPet(at now: TimeInterval = ProcessInfo.processInfo.systemUptime) {

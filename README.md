@@ -54,7 +54,7 @@ Choose **Watch → Custom → Releases** on GitHub, or subscribe to [commits on 
 Both apps start as standalone pets. To see work updates, right-click your Shiba or open the paw menu and turn on Codex task status.
 
 - A number bubble shows how many chats need a reply, approval, or review.
-- Three dots mean at least one chat is still running. Once all work has stopped, a green check means there is a completed result to read.
+- A green check means a chat finished, even while others are running. Open the task card and choose **清除完成提醒** to dismiss the completed results. Three dots return if work is still in progress.
 - Click the bubble to see the task list, then select a chat to open it in Codex.
 
 Task status is read on your computer. Optional command approval alerts are described in the [Mac guide](mac/README.md) and [Windows guide](windows/README.md).

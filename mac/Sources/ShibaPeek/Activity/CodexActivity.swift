@@ -60,4 +60,5 @@ nonisolated struct CodexThreadActivity: Identifiable, Equatable {
     let turnStartedAt: Date?
     let turnCompletedAt: Date?
     let updatedAt: Date?
+    var completionTurnID: String? = nil
 }

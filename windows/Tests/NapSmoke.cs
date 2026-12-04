@@ -59,6 +59,40 @@ internal static class NapSmoke {
         Call(window, "RefreshBadge");
     }
 
+    static void CheckCompletionButton(Window window, Assembly app, Func<Window> newPet) {
+        object snapshot = Activator.CreateInstance(app.GetType("ShibaPeek.Activity"),true);
+        snapshot.GetType().GetField("Connected").SetValue(snapshot,true);
+        var worker = Activator.CreateInstance(app.GetType("ShibaPeek.Entry"),true);
+        worker.GetType().GetField("Id").SetValue(worker,Guid.NewGuid());
+        worker.GetType().GetField("Title").SetValue(worker,"Running fixture");
+        var status = worker.GetType().GetField("State"); status.SetValue(worker,Enum.Parse(status.FieldType,"Running"));
+        ((IList)Field(snapshot,"Entries")).Add(worker);
+        object sample = Activator.CreateInstance(app.GetType("ShibaPeek.CompletionSample"),true);
+        var turn = Activator.CreateInstance(app.GetType("ShibaPeek.CompletionTurn"),true);
+        turn.GetType().GetField("Id").SetValue(turn,"first-turn"); turn.GetType().GetField("Ordinal").SetValue(turn,1L);
+        sample.GetType().GetField("Title").SetValue(sample,"Completed fixture");
+        sample.GetType().GetField("Turn").SetValue(sample,turn);
+        sample.GetType().GetField("CurrentUnread").SetValue(sample,true);
+        ((IDictionary)Field(snapshot,"CompletionSamples")).Add(Guid.NewGuid(),sample);
+        Call(window,"ApplyStatusSnapshot",snapshot);
+        var sign = (TextBlock)Field(window,"sign");
+        Check(sign.Text=="✓","Green completion outranks simultaneous running work");
+        Call(window,"OpenCard");
+        ((Window)Field(window,"card")).Close();
+        Check(sign.Text=="✓","Closing the task card preserves completion");
+        var restored=newPet();
+        try { Check(((TextBlock)Field(restored,"sign")).Text=="✓","Pending completion restored for the same preferences and Codex home"); }
+        finally { restored.Close(); }
+        Call(window,"OpenCard");
+        var clear=(Button)Field(window,"clearCompletionButton");
+        Check(clear.IsVisible && Equals(clear.Content,"清除完成提醒"),"Explicit clear button is reachable in the task card");
+        clear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent,clear));
+        Check(sign.Text=="···" && clear.Visibility==Visibility.Collapsed,"Clear reveals the running state");
+        Call(window,"ApplyStatusSnapshot",snapshot);
+        Check(sign.Text=="···","A poll cannot restore a cleared completion");
+        ((Window)Field(window,"card")).Close();
+    }
+
     static int Frame(Window window) {
         var nap = Field(window, "nap");
         return (int)nap.GetType().GetProperty("Frame").GetValue(nap);
@@ -179,7 +213,7 @@ internal static class NapSmoke {
                 var modes = window.ContextMenu.Items.OfType<MenuItem>().Where(i => i.Tag != null && i.Tag.GetType().IsEnum).ToArray();
                 Check(modes.Select(i=>(string)i.Header).SequenceEqual(new[]{"一边儿去","趴下休息","找自由","接球","自己玩球","打个盹"}) &&
                     modes.Count(i => i.IsChecked)==1 && Equals(modes.Single(i=>i.IsChecked).Header,"打个盹"),"Six shared modes; only nap selected");
-                Check(Frame(window)>0 && sign.Text=="···", "Start nap while working");
+                Check(Frame(window)>0 && sign.Text=="✓", "Completion badge outranks concurrent running work during nap");
                 WaitFor(window, () => Frame(window)==8, "Eyes did not close");
                 var image = (CroppedBitmap)((Image)Field(window,"fur")).Source;
                 string prefix = coat=="黑柴" ? "" : coat=="白柴" ? "white-" : "golden-";
@@ -227,6 +261,7 @@ internal static class NapSmoke {
             Check((int)timer.GetType().GetProperty("Frame").GetValue(timer)==0,"Busy automatic nap");
             Call(timer,"Advance",360002d,true,false,false);
             Check((int)timer.GetType().GetProperty("Frame").GetValue(timer)==8,"Quiet automatic nap with reduced motion");
+            CheckCompletionButton(window,app,newPet);
             Tasks(window,app,"Approval","Running","Done");
             Check(sign.Text=="1","Approval takes priority over running and done");
             Click(window,"显示 Codex 任务状态");

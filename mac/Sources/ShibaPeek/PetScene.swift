@@ -128,6 +128,7 @@ struct BubbleTail: Shape {
 struct SessionCard: View {
     @ObservedObject var model: PetModel
     var body: some View {
+        let completed = model.threads.filter { $0.status == .awaitingReview }
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Image(nsImage: PetMenuIcon.image())
@@ -141,13 +142,13 @@ struct SessionCard: View {
                     .frame(width: 32, height: 28)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
-                    .overlay { CollapseControl(onPress: model.closeTasks) }
+                    .overlay { CardActionControl(label: "收起任务卡片", onPress: model.closeTasks) }
             }.padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 10)
             Divider().opacity(0.4)
             if model.demo != nil {
                 Text("演示模式").font(.system(size: 11, weight: .medium)).foregroundStyle(.orange).padding(.horizontal, 16).padding(.top, 8)
             }
-            if !model.connected && model.demo == nil {
+            if !model.connected && model.demo == nil && completed.isEmpty {
                 Spacer()
                 VStack(spacing: 9) {
                     Image(systemName: "link").font(.system(size: 23)).foregroundStyle(.secondary)
@@ -178,6 +179,15 @@ struct SessionCard: View {
                 Circle().fill(model.connected ? Color.green : Color.gray).frame(width: 5, height: 5)
                 Text(model.demo == nil ? (model.connected ? "已连接 Codex" : model.connectionText) : "示例状态")
                 Spacer()
+                if model.demo == nil && !completed.isEmpty {
+                    Text("清除完成提醒")
+                        .foregroundStyle(Color.accentColor)
+                        .padding(.vertical, 3)
+                        .accessibilityHidden(true)
+                        .overlay {
+                            CardActionControl(label: "清除完成提醒") { model.dismissCompletions(completed) }
+                        }
+                }
                 if model.runningCount > 0 { Text("\(model.runningCount) 个运行中") }
             }.font(.system(size: 10)).foregroundStyle(.secondary).padding(.horizontal, 14).padding(.vertical, 10)
         }
@@ -194,7 +204,7 @@ struct SessionCard: View {
 
     private var taskRows: some View {
         VStack(spacing: 4) {
-            ForEach(model.displayThreads) { thread in
+            ForEach(model.displayThreads, id: \.taskRowID) { thread in
                 Button { if model.demo == nil { model.openThread(thread) } } label: {
                     HStack(alignment: .top, spacing: 10) {
                         Image(systemName: symbol(thread.status))
@@ -237,7 +247,7 @@ struct SessionCard: View {
         case .awaitingApproval: return "需要批准"
         case .needsReview: return "任务未完成 · 请查看"
         case .awaitingFeedback: return "等你回复"
-        case .awaitingReview: return "已完成 · 待查看"
+        case .awaitingReview: return "已完成"
         case .running: return "正在进行"
         case .idle: return "空闲"
         }
