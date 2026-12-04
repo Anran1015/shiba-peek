@@ -102,9 +102,9 @@ struct RimBlend: Equatable {
 }
 
 @MainActor enum ScreenRimArtwork {
-    private static var last: (PetCoat,RimBlend,NSBitmapImageRep)?
-    static func sprite(coat: PetCoat, blend: RimBlend) -> NSBitmapImageRep {
-        if let (c,b,bmp) = last, c == coat && b == blend { return bmp }
+    private static var last: (PetCoat,RimBlend,Int,NSBitmapImageRep)?
+    static func sprite(coat: PetCoat, blend: RimBlend, twist: Int = 0) -> NSBitmapImageRep {
+        if let (c,b,t,bmp) = last, c == coat && b == blend && t == twist { return bmp }
         let size = ScreenRimRoute.blendSize
         let unit = PetArtworkScale.walkPointPerPixel
         let w = Int((size.width/unit).rounded()), h = Int((size.height/unit).rounded())
@@ -122,9 +122,9 @@ struct RimBlend: Equatable {
             ctx.scaleBy(x: mirrored ? -1 : 1,y: inverted ? -1 : 1)
             ctx.draw(image,in:CGRect(x:0,y:0,width:width,height:height)); ctx.restoreGState()
         }
-        draw(HeadArtwork.walkSprite(coat:coat,frame:nil).cgImage!,size:ScreenRimRoute.walkingSize,mirrored:blend.walkRight,opacity:1-fraction,offsetY:blend.walkOffsetPixels,inverted:blend.ceiling)
-        draw(LedgeArt.sprite(coat:coat,frame:105).cgImage!,size:ScreenRimRoute.wallSize,mirrored:blend.wallRight,opacity:fraction)
+        draw(AwakeTailArt.walking(coat,nil,twist:twist).cgImage!,size:ScreenRimRoute.walkingSize,mirrored:blend.walkRight,opacity:1-fraction,offsetY:blend.walkOffsetPixels,inverted:blend.ceiling)
+        draw(AwakeTailArt.climbing(coat,105,twist:twist).cgImage!,size:ScreenRimRoute.wallSize,mirrored:blend.wallRight,opacity:fraction)
         let bmp = NSBitmapImageRep(cgImage:ctx.makeImage()!)
-        last=(coat,blend,bmp);return bmp
+        last=(coat,blend,twist,bmp);return bmp
     }
 }

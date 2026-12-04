@@ -2,7 +2,7 @@
 
 [English](README.md) · **简体中文**
 
-一只戴画家贝雷帽的小柴犬趴在屏幕边缘。鼠标移过去，它会探出头。点一下，它就来到桌面上陪你。
+一只戴画家贝雷帽的小柴犬趴在屏幕边缘。鼠标移过去，它会探出头。点一下，它就来到桌面上陪你。醒着时，它会时不时摇几下尾巴，睡着后尾巴就安静下来。
 
 [在浏览器试玩接球](https://anran1015.github.io/shiba-peek/) · [下载 Mac 版](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Mac.zip) · [下载 Windows 版](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Windows.zip)
 
@@ -12,9 +12,9 @@
 
 ## 选一只柴犬
 
-有**黑柴、黄柴、白柴**三种毛色。右键点狗就能换毛色，也能用滑杆调整大小。
+有**黑柴、赤柴、白柴**三种毛色。右键点狗就能换毛色，也能用滑杆调整大小。
 
-![三只戴棕色贝雷帽的柴犬，从左到右是黑柴、黄柴和白柴](assets/readme/coats.png)
+![三只戴棕色贝雷帽的柴犬，从左到右是黑柴、赤柴和白柴](assets/readme/coats.png)
 
 ## 柴犬的日常
 

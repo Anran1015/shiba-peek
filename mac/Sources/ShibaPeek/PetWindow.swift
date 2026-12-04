@@ -308,9 +308,10 @@ final class PetWindow: NSPanel {
         let elapsed = time - previousTick
         previousTick = time
         if petMouseDown && NSEvent.pressedMouseButtons & 1 == 0 { petMouseDown = false }
+        if isVisible && !model.dragging && !showingPetMenu { model.advanceNap(at: time) }
+        model.updateTail(at: time, visible: isVisible)
         guard isVisible, !model.dragging, !showingPetMenu else { return }
         let point = CGPoint(x: NSEvent.mouseLocation.x - frame.minX, y: NSEvent.mouseLocation.y - frame.minY)
-        model.advanceNap(at: time)
         updatePointer(at: point)
         advanceWalk(elapsed: elapsed)
     }
@@ -415,7 +416,7 @@ final class PetWindow: NSPanel {
             bitmap = model.roamingBitmap
         } else {
             bitmap = faceOnly ? HeadArtwork.image(model.coat.assetPrefix + "full-face-mask")
-                              : HeadArtwork.sprite(for: pose, coat: model.coat, animated: !model.reduceMotion)
+                              : HeadArtwork.sprite(for: pose, coat: model.coat, tailFrame: model.tailMotion.atlasFrame)
         }
         let relativeX = (point.x - rect.minX) / rect.width
         let imageX = model.walkMirrored ? 1 - relativeX : relativeX

@@ -2,7 +2,7 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
-A little Shiba Inu in a painter’s beret lives at the edge of your screen. Hover to see it peek out, or click to bring it onto your desktop.
+A little Shiba Inu in a painter’s beret lives at the edge of your screen. Hover to see it peek out, or click to bring it onto your desktop. When its tail is in view, it gives an occasional wag and settles when the Shiba falls asleep.
 
 [Try fetch in your browser](https://anran1015.github.io/shiba-peek/) · [Download for Mac](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Mac.zip) · [Download for Windows](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Windows.zip)
 
@@ -12,9 +12,9 @@ You can also turn on **提醒我有新版本** (new version alerts) in the pet�
 
 ## Pick your Shiba
 
-Choose **black and tan, golden, or white**. Right-click your Shiba to switch coats or adjust its size.
+Choose **black and tan, red, or white**. Right-click your Shiba to switch coats or adjust its size.
 
-![Three Shibas in brown berets, from left to right: black and tan, golden, and white](assets/readme/coats.png)
+![Three Shibas in brown berets, from left to right: black and tan, red, and white](assets/readme/coats.png)
 
 ## Your Shiba at a glance
 

@@ -20,7 +20,7 @@ struct PetScene: View {
                         .interpolation(.high).resizable()
                         .overlay { if let frame = model.sleepMarksFrame { SleepMarks(frame: frame, mirrored: model.walkMirrored) } }
                 } else {
-                    ShibaArt(pose: model.pose, coat: model.coat, wag: !model.reduceMotion, blink: model.blink, gaze: model.gaze)
+                    ShibaArt(pose: model.pose, coat: model.coat, tailFrame: model.tailMotion.atlasFrame, blink: model.blink, gaze: model.gaze)
                 }
             }
                 .frame(width: model.petRect.width, height: model.petRect.height)

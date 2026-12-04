@@ -118,7 +118,7 @@ internal static class NapSmoke {
             ((DispatcherTimer)Field(window,"poll")).Stop();
             WaitFor(window, () => !(bool)Field(window,"polling"), "Initial status poll");
             var sign = (TextBlock)Field(window, "sign");
-            foreach (var left in new[] {false,true}) foreach (var coat in new[] {"黑柴","黄柴","白柴"}) {
+            foreach (var left in new[] {false,true}) foreach (var coat in new[] {"黑柴","赤柴","白柴"}) {
                 Click(window,"趴下休息");
                 var workArea = SystemParameters.WorkArea;
                 window.Left = left ? workArea.Left + 20 : workArea.Right - window.Width - 20;
@@ -163,6 +163,17 @@ internal static class NapSmoke {
                 Check(!marks.IsVisible && sign.Text=="✓" && Field(window,"card")==null,"Waking should keep the badge and card state");
                 Console.WriteLine("PASS " + sheet + ": nap, live badge changes, wake");
             }
+            var tail = Activator.CreateInstance(app.GetType("ShibaPeek.AwakeTail"), true);
+            int bursts=0; bool active=false;
+            for (int ms=0; ms<60000; ms+=25) {
+                int f=(int)Call(tail,"Sample",(double)ms,true);
+                Check(f>=0 && f<145,"Awake tail atlas range");
+                if(f!=0 && !active) bursts++;
+                active = f!=0;
+            }
+            Check(bursts>=3 && bursts<=18,"Intermittent awake tail bursts");
+            for (int ms=60000;ms<65000;ms+=25) Check((int)Call(tail,"Sample",(double)ms,false)==0,"Tail during sleep/reduced motion");
+            for (int ms=65000;ms<68000;ms+=25) Check((int)Call(tail,"Sample",(double)ms,true)==0,"Wake restarts the delay");
             var timer = Activator.CreateInstance(app.GetType("ShibaPeek.Nap"),true);
             Call(timer,"Advance",180001d,true,true,false);
             Check((int)timer.GetType().GetProperty("Frame").GetValue(timer)==0,"Busy automatic nap");

@@ -7,7 +7,7 @@ enum PetCoat: String, CaseIterable {
     var title: String {
         switch self {
         case .black: return "黑柴"
-        case .golden: return "黄柴"
+        case .golden: return "赤柴"
         case .white: return "白柴"
         }
     }
@@ -112,10 +112,10 @@ enum HeadArtwork {
         return bitmap
     }
 
-    static func sprite(for pose: HeadPose, coat: PetCoat, animated: Bool = false) -> NSBitmapImageRep {
+    static func sprite(for pose: HeadPose, coat: PetCoat, tailFrame: Int = 0) -> NSBitmapImageRep {
         let still = image(coat.assetPrefix + pose.rawValue)
-        guard pose == .full, animated else { return still }
-        let index = Int(ProcessInfo.processInfo.systemUptime * fps) % frameCount
+        guard pose == .full, tailFrame > 0 else { return still }
+        let index = min(frameCount-1,tailFrame)
         if let lastFrame, lastFrame.coat == coat, lastFrame.index == index { return lastFrame.bitmap }
         let sheet = image(coat.assetPrefix + "wag-atlas").cgImage!
         let rect = CGRect(x: index % columns * still.pixelsWide, y: index / columns * still.pixelsHigh,
@@ -149,14 +149,14 @@ enum HeadArtwork {
 struct ShibaArt: View {
     var pose: HeadPose = .full
     var coat: PetCoat = .black
-    var wag = false
+    var tailFrame = 0
     var icon = false
     var blink: HoverBlink?
     var gaze: PetGaze = .center
 
     var body: some View {
-        if !icon && (blink != nil || (pose == .full && wag)) {
-            TimelineView(.animation(minimumInterval: blink == nil ? 1 / HeadArtwork.fps : 1 / 60)) { _ in
+        if !icon && blink != nil {
+            TimelineView(.animation(minimumInterval: 1 / 60)) { _ in
                 artwork(eyelidPhase: blink?.phase(at: ContinuousClock().now) ?? 0)
             }
         } else {
@@ -165,7 +165,7 @@ struct ShibaArt: View {
     }
 
     func artwork(eyelidPhase: Int) -> some View {
-        let base = icon ? HeadArtwork.image("icon-master") : HeadArtwork.sprite(for: pose, coat: coat, animated: wag)
+        let base = icon ? HeadArtwork.image("icon-master") : HeadArtwork.sprite(for: pose, coat: coat, tailFrame: tailFrame)
         return picture(base.cgImage!).overlay {
             if pose == .full && !icon && gaze != .center && eyelidPhase != 3 {
                 let layers = HeadArtwork.gazeLayers(for: coat, phase: eyelidPhase)

@@ -62,6 +62,7 @@ namespace ShibaPeek {
         readonly TextBlock sign=new TextBlock{FontSize=15,FontWeight=FontWeights.Bold,HorizontalAlignment=HorizontalAlignment.Center};
         readonly Image sleepMarks = new Image { IsHitTestVisible = false, Stretch = Stretch.Fill, Visibility = Visibility.Hidden };
         readonly Nap nap = new Nap();
+        readonly AwakeTail awakeTail = new AwakeTail();
         readonly ReleaseReminder releases;
         bool tasksActive;
         readonly Stopwatch clock=Stopwatch.StartNew(); readonly DispatcherTimer animation=new DispatcherTimer(),poll=new DispatcherTimer();
@@ -128,14 +129,15 @@ namespace ShibaPeek {
             if (showMarks) {
                 sleepMarks.Source = art.SleepMarks(left, nap.MarksFrame.Value);
             }
+            int tailFrame = awakeTail.Sample(elapsed, desktop && motion && !nap.Sleeping && nap.Frame == 0);
             if (desktop && nap.Frame > 0) {
                 int tile = nap.Frame - 1;
                 fur.Source = art.Tile(left ? "full-nap-left" : "full-nap", tile % 4, tile / 4, 4, 2);
                 backing.Visibility = pupilsClip.Visibility = lids.Visibility = Visibility.Hidden;
                 return;
             }
-            int frame=(int)(elapsed/40)%145;string pose=Pose;
-            fur.Source=desktop&&motion?art.Tile("wag-atlas",frame%12,frame/12,12,13):art.Image(pose);
+            string pose=Pose;
+            fur.Source = tailFrame > 0 ? art.Tile("wag-atlas",tailFrame%12,tailFrame/12,12,13) : art.Image(pose);
             double t=elapsed-blinkStart;int phase=!motion||t<20||t>=190?0:t<45?1:t<70?2:t<110?3:t<150?4:5;
             var p=Mouse.GetPosition(dog);double dx=p.X-dog.Width*.215,dy=p.Y-dog.Height*.457;
             double length=Math.Sqrt(dx*dx+dy*dy+Math.Pow(dog.Width*.17,2));
@@ -201,7 +203,7 @@ namespace ShibaPeek {
         }
 
         void BuildMenu(){var menu=ContextMenu;menu.Items.Clear();
-            foreach (var pair in new[]{new[]{"black","黑柴"},new[]{"golden","黄柴"},new[]{"white","白柴"}}) {
+            foreach (var pair in new[]{new[]{"black","黑柴"},new[]{"golden","赤柴"},new[]{"white","白柴"}}) {
                 string key = pair[0];
                 var item = Add(menu, pair[1], () => {
                     if (coat != key) { coat = key; art = new Art(coat); LayoutPet(); RenderDog(); Save(); }

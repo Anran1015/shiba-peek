@@ -52,10 +52,17 @@ final class PetModel: ObservableObject {
     @Published private(set) var rimBlend: RimBlend?
     @Published private(set) var ledgeFrame: Int?
     @Published private(set) var walkFrame: Int?
+    private var awakeTail = AwakeTail()
+    @Published private(set) var tailMotion = TailMotion.still
+    func updateTail(at now: TimeInterval, visible: Bool) {
+        let moving = visible && pose == .full && !reduceMotion && !isNapping && napFrame == 0
+        let next = awakeTail.sample(at:now,enabled:moving)
+        if next != tailMotion { tailMotion = next }
+    }
     var roamingBitmap: NSBitmapImageRep {
-        if let blend = rimBlend { return ScreenRimArtwork.sprite(coat: coat, blend: blend) }
-        if let frame = ledgeFrame { return LedgeArt.sprite(coat: coat, frame: frame) }
-        return HeadArtwork.walkSprite(coat: coat, frame: walkFrame)
+        if let blend = rimBlend { return ScreenRimArtwork.sprite(coat: coat, blend: blend, twist:tailMotion.twist) }
+        if let frame = ledgeFrame { return AwakeTailArt.climbing(coat,frame,twist:tailMotion.twist) }
+        return AwakeTailArt.walking(coat,walkFrame,twist:tailMotion.twist)
     }
     @Published private(set) var walkFacesRight = false
     @Published private(set) var walkInverted = false
@@ -82,7 +89,7 @@ final class PetModel: ObservableObject {
     static let defaultScale: CGFloat = 1.5
     @Published var demo: PetMood?
     @Published var reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-        didSet { if reduceMotion { stopBlink() } }
+        didSet { if reduceMotion { stopBlink(); updateTail(at:ProcessInfo.processInfo.systemUptime,visible:false) } }
     }
     weak var window: PetWindow?
     let preferences: UserDefaults?
@@ -166,6 +173,7 @@ final class PetModel: ObservableObject {
         if sleeping && napRequested { napLevel = max(napLevel, 1.0 / 8) }
         let next = Int((napLevel * 8).rounded())
         if napFrame != next { napFrame = next }
+        if sleeping || next > 0 { updateTail(at: now, visible: false) }
         if sleeping && next == 8 {
             let start = marksStarted ?? now
             marksStarted = start
