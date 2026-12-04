@@ -16,13 +16,13 @@
 
 ## 和柴犬玩球
 
-**接球 · Mac 和网页版。** 按住前爪旁的球，拖到想扔的位置再松手。柴犬会转头盯住球，快步跟过去，低头叼起，转身送回爪边。在 Mac 上右键选「接球」，就能直接在桌面上扔球。
+**接球 · Mac、Windows 和网页版。** 按住前爪旁的球，拖到想扔的位置再松手。柴犬会转头盯住球，快步跟过去，低头叼起，转身送回爪边。在桌宠上右键选「接球」，就能直接在桌面上扔球。
 
-**自己玩球 · Mac 和网页版。** 在 Mac 桌宠的右键菜单或网页版试玩中选「自己玩球」，柴犬会抬起前爪拨球，绕到另一侧再拨回来。玩一两个来回，它就趴下休息。想加入时，直接按住滚动中的球，顺势拖出去再松手，就切换成了接球。
+**自己玩球 · Mac、Windows 和网页版。** 在桌宠的右键菜单或网页版试玩中选「自己玩球」，柴犬会抬起前爪拨球，绕到另一侧再拨回来。玩一两个来回，它就趴下休息。想加入时，直接按住滚动中的球，顺势拖出去再松手，就切换成了接球。
 
 ![自己玩球的三个实际画面：前爪碰球、追上滚动的球、从另一侧拨回](assets/readme/solo-paw-taps.png)
 
-柴犬在桌面上安静趴两三分钟，也可能自己开始玩。Mac 上两种玩法都可以右键换毛色、调大小，当场生效。
+柴犬在桌面上安静趴两三分钟，也可能自己开始玩。两端桌宠都可以在玩球时右键换毛色、调大小，当场生效。
 
 ## 柴犬的日常
 
@@ -51,19 +51,19 @@ Mac 和 Windows 都可以选「一边儿去」，让柴犬贴到离自己较近�
 
 ## 可选的 Codex 状态提醒
 
-Mac 版默认是纯桌宠。想看工作进度时，右键柴犬，或点菜单栏的爪印，勾选「显示 Codex 任务状态」。
+Mac 和 Windows 版默认都是纯桌宠。想看工作进度时，右键柴犬，或点 Mac 菜单栏、Windows 托盘里的爪印，勾选「显示 Codex 任务状态」。
 
 - 数字气泡显示有几个聊天需要你回复、批准或查看。
 - 有聊天仍在运行时显示三个点。全部结束后，还有成功完成的结果等你查看时才显示绿勾。
 - 点气泡打开任务列表，再选一项就能回到对应的 Codex 聊天。
 
-柴犬在 Mac 本地读取任务状态。命令审批提醒的配置见 [Mac 使用说明](mac/README.md)。
+柴犬在本机读取任务状态。命令审批提醒的配置见 [Mac 使用说明](mac/README.md) 或 [Windows 使用说明](windows/README.md)。
 
 ## 安装或从源码运行
 
 **Mac** 适用于 Apple Silicon 和 macOS 14 及以上。解压后，把 **Shiba Peek.app** 移到「应用程序」并打开。当前安装包使用本机签名，尚未经过 Apple 公证。[Apple 的打开说明](https://support.apple.com/en-us/102445) 如果出现「Apple 无法验证」，先核对 ZIP 与发布页的 **SHA256SUMS.txt**。确认来源可信后，在「系统设置 → 隐私与安全性」中选择「仍要打开」。
 
-**Windows** 面向 Windows 11，活动范围为主显示器。完整解压 ZIP，保留 **Heads** 文件夹，双击同目录的 **ShibaPeek.exe**。当前 Windows 包未签名，Windows 真机交互仍待验证。
+**Windows** 适用于 Windows 11 和 .NET Framework 4.8。完整解压 ZIP，保留随包文件夹，双击 **ShibaPeek.exe**。玩球使用 Windows 11 随附的 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。当前 Windows 包未签名。
 
 ### 从源码运行
 
@@ -81,4 +81,4 @@ python3 mac/tools/build.py --output mac/.build/app
 open "mac/.build/app/Shiba Peek.app"
 ```
 
-Windows 在 Visual Studio 中安装「.NET 桌面开发」工作负载和 .NET Framework 4.8 目标包，打开 [Windows 工程](windows/Source/ShibaPeek.csproj)，构建并运行。可选的任务提醒配置见 [Mac 指南](mac/README.md)。第三方许可见 [Mac Notices](mac/Notices) 和 [Windows Notices](windows/Notices)。
+Windows 在 Visual Studio 中安装「.NET 桌面开发」工作负载和 .NET Framework 4.8 目标包，打开 [Windows 工程](windows/Source/ShibaPeek.csproj)，构建并运行。可选的任务提醒配置见 [Mac 指南](mac/README.md) 和 [Windows 指南](windows/README.md)。第三方许可见 [Mac Notices](mac/Notices) 和 [Windows Notices](windows/Notices)。

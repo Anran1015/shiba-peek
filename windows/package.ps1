@@ -23,10 +23,24 @@ try {
     if ($LASTEXITCODE) { throw 'Release reminder tests failed.' }
     dotnet build "$PSScriptRoot/Tests/NapSmoke.csproj" -c Release -o $verify
     if ($LASTEXITCODE) { throw 'WPF smoke test compilation failed.' }
-    Get-ChildItem $staged -File | Where-Object Name -NotIn 'ShibaPeek.exe','ShibaPeek.exe.config' | Remove-Item
-    python "$PSScriptRoot/../mac/tools/pack_artwork.py" "$PSScriptRoot/Heads" "$staged/Heads"
+    dotnet build "$PSScriptRoot/GameTests/GameSmoke.csproj" -c Release -o "$work/game-tests"
+    if ($LASTEXITCODE) { throw 'Desktop ball-game checks did not compile.' }
+    Get-ChildItem $staged -File | Where-Object Extension -In '.pdb','.xml' | Remove-Item
+    foreach ($dll in 'Microsoft.Web.WebView2.Wpf.dll','Microsoft.Web.WebView2.Core.dll') {
+        if (!(Test-Path (Join-Path $staged $dll))) { throw "Missing game runtime assembly: $dll" }
+    }
+    if (!(Get-ChildItem $staged -Recurse -Filter WebView2Loader.dll)) { throw 'Missing WebView2 native loader' }
+    foreach ($file in 'shiba-fetch.html','desktop-fetch.js') {
+        $original = Get-FileHash "$PSScriptRoot/../mac/Sources/ShibaPeek/Games/$file"
+        if ((Get-FileHash "$staged/Games/$file").Hash -ne $original.Hash) { throw "Stale shared game: $file" }
+    }
+    $originalArt = Join-Path $work 'original-heads'
+    Move-Item -LiteralPath "$staged/Heads" -Destination $originalArt
+    python "$PSScriptRoot/../mac/tools/pack_artwork.py" $originalArt "$staged/Heads"
     if ($LASTEXITCODE) { throw 'Lossless artwork packing failed.' }
     Copy-Item "$PSScriptRoot/README.md" -Destination (Join-Path $staged 'README.md')
+    $hooks = New-Item -ItemType Directory -Force -Path "$staged/tools"
+    Copy-Item "$PSScriptRoot/../mac/tools/shiba_status_hook.py","$PSScriptRoot/../mac/tools/install_hooks.py" -Destination $hooks
     $dist = Join-Path (Split-Path $PSScriptRoot) 'dist'
     New-Item -ItemType Directory -Path $dist -Force | Out-Null
     $zip = Join-Path $dist 'Shiba-Peek-Windows.zip'
@@ -35,8 +49,11 @@ try {
     Expand-Archive -Path $zip -DestinationPath $unpack
     $pet = Join-Path $unpack 'Shiba Peek'
     Copy-Item (Join-Path $verify 'NapSmoke.exe') -Destination $pet
-    & (Join-Path $pet 'NapSmoke.exe') "$PSScriptRoot/Heads"
+    & (Join-Path $pet 'NapSmoke.exe') $originalArt
     if ($LASTEXITCODE) { throw 'WPF menu, artwork or task badge check failed.' }
+    Copy-Item (Join-Path "$work/game-tests" 'GameSmoke.exe') -Destination $pet
+    & (Join-Path $pet 'GameSmoke.exe')
+    if ($LASTEXITCODE) { throw 'WebView2 desktop pet game checks failed.' }
     (Get-FileHash $zip -Algorithm SHA256).Hash
 } finally {
     if (Test-Path $work) { Remove-Item -LiteralPath $work -Recurse -Force }

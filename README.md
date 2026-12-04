@@ -16,13 +16,13 @@ Choose **black and tan, red, or white**. Right-click your Shiba to switch coats 
 
 ## Play with the ball
 
-**Fetch · Mac and browser.** Drag the ball from beside the Shiba’s front paws and release to throw. Its head follows your aim. It follows at a brisk walk, picks it up, turns and carries it back to its paws. On Mac, choose **接球** to play right on your desktop.
+**Fetch · Mac, Windows and browser.** Drag the ball from beside the Shiba’s front paws and release to throw. Its head follows your aim. It follows at a brisk walk, picks it up, turns and carries it back to its paws. On either desktop, choose **接球** to play right on your desktop.
 
-**Solo play · Mac and browser.** Choose **自己玩球** in the Mac pet’s right-click menu or in the browser playground. The Shiba taps the ball with a front paw, circles around it and taps it back. After one or two rounds it lies down again. To join in, grab the rolling ball, drag and release in the same gesture to switch to fetch.
+**Solo play · Mac, Windows and browser.** Choose **自己玩球** in the desktop pet’s right-click menu or in the browser playground. The Shiba taps the ball with a front paw, circles around it and taps it back. After one or two rounds it lies down again. To join in, grab the rolling ball, drag and release in the same gesture to switch to fetch.
 
 ![Three frames from solo play: the Shiba taps the ball, follows it and taps it back from the other side](assets/readme/solo-paw-taps.png)
 
-A Shiba resting on the desktop may start the same game on its own after two to three quiet minutes. On Mac, right-click during either game to change its coat or size immediately.
+A Shiba resting on the desktop may start the same game on its own after two to three quiet minutes. On either desktop, right-click during either game to change its coat or size immediately.
 
 ## Your Shiba at a glance
 
@@ -51,19 +51,19 @@ Choose **Watch → Custom → Releases** on GitHub, or subscribe to [commits on 
 
 ## Optional Codex status
 
-The Mac app starts as a standalone pet. To see work updates, right-click your Shiba or open the paw menu and turn on Codex task status.
+Both apps start as standalone pets. To see work updates, right-click your Shiba or open the paw menu and turn on Codex task status.
 
 - A number bubble shows how many chats need a reply, approval, or review.
 - Three dots mean at least one chat is still running. Once all work has stopped, a green check means there is a completed result to read.
 - Click the bubble to see the task list, then select a chat to open it in Codex.
 
-Task status is read locally on your Mac. For command approval alerts, see the [optional hook instructions](mac/README.md).
+Task status is read on your computer. Optional command approval alerts are described in the [Mac guide](mac/README.md) and [Windows guide](windows/README.md).
 
 ## Install or build
 
 **Mac** runs on Apple Silicon with macOS 14 or later. Unzip the download, move **Shiba Peek.app** to Applications, and open it. This build uses a local signature and has not been notarized by Apple. [Apple’s opening instructions](https://support.apple.com/en-us/102445) If macOS displays “Apple could not verify,” check the ZIP against the release's **SHA256SUMS.txt**. If you trust the download, open **System Settings → Privacy & Security → Open Anyway**.
 
-**Windows** targets Windows 11 and the primary display. Extract the entire ZIP and open **ShibaPeek.exe**, keeping the **Heads** folder beside it. The Windows package is unsigned. Interaction on a physical Windows machine is still unverified.
+**Windows** runs on Windows 11 with .NET Framework 4.8. Extract the whole ZIP and open **ShibaPeek.exe**. Keep the included folders beside the executable. Ball games use the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/), included on Windows 11. The Windows package is unsigned.
 
 ### Run from source
 
@@ -81,4 +81,4 @@ python3 mac/tools/build.py --output mac/.build/app
 open "mac/.build/app/Shiba Peek.app"
 ```
 
-On Windows, open the [Visual Studio project](windows/Source/ShibaPeek.csproj) with the .NET desktop development workload and .NET Framework 4.8 targeting pack installed, then build and run it. The [Mac guide](mac/README.md) covers optional task integration. Third-party licenses are in the [Mac notices](mac/Notices) and [Windows notices](windows/Notices).
+On Windows, open the [Visual Studio project](windows/Source/ShibaPeek.csproj) with the .NET desktop development workload and .NET Framework 4.8 targeting pack installed, then build and run it. The [Mac guide](mac/README.md) and [Windows guide](windows/README.md) cover optional task integration. Third-party licenses are in the [Mac notices](mac/Notices) and [Windows notices](windows/Notices).
