@@ -2,19 +2,27 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
-A little Shiba Inu in a painter’s beret lives at the edge of your screen. Hover to see it peek out, or click to bring it onto your desktop. When its tail is in view, it gives an occasional wag and settles when the Shiba falls asleep.
+A little Shiba Inu in a painter’s beret lives at the edge of your screen. Hover and it peeks out. Click and it settles on your desktop.
 
 [Try fetch in your browser](https://anran1015.github.io/shiba-peek/) · [Download for Mac](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Mac.zip) · [Download for Windows](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Windows.zip)
 
-To hear about new versions, choose **Watch → Custom → Releases** at the top of this repository. If you build from source, you can also follow [every commit on main](https://github.com/Anran1015/shiba-peek/commits/main.atom) in a feed reader.
-
-You can also turn on **提醒我有新版本** (new version alerts) in the pet’s menu. Shiba Peek checks for a new release when you turn this on, then once a day while it is running. Click the reminder to open the release on GitHub.
+The downloads come from the [latest public release](https://github.com/Anran1015/shiba-peek/releases/latest). Solo play and the occasional tail wag shown below are in the development build.
 
 ## Pick your Shiba
 
 Choose **black and tan, red, or white**. Right-click your Shiba to switch coats or adjust its size.
 
-![Three Shibas in brown berets, from left to right: black and tan, red, and white](assets/readme/coats.png)
+![Black and tan, red, and white Shibas turn around while holding a ball](assets/readme/carrying-turn.gif)
+
+## Play with the ball
+
+**Fetch · Mac and browser.** Drag the ball from beside the Shiba’s front paws and release to throw. Its head follows your aim. It follows at a brisk walk, picks it up, turns and carries it back to its paws. On Mac, choose **接球** to play right on your desktop.
+
+**Solo play · Mac development build.** Right-click and choose **自己玩球**. The Shiba taps the ball with a front paw, circles around it and taps it back. After one or two rounds it lies down again. To join in, grab the rolling ball, drag and release in the same gesture to switch to fetch.
+
+![Three frames from solo play: the Shiba taps the ball, follows it and taps it back from the other side](assets/readme/solo-paw-taps.png)
+
+While resting quietly on the desktop, the Shiba may start a short round on its own after about two minutes. You can change its coat or size during play.
 
 ## Your Shiba at a glance
 
@@ -23,17 +31,23 @@ These six animations show the Mac pet on an illustrated desktop.
 <table>
   <tr>
     <td width="33%" valign="top"><a href="assets/readme/peek.gif"><img src="assets/readme/peek.gif" width="240" alt="Peek animated preview"></a><br><strong>Peek</strong><br>Hover to peek out and blink.</td>
-    <td width="33%" valign="top"><a href="assets/readme/desktop.gif"><img src="assets/readme/desktop.gif" width="240" alt="Rest on the desktop animated preview"></a><br><strong>Rest on the desktop</strong><br>Click to settle down beside your work.</td>
+    <td width="33%" valign="top"><a href="assets/readme/desktop.gif"><img src="assets/readme/desktop.gif" width="240" alt="A resting Shiba gives its curled tail a quick wag"></a><br><strong>Rest on the desktop</strong><br>An occasional tail wag while awake. Its tail stays still during naps.</td>
     <td width="33%" valign="top"><a href="assets/readme/sleep.gif"><img src="assets/readme/sleep.gif" width="240" alt="Take a nap animated preview"></a><br><strong>Take a nap</strong><br>Small Zs rise and fade. Click the Shiba to wake it up.</td>
   </tr>
   <tr>
-    <td width="33%" valign="top"><a href="assets/readme/fetch.gif"><img src="assets/readme/fetch.gif" width="240" alt="Shiba tracks the throw, picks up the ball and returns it beside its paws"></a><br><strong>Play fetch</strong><br>Local Mac build: aim, throw, and watch the Shiba bring the ball back to its paws.</td>
+    <td width="33%" valign="top"><a href="assets/readme/fetch.gif"><img src="assets/readme/fetch.gif" width="240" alt="Shiba tracks the throw, picks up the ball and returns it beside its paws"></a><br><strong>Play fetch</strong><br>Drag and release the ball for the Shiba to bring back.</td>
     <td width="33%" valign="top"><a href="assets/readme/wandering.gif"><img src="assets/readme/wandering.gif" width="240" alt="Wandering animated preview"></a><br><strong>Wandering</strong><br>Explore windows and screen edges.</td>
     <td width="33%" valign="top"><a href="assets/readme/tasks.gif"><img src="assets/readme/tasks.gif" width="240" alt="Codex task status animated preview"></a><br><strong>Codex task status</strong><br>See replies, approvals, and finished tasks.</td>
   </tr>
 </table>
 
 Click any animation to view it full size. The Wandering clip is sped up. The task list uses sample data.
+
+In the development build, **一边儿去** docks the Shiba at whichever screen edge is closer, left or right.
+
+## Get release updates
+
+Choose **Watch → Custom → Releases** on GitHub, or subscribe to [commits on main](https://github.com/Anran1015/shiba-peek/commits/main.atom) in a feed reader. The Mac and Windows development builds also offer **提醒我有新版本**, off by default. Turn it on to check now and daily while the pet is running. A new version gets one reminder. Click it to open the download page.
 
 ## Optional Codex status
 

@@ -2,19 +2,27 @@
 
 [English](README.md) · **简体中文**
 
-一只戴画家贝雷帽的小柴犬趴在屏幕边缘。鼠标移过去，它会探出头。点一下，它就来到桌面上陪你。醒着时，它会时不时摇几下尾巴，睡着后尾巴就安静下来。
+一只戴画家贝雷帽的小柴犬趴在屏幕边缘。鼠标移过去，它会探出头。点一下，它就来到桌面上陪你。
 
 [在浏览器试玩接球](https://anran1015.github.io/shiba-peek/) · [下载 Mac 版](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Mac.zip) · [下载 Windows 版](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Windows.zip)
 
-要在发新版时收到 GitHub 提醒，在仓库顶部选 **Watch → Custom → Releases**。如果你从源码构建，也可以在订阅阅读器里关注 [main 分支的每次提交](https://github.com/Anran1015/shiba-peek/commits/main.atom)。
-
-也可以在桌宠菜单里勾选 **「提醒我有新版本」**。开启时会立即检查，之后在桌宠运行期间每天检查一次。发现新版会提醒一次，点击可打开 GitHub 发布页。
+下载按钮指向[公开发布版](https://github.com/Anran1015/shiba-peek/releases/latest)。下文展示的「自己玩球」和不定时摇尾已加入开发版。
 
 ## 选一只柴犬
 
 有**黑柴、赤柴、白柴**三种毛色。右键点狗就能换毛色，也能用滑杆调整大小。
 
-![三只戴棕色贝雷帽的柴犬，从左到右是黑柴、赤柴和白柴](assets/readme/coats.png)
+![黑柴、赤柴、白柴各自叼着球转身](assets/readme/carrying-turn.gif)
+
+## 和柴犬玩球
+
+**接球 · Mac 和网页版。** 按住前爪旁的球，拖到想扔的位置再松手。柴犬会转头盯住球，快步跟过去，低头叼起，转身送回爪边。在 Mac 上右键选「接球」，就能直接在桌面上扔球。
+
+**自己玩球 · Mac 开发版。** 右键选「自己玩球」，柴犬会抬起前爪拨球，绕到另一侧再拨回来。玩一两个来回，它就趴下休息。想加入时，直接按住滚动中的球，顺势拖出去再松手，就切换成了接球。
+
+![自己玩球的三个实际画面：前爪碰球、追上滚动的球、从另一侧拨回](assets/readme/solo-paw-taps.png)
+
+柴犬在桌面上安静趴了约两分钟，也可能自己起来玩一会儿。玩球时照样能换毛色、调大小。
 
 ## 柴犬的日常
 
@@ -23,17 +31,23 @@
 <table>
   <tr>
     <td width="33%" valign="top"><a href="assets/readme/peek.gif"><img src="assets/readme/peek.gif" width="240" alt="贴边探头动图"></a><br><strong>贴边探头</strong><br>鼠标移过去，探头并眨眼。</td>
-    <td width="33%" valign="top"><a href="assets/readme/desktop.gif"><img src="assets/readme/desktop.gif" width="240" alt="桌面停驻动图"></a><br><strong>桌面停驻</strong><br>点一下，趴在桌面陪你。</td>
+    <td width="33%" valign="top"><a href="assets/readme/desktop.gif"><img src="assets/readme/desktop.gif" width="240" alt="趴着的柴犬轻轻摇了几下卷尾"></a><br><strong>桌面停驻</strong><br>醒着时偶尔摇几下尾巴，打盹时尾巴也歇着。</td>
     <td width="33%" valign="top"><a href="assets/readme/sleep.gif"><img src="assets/readme/sleep.gif" width="240" alt="打盹动图"></a><br><strong>打盹</strong><br>闭眼后，小 Z 依次浮起、淡出。点柴犬即可叫醒。</td>
   </tr>
   <tr>
-    <td width="33%" valign="top"><a href="assets/readme/fetch.gif"><img src="assets/readme/fetch.gif" width="240" alt="柴犬趴着看球，起身捡球，再把球放回前爪旁"></a><br><strong>接球</strong><br>本机开发版：趴着转头看球，叼回后放在前爪旁。</td>
+    <td width="33%" valign="top"><a href="assets/readme/fetch.gif"><img src="assets/readme/fetch.gif" width="240" alt="柴犬趴着看球，起身捡球，再把球放回前爪旁"></a><br><strong>接球</strong><br>把球拖出去再松手，柴犬会叼回来。</td>
     <td width="33%" valign="top"><a href="assets/readme/wandering.gif"><img src="assets/readme/wandering.gif" width="240" alt="找自由动图"></a><br><strong>找自由（Wandering）</strong><br>翻过窗口，沿屏幕边缘探索。</td>
     <td width="33%" valign="top"><a href="assets/readme/tasks.gif"><img src="assets/readme/tasks.gif" width="240" alt="Codex 任务状态动图"></a><br><strong>Codex 任务状态</strong><br>查看待回复、待批准和已完成的任务。</td>
   </tr>
 </table>
 
 点击动图可查看大图。Wandering 为加速回放，任务列表使用示例数据。
+
+开发版里，选「一边儿去」，柴犬会贴到离自己较近的左边缘或右边缘。
+
+## 订阅更新
+
+在 GitHub 仓库顶部选 **Watch → Custom → Releases**，或用阅读器订阅 [main 分支的提交](https://github.com/Anran1015/shiba-peek/commits/main.atom)。Mac 和 Windows 开发版也可以在桌宠菜单勾选「提醒我有新版本」，默认关闭。开启时会立即检查，此后运行期间每天检查一次。同一个新版只提醒一次，点提醒即可打开下载页。
 
 ## 可选的 Codex 状态提醒
 
