@@ -120,7 +120,7 @@ namespace ShibaPeek {
             if(Solo || !playing || ball.Pressed)ball.Place(ballPoint,20*scale,20*scale);
             else if(ball.IsVisible)ball.Hide();
             if(badgeText.Length==0){if(badge.IsVisible)badge.Hide();return;}
-            double w=badgeText=="✓"?34:Math.Max(23,badgeText.Length*8+9),h=badgeText=="✓"?30:20;
+            double w=badgeText=="✓"?TaskStatusBadge.CompletedHitWidth:Math.Max(23,badgeText.Length*8+9),h=badgeText=="✓"?TaskStatusBadge.CompletedHitHeight:20;
             badge.Place(new Point(Math.Max(area.Left+w/2,Math.Min(area.Right-w/2,Foot.X)),
                 Math.Max(area.Top+h/2,Math.Min(area.Bottom-h/2,Foot.Y-131*scale-h/2))),w,h);
         }

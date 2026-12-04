@@ -95,7 +95,7 @@ namespace ShibaPeek {
             if (session == null) return;
             if (session.Automatic && !AllowsAutomaticGame) { StopDesktopGame(); return; }
             session.Sync(coat, 44.8*zoom/86, tasksActive && activity.Attention>0,
-                bubble.Visibility == Visibility.Visible ? sign.Text : "", bubble.Background, sign.Foreground);
+                bubble.Visibility == Visibility.Visible ? sign.Text : "", bubble.Face.Background, sign.Foreground);
         }
 
         internal Rect GameWorkArea() {

@@ -59,8 +59,8 @@ namespace ShibaPeek {
     internal sealed partial class PetWindow : Window {
         readonly Canvas scene=new Canvas(); readonly Grid dog=new Grid(), pupilsClip=new Grid();
         readonly Image fur=new Image(), lids=new Image(), backing=new Image(), pupils=new Image();
-        readonly Border bubble=new Border{Background=Brushes.White,CornerRadius=new CornerRadius(7),Padding=new Thickness(5,1,5,1)};
-        readonly TextBlock sign=new TextBlock{FontSize=15,FontWeight=FontWeights.Bold,HorizontalAlignment=HorizontalAlignment.Center};
+        readonly TaskStatusBadge bubble=new TaskStatusBadge(15,new Thickness(5,1,5,1));
+        readonly TextBlock sign;
         readonly Image sleepMarks = new Image { IsHitTestVisible = false, Stretch = Stretch.Fill, Visibility = Visibility.Hidden };
         readonly Nap nap = new Nap();
         readonly AwakeTail awakeTail = new AwakeTail();
@@ -79,7 +79,8 @@ namespace ShibaPeek {
         CompletionLedger completions;
         string completionKey;
         bool completionSavePending;
-        Button clearCompletionButton;
+        readonly Dictionary<Guid,Entry> completionsShownInCard = new Dictionary<Guid,Entry>();
+        bool cardRendered, acknowledgementQueued;
         Window card; readonly StackPanel rows=new StackPanel(); string listKey=null;
         const string DefaultPrefs=@"Software\ShibaPeek\WindowsPreview";
         readonly string Prefs;
@@ -99,7 +100,7 @@ namespace ShibaPeek {
                 zoom=Clamp(Convert.ToInt32(k.GetValue("percent",150))/100.0,1.25,2.50);left=Equals(k.GetValue("left",0),1);desktop=Equals(k.GetValue("desktop",0),1);
                 if(k.GetValue("x") is int) x=(int)k.GetValue("x");if(k.GetValue("y") is int)y=(int)k.GetValue("y");
             }
-            art=new Art(coat); Content=scene;scene.ClipToBounds=true;scene.Children.Add(dog);scene.Children.Add(bubble);bubble.Child=sign;
+            art=new Art(coat); Content=scene;scene.ClipToBounds=true;scene.Children.Add(dog);scene.Children.Add(bubble);sign=bubble.Label;
             dog.RenderTransformOrigin=new Point(.5,.5);foreach(var im in new[]{fur,backing,pupils,lids}){ im.Stretch=Stretch.Fill; RenderOptions.SetBitmapScalingMode(im,BitmapScalingMode.HighQuality); }
             dog.Children.Add(fur);dog.Children.Add(backing);dog.Children.Add(pupilsClip);pupilsClip.Children.Add(pupils);dog.Children.Add(lids);
             sleepMarks.HorizontalAlignment = HorizontalAlignment.Left;
@@ -308,13 +309,25 @@ namespace ShibaPeek {
             RefreshBadge();
             if (card!=null) ShowRows();
         }
-        void ClearCompletionReminders() {
-            if (!taskStatusEnabled || completions==null || !completions.Clear()) return;
-            completionSavePending=true;
-            SaveCompletions();
-            activity=completions.Display(latestRead);
-            RefreshBadge();
-            if (card!=null) ShowRows();
+        void AcknowledgeAfterRender(Window opened) {
+            if (opened==null || !ReferenceEquals(card,opened) || !cardRendered || acknowledgementQueued || !opened.IsVisible ||
+                opened.WindowState==WindowState.Minimized || completions==null || completions.PendingCount==0) return;
+            acknowledgementQueued=true;
+            // WPF's Loaded priority follows layout/render. If the card closes, hides, or is replaced
+            // before then, nothing is acknowledged. Always use the rows still on this exact card.
+            opened.Dispatcher.BeginInvoke(DispatcherPriority.Loaded,new Action(()=>{
+                if (!ReferenceEquals(card,opened)) return;
+                acknowledgementQueued=false;
+                if (!taskStatusEnabled || !opened.IsVisible || opened.WindowState==WindowState.Minimized) return;
+                var shown=rows.Children.OfType<Button>().Select(button=>button.Tag as Entry)
+                    .Where(entry=>entry!=null && entry.State==State.Done && entry.Completion!=null).ToArray();
+                if (!completions.Acknowledge(shown)) return;
+                foreach (var entry in shown) completionsShownInCard[entry.Id]=entry;
+                completionSavePending=true;
+                SaveCompletions();
+                activity=completions.Display(latestRead);
+                RefreshBadge();
+            }));
         }
         void RefreshBadge() {
             int count = activity.Attention;
@@ -327,8 +340,8 @@ namespace ShibaPeek {
             else if (done) sign.Text = "✓";
             else if (working) sign.Text = "···";
             else sign.Text = activity.Connected ? "" : "–";
-            bubble.Background = count > 0 ? Brushes.Sienna : done ? Brushes.ForestGreen : Brushes.White;
-            sign.Foreground = count > 0 || done ? Brushes.White : Brushes.DimGray;
+            bubble.Set(sign.Text, count > 0 ? Brushes.Sienna : done ? Brushes.ForestGreen : Brushes.White,
+                count > 0 || done ? Brushes.White : Brushes.DimGray);
             bubble.Visibility = sign.Text.Length == 0 ? Visibility.Hidden : Visibility.Visible;
             if (tray!=null) {
                 string message = !taskStatusEnabled ? "柴犬桌宠" : count > 0 ? count+" 个聊天需要你" :
@@ -346,19 +359,26 @@ namespace ShibaPeek {
             System.Windows.Automation.AutomationProperties.SetName(collapse,"收起任务");
             collapse.Click+=(s,e)=>card?.Close();
             DockPanel.SetDock(collapse,System.Windows.Controls.Dock.Right);header.Children.Add(collapse);
-            clearCompletionButton=new Button { Content="清除完成提醒", Padding=new Thickness(5,2,5,2), Margin=new Thickness(0,0,6,0) };
-            clearCompletionButton.Click+=(s,e)=>ClearCompletionReminders();
-            DockPanel.SetDock(clearCompletionButton,System.Windows.Controls.Dock.Right); header.Children.Add(clearCompletionButton);
             header.Children.Add(new TextBlock{Text="Codex 任务",FontWeight=FontWeights.SemiBold,VerticalAlignment=VerticalAlignment.Center});
             DockPanel.SetDock(header,System.Windows.Controls.Dock.Top);panel.Children.Add(header);panel.Children.Add(list);
             card=new Window{Title="Codex · 柴犬任务",Width=320,Height=285,Owner=this,ShowInTaskbar=false,Topmost=true,ResizeMode=ResizeMode.NoResize,
                 WindowStyle=WindowStyle.ToolWindow,Background=Brushes.White,Content=panel};
-            card.Closed+=(s,e)=>{list.Content=null;((Window)s).Content=null;card=null;clearCompletionButton=null;listKey=null;};ShowRows();PlaceCard();card.Show();}
+            var opened=card;
+            opened.ContentRendered+=(s,e)=>{if(ReferenceEquals(card,opened)){cardRendered=true;AcknowledgeAfterRender(opened);}};
+            opened.IsVisibleChanged+=(s,e)=>AcknowledgeAfterRender(opened);
+            opened.StateChanged+=(s,e)=>AcknowledgeAfterRender(opened);
+            opened.Closed+=(s,e)=>{list.Content=null;opened.Content=null;card=null;cardRendered=false;acknowledgementQueued=false;completionsShownInCard.Clear();listKey=null;};
+            ShowRows();PlaceCard();opened.Show();
+        }
         void ShowRows(){
-            if(clearCompletionButton!=null) clearCompletionButton.Visibility=completions!=null && completions.PendingCount>0 ? Visibility.Visible : Visibility.Collapsed;
-            string key=(activity.Connected?"1":"0")+string.Join("|",activity.Entries.Select(e=>e.Id.ToString()+e.State+e.Title));if(key==listKey)return;listKey=key;rows.Children.Clear();rows.Margin=new Thickness(12);
-            if(activity.Entries.Count==0)rows.Children.Add(new TextBlock{Text=activity.Connected?"现在很安静":"等待兼容的本机 Codex 数据",TextWrapping=TextWrapping.Wrap});
-            foreach(var entry in activity.Entries){string state=entry.State==State.Approval?"需要批准":entry.State==State.Reply?"等你回复":entry.State==State.Review?"需要查看":entry.State==State.Done?"已完成":"进行中";var btn=new Button{Content=new TextBlock{Text=state+"  ·  "+entry.Title,TextWrapping=TextWrapping.Wrap},HorizontalContentAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,0,0,5),Padding=new Thickness(7)};var id=entry.Id;btn.Click+=(s,e)=>{try{Process.Start(new ProcessStartInfo("codex://threads/"+id){UseShellExecute=true});}catch(System.ComponentModel.Win32Exception){MessageBox.Show("请打开 Codex 查看此聊天。","Shiba Peek");}};rows.Children.Add(btn);}
+            var view=CompletionLedger.ForOpenCard(activity,completionsShownInCard.Values);
+            string key=(view.Connected?"1":"0")+string.Join("|",view.Entries.Select(e=>e.Id.ToString()+e.State+e.Title+
+                (e.Completion==null?"":"/"+e.Completion.Id+"/"+e.Completion.Ordinal+"/"+e.Completion.EndedMs)));
+            if(key==listKey){AcknowledgeAfterRender(card);return;}
+            listKey=key;rows.Children.Clear();rows.Margin=new Thickness(12);
+            if(view.Entries.Count==0)rows.Children.Add(new TextBlock{Text=view.Connected?"现在很安静":"等待兼容的本机 Codex 数据",TextWrapping=TextWrapping.Wrap});
+            foreach(var entry in view.Entries){string state=entry.State==State.Approval?"需要批准":entry.State==State.Reply?"等你回复":entry.State==State.Review?"需要查看":entry.State==State.Done?"已完成":"进行中";var btn=new Button{Tag=entry,Content=new TextBlock{Text=state+"  ·  "+entry.Title,TextWrapping=TextWrapping.Wrap},HorizontalContentAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,0,0,5),Padding=new Thickness(7)};var id=entry.Id;btn.Click+=(s,e)=>{try{Process.Start(new ProcessStartInfo("codex://threads/"+id){UseShellExecute=true});}catch(System.ComponentModel.Win32Exception){MessageBox.Show("请打开 Codex 查看此聊天。","Shiba Peek");}};rows.Children.Add(btn);}
+            AcknowledgeAfterRender(card);
         }
     }
 }

@@ -65,6 +65,14 @@ internal static class GameSmoke {
         pet.Show();Click(pet,"趴下休息");
         var game=await Started(pet,"自己玩球");var scene=(Window)Field(game,"scene");
         Check((GetWindowLongW(new WindowInteropHelper(scene).Handle,-20)&0x20)!=0,"full-screen window is not click-through");
+        var badge=(Window)Field(game,"badge");
+        Call(game,"Sync",(string)Field(pet,"coat"),(double)Field(game,"scale"),false,"✓",Brushes.ForestGreen,Brushes.White);
+        badge.UpdateLayout();
+        var badgeVisual=(Grid)badge.Content;
+        var badgeFace=(Border)Field(badgeVisual,"Face");var check=(TextBlock)Field(badgeVisual,"Label");
+        Check(badge.Width==34 && badge.Height==30 && badgeFace.ActualWidth==26 && badgeFace.ActualHeight==24 &&
+            check.Text=="✓" && check.FontSize==13 && Equals(check.Foreground,Brushes.White),"Desktop game shows the same compact completion chip with its original input target");
+        Call(game,"Sync",(string)Field(pet,"coat"),(double)Field(game,"scale"),false,"",Brushes.White,Brushes.DimGray);
         var start=await JS(game,"playhead");await Task.Delay(350);
         Check(await JS(game,"playing==='solo' && playhead>"+start)=="true","native timer does not move the game");
         await JS(game,"reviewHeld=true;playhead=solo.rolls[0].at+.2;sample(playhead);shibaDesktop.update();true");

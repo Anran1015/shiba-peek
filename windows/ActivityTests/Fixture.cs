@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -41,19 +42,35 @@ internal static class Fixture {
         }
         string saved=Path.Combine(args[0],"fixture-only-reminders.json");
         var ledger=new CompletionLedger();
+        var retained=new Dictionary<Guid,Entry>();
+        var lastPresented=new Entry[0];bool cardVisible=false;
         var cache=new Activity.QuestionCache();string command;
         while((command=Console.ReadLine())!=null) {
             using(var cancel=new CancellationTokenSource()) {
                 if(command=="cancel")cancel.Cancel();
                 try {
                     if(command=="cancel-during")CancelDuringQuery(args[0],cancel);
-                    if(command=="restart" || command=="offline") ledger=CompletionLedger.Restore(File.Exists(saved)?File.ReadAllText(saved):null);
+                    if(command=="restart" || command=="offline") {
+                        ledger=CompletionLedger.Restore(File.Exists(saved)?File.ReadAllText(saved):null);
+                        cardVisible=false;retained.Clear();
+                    }
                     var data=command=="offline" ? new Activity() : Activity.Read(args[0],cache,cancel.Token);
-                    if(command=="visible" || command=="restart" || command=="clear" || command=="offline") {
+                    if(new[]{"visible","restart","open","card","hidden","close","offline","old-view"}.Contains(command)) {
                         bool changed=ledger.Observe(data,DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
-                        if(command=="clear") changed=ledger.Clear() || changed;
-                        if(changed) File.WriteAllText(saved,ledger.Serialize());
-                        data=ledger.Display(data);
+                        if(command=="close" || command=="hidden"){cardVisible=false;retained.Clear();}
+                        if(command=="open")cardVisible=true;
+                        if(command=="old-view")changed=ledger.Acknowledge(lastPresented)||changed;
+                        var badge=ledger.Display(data);
+                        if(cardVisible){
+                            var view=CompletionLedger.ForOpenCard(badge,retained.Values);
+                            var shown=view.Entries.Where(row=>row.State==State.Done).ToArray();
+                            if(shown.Length>0)lastPresented=shown;
+                            if(ledger.Acknowledge(shown)) {
+                                changed=true;foreach(var row in shown)retained[row.Id]=row;
+                            }
+                            data=command=="visible" ? ledger.Display(data) : view;
+                        }else data=badge;
+                        if(changed)File.WriteAllText(saved,ledger.Serialize());
                     }
                     Console.WriteLine(JsonSerializer.Serialize(new{data.Connected,data.Attention,Pending=ledger.PendingCount, Entries=data.Entries.Select(e=>new {Id=e.Id.ToString("D"),e.Title,State=e.State.ToString()})}));
                 } catch(OperationCanceledException) { Console.WriteLine("{\"canceled\":true}"); }

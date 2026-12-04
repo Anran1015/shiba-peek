@@ -45,7 +45,7 @@ struct PetScene: View {
                 .help(model.statusLabel + (" · " + model.faceAction))
 
             if model.mood != .idle {
-                StatusBubble(mood: model.mood, number: model.badgeNumber)
+                StatusBubble(mood: model.mood, number: model.badgeNumber, belowPet: model.roaming && model.badgeBelow)
                     .frame(width: model.badgeRect.width, height: model.badgeRect.height)
                     .onTapGesture { model.openTasks() }
                     .accessibilityAddTraits(.isButton)
@@ -82,6 +82,7 @@ private struct SleepMarks: View {
 struct StatusBubble: View {
     let mood: PetMood
     var number = 0
+    var belowPet = false
     private var bubbleColor: Color {
         switch mood {
         case .attention: return Color(red: 0.83, green: 0.33, blue: 0.17)
@@ -98,7 +99,7 @@ struct StatusBubble: View {
                         .font(.system(size: 10, weight: .bold, design: .rounded)).foregroundStyle(.white)
                 case .complete:
                     Image(systemName: "checkmark")
-                        .font(.system(size: 18, weight: .bold)).foregroundStyle(.white)
+                        .font(.system(size: 13, weight: .bold)).foregroundStyle(.white)
                 case .working:
                     HStack(spacing: 2) { ForEach(0..<3) { _ in Circle().fill(Color(red: 0.67, green: 0.43, blue: 0.25)).frame(width: 2.5, height: 2.5) } }
                 case .disconnected:
@@ -108,11 +109,15 @@ struct StatusBubble: View {
             }
             .transaction { $0.animation = nil }
             .frame(maxWidth: .infinity)
-            .frame(height: mood == .complete ? 27 : 16)
-            .background(bubbleColor, in: RoundedRectangle(cornerRadius: 7))
-            BubbleTail().fill(bubbleColor).frame(width: 6, height: 4)
+            .frame(height: mood == .complete ? 21 : 16)
+            .background(bubbleColor, in: RoundedRectangle(cornerRadius: mood == .complete ? 6 : 7))
+            BubbleTail().fill(bubbleColor).frame(width: mood == .complete ? 5 : 6, height: mood == .complete ? 3 : 4)
         }
+        .frame(width: mood == .complete ? 26 : nil, height: mood == .complete ? 24 : nil)
         .shadow(color: .black.opacity(0.10), radius: 4, y: 2)
+        // The pet panel and the desktop game share the larger input target.
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: mood == .complete ? (belowPet ? .top : .bottom) : .center)
+        .contentShape(Rectangle())
     }
 }
 
@@ -128,7 +133,6 @@ struct BubbleTail: Shape {
 struct SessionCard: View {
     @ObservedObject var model: PetModel
     var body: some View {
-        let completed = model.threads.filter { $0.status == .awaitingReview }
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Image(nsImage: PetMenuIcon.image())
@@ -148,7 +152,7 @@ struct SessionCard: View {
             if model.demo != nil {
                 Text("演示模式").font(.system(size: 11, weight: .medium)).foregroundStyle(.orange).padding(.horizontal, 16).padding(.top, 8)
             }
-            if !model.connected && model.demo == nil && completed.isEmpty {
+            if !model.connected && model.demo == nil && model.displayThreads.isEmpty {
                 Spacer()
                 VStack(spacing: 9) {
                     Image(systemName: "link").font(.system(size: 23)).foregroundStyle(.secondary)
@@ -179,15 +183,6 @@ struct SessionCard: View {
                 Circle().fill(model.connected ? Color.green : Color.gray).frame(width: 5, height: 5)
                 Text(model.demo == nil ? (model.connected ? "已连接 Codex" : model.connectionText) : "示例状态")
                 Spacer()
-                if model.demo == nil && !completed.isEmpty {
-                    Text("清除完成提醒")
-                        .foregroundStyle(Color.accentColor)
-                        .padding(.vertical, 3)
-                        .accessibilityHidden(true)
-                        .overlay {
-                            CardActionControl(label: "清除完成提醒") { model.dismissCompletions(completed) }
-                        }
-                }
                 if model.runningCount > 0 { Text("\(model.runningCount) 个运行中") }
             }.font(.system(size: 10)).foregroundStyle(.secondary).padding(.horizontal, 14).padding(.vertical, 10)
         }

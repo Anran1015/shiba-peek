@@ -60,7 +60,7 @@ namespace ShibaPeek {
         }
     }
     internal enum State { Approval, Reply, Review, Done, Running }
-    internal sealed class Entry { public Guid Id; public string Title; public State State; }
+    internal sealed class Entry { public Guid Id; public string Title; public State State; public CompletionTurn Completion; }
     internal sealed class Activity {
         public bool Connected;
         public List<Entry> Entries = new List<Entry>();

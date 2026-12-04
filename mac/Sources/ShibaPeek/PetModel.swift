@@ -49,6 +49,7 @@ struct HoverBlink {
 final class PetModel: ObservableObject {
     @Published var threads: [CodexThreadActivity] = []
     private var completionInbox: CompletionInbox
+    @Published private var completionsInOpenCard: [CodexThreadActivity] = []
     private var liveThreads: [CodexThreadActivity] = []
     private(set) var completionTrackingSince: Date
 
@@ -171,16 +172,21 @@ final class PetModel: ObservableObject {
         for row in activities where row.status == .awaitingReview {
             if completionInbox.record(row) { changed = true }
         }
-        if changed { completionInbox.save(to: preferences) }
         liveThreads = activities.filter { $0.status != .awaitingReview }
+        if showPanel, window?.isVisible != false, rememberVisibleCompletions() { changed = true }
+        if changed { completionInbox.save(to: preferences) }
         let rows = completionInbox.rows(with: liveThreads)
         if threads != rows { threads = rows }
     }
 
-    func dismissCompletions(_ displayed: [CodexThreadActivity]) {
-        guard taskStatusEnabled, demo == nil, completionInbox.dismiss(displayed) else { return }
-        completionInbox.save(to: preferences)
-        threads = completionInbox.rows(with: liveThreads)
+    // Acknowledge the badge but keep its rows readable throughout this visit.
+    private func rememberVisibleCompletions() -> Bool {
+        guard demo == nil else { return false }
+        let pending = completionInbox.rows(with: [])
+        guard !pending.isEmpty else { return false }
+        let ids = Set(pending.map(\.id))
+        completionsInOpenCard = pending + completionsInOpenCard.filter { !ids.contains($0.id) }
+        return completionInbox.dismiss(pending)
     }
 
     func touchPet(at now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
@@ -465,11 +471,20 @@ final class PetModel: ObservableObject {
         guard taskStatusEnabled else { return }
         touchPet()
         stayOnDesktop()
+        if !showPanel { completionsInOpenCard = [] }
         presentation = .tasks
+        acknowledgeOpenCardIfVisible()
+    }
+
+    func acknowledgeOpenCardIfVisible() {
+        guard showPanel, window?.isVisible != false, rememberVisibleCompletions() else { return }
+        completionInbox.save(to: preferences)
+        threads = completionInbox.rows(with: liveThreads)
     }
 
     func closeTasks() {
         if presentation == .tasks { presentation = .desktop }
+        completionsInOpenCard = []
     }
 
     var savedDesktopPosition: CGPoint? {
@@ -514,6 +529,10 @@ final class PetModel: ObservableObject {
                 work: nil, turnStartedAt: Date(), turnCompletedAt: nil, updatedAt: nil
             )]
         }
-        return threads
+        guard showPanel, !completionsInOpenCard.isEmpty else { return threads }
+        let pendingIDs = Set(threads.filter { $0.status == .awaitingReview }.map(\.id))
+        return threads.filter { $0.status.requiresAttention } + threads.filter { $0.status == .awaitingReview }
+            + completionsInOpenCard.filter { !pendingIDs.contains($0.id) }
+            + threads.filter { !$0.status.requiresAttention && $0.status != .awaitingReview }
     }
 }

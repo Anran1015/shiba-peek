@@ -52,6 +52,8 @@ internal static class NapSmoke {
         rows.Clear();
         foreach (var state in states) {
             var entry = Activator.CreateInstance(app.GetType("ShibaPeek.Entry"), true);
+            entry.GetType().GetField("Id").SetValue(entry,Guid.NewGuid());
+            entry.GetType().GetField("Title").SetValue(entry,state);
             var field = entry.GetType().GetField("State");
             field.SetValue(entry, Enum.Parse(field.FieldType, state));
             rows.Add(entry);
@@ -59,7 +61,7 @@ internal static class NapSmoke {
         Call(window, "RefreshBadge");
     }
 
-    static void CheckCompletionButton(Window window, Assembly app, Func<Window> newPet) {
+    static void CheckCompletionPresentation(Window window, Assembly app, Func<Window> newPet) {
         object snapshot = Activator.CreateInstance(app.GetType("ShibaPeek.Activity"),true);
         snapshot.GetType().GetField("Connected").SetValue(snapshot,true);
         var worker = Activator.CreateInstance(app.GetType("ShibaPeek.Entry"),true);
@@ -77,19 +79,41 @@ internal static class NapSmoke {
         Call(window,"ApplyStatusSnapshot",snapshot);
         var sign = (TextBlock)Field(window,"sign");
         Check(sign.Text=="✓","Green completion outranks simultaneous running work");
-        Call(window,"OpenCard");
-        ((Window)Field(window,"card")).Close();
-        Check(sign.Text=="✓","Closing the task card preserves completion");
+        var target = (Grid)Field(window,"bubble");
+        var chip = (Border)Field(target,"Face");
+        Check(target.Width==34 && target.Height==30 && chip.Width==26 && chip.Height==24 && sign.FontSize==13 &&
+            Equals(sign.Foreground,Brushes.White) && Equals(chip.Background,Brushes.ForestGreen),"Compact green chip inside the existing hit target");
+        // A card closed before presentation must not acknowledge anything.
+        Call(window,"OpenCard"); ((Window)Field(window,"card")).Close();
+        Check(sign.Text=="✓","Closing an unpresented card does not acknowledge the reminder");
         var restored=newPet();
-        try { Check(((TextBlock)Field(restored,"sign")).Text=="✓","Pending completion restored for the same preferences and Codex home"); }
+        try { Check(((TextBlock)Field(restored,"sign")).Text=="✓","Unseen completion is restored after restart"); }
         finally { restored.Close(); }
+
         Call(window,"OpenCard");
-        var clear=(Button)Field(window,"clearCompletionButton");
-        Check(clear.IsVisible && Equals(clear.Content,"清除完成提醒"),"Explicit clear button is reachable in the task card");
-        clear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent,clear));
-        Check(sign.Text=="···" && clear.Visibility==Visibility.Collapsed,"Clear reveals the running state");
+        var list=(StackPanel)Field(window,"rows");
+        Func<bool> listsCompletion=()=>list.Children.OfType<Button>().Any(b=>b.Content is TextBlock && ((TextBlock)b.Content).Text.Contains("已完成  ·  Completed fixture"));
+        WaitFor(window,()=>sign.Text=="···" && listsCompletion(),"Opening the visible card acknowledges the completion and keeps its row");
         Call(window,"ApplyStatusSnapshot",snapshot);
-        Check(sign.Text=="···","A poll cannot restore a cleared completion");
+        Check(sign.Text=="···" && listsCompletion(),"Polling does not replay the badge or remove the displayed row");
+        var seenAfterRestart=newPet();
+        try { Check(((TextBlock)Field(seenAfterRestart,"sign")).Text!="✓","A displayed completion stays acknowledged across restart"); }
+        finally { seenAfterRestart.Close(); }
+        ((Window)Field(window,"card")).Close(); Call(window,"OpenCard");
+        Check(!listsCompletion(),"Later opening does not replay the acknowledged row");
+        var current=(Window)Field(window,"card");current.Hide();
+        var newer = Activator.CreateInstance(app.GetType("ShibaPeek.CompletionTurn"),true);
+        newer.GetType().GetField("Id").SetValue(newer,"second-turn");newer.GetType().GetField("Ordinal").SetValue(newer,2L);
+        sample.GetType().GetField("Turn").SetValue(sample,newer);
+        Call(window,"ApplyStatusSnapshot",snapshot);
+        Check(sign.Text=="✓","A new completion while hidden remains pending");
+        current.Show();WaitFor(window,()=>sign.Text=="···" && listsCompletion(),"Showing the card acknowledges the later turn");
+        var third = Activator.CreateInstance(app.GetType("ShibaPeek.CompletionTurn"),true);
+        third.GetType().GetField("Id").SetValue(third,"third-turn");third.GetType().GetField("Ordinal").SetValue(third,3L);
+        sample.GetType().GetField("Turn").SetValue(sample,third);
+        Call(window,"ApplyStatusSnapshot",snapshot);
+        WaitFor(window,()=>sign.Text=="···" && listsCompletion(),"A new completion rendered during the visit is acknowledged once");
+        current.Close();Call(window,"OpenCard");Check(!listsCompletion(),"Closing drops this visit's retained rows");
         ((Window)Field(window,"card")).Close();
     }
 
@@ -261,7 +285,7 @@ internal static class NapSmoke {
             Check((int)timer.GetType().GetProperty("Frame").GetValue(timer)==0,"Busy automatic nap");
             Call(timer,"Advance",360002d,true,false,false);
             Check((int)timer.GetType().GetProperty("Frame").GetValue(timer)==8,"Quiet automatic nap with reduced motion");
-            CheckCompletionButton(window,app,newPet);
+            CheckCompletionPresentation(window,app,newPet);
             Tasks(window,app,"Approval","Running","Done");
             Check(sign.Text=="1","Approval takes priority over running and done");
             Click(window,"显示 Codex 任务状态");

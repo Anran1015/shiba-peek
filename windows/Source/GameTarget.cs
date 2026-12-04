@@ -36,21 +36,19 @@ namespace ShibaPeek {
     internal sealed class GameTarget : Window {
         readonly DesktopGame game;
         readonly GamePart part;
-        readonly TextBlock label;
-        readonly Border badge;
+        readonly TaskStatusBadge badge;
         public bool Pressed { get; private set; }
         public GameTarget(DesktopGame owner, GamePart kind) {
             game=owner; part=kind; GameWindowStyles.Set(this,false);
             Width=Height=8;
             if(kind==GamePart.Badge) {
-                label=new TextBlock { FontSize=13,FontWeight=FontWeights.Bold,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center };
-                badge=new Border { CornerRadius=new CornerRadius(7),Child=label }; Content=badge;
+                badge=new TaskStatusBadge(13,new Thickness(0)); Content=badge;
             } else {
                 Content=new Ellipse { Fill=new SolidColorBrush(Color.FromArgb(4,0,0,0)) };
             }
         }
         public void SetBadge(string text, Brush background, Brush foreground) {
-            label.Text=text; label.Foreground=foreground; badge.Background=background;
+            badge.Set(text,background,foreground);
         }
         public void Place(Point center, double w, double h) {
             if (Pressed) return;

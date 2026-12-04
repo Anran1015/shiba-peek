@@ -78,6 +78,11 @@ final class PetWindow: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 
+    override func orderFrontRegardless() {
+        super.orderFrontRegardless()
+        model.acknowledgeOpenCardIfVisible()
+    }
+
     override func orderOut(_ sender: Any?) {
         model.soloIdle.interrupt()
         model.updateFaceHover(false)
