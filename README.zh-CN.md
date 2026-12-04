@@ -8,6 +8,8 @@
 
 要在发新版时收到 GitHub 提醒，在仓库顶部选 **Watch → Custom → Releases**。如果你从源码构建，也可以在订阅阅读器里关注 [main 分支的每次提交](https://github.com/Anran1015/shiba-peek/commits/main.atom)。
 
+也可以在桌宠菜单里勾选 **「提醒我有新版本」**。开启时会立即检查，之后在桌宠运行期间每天检查一次。发现新版会提醒一次，点击可打开 GitHub 发布页。
+
 ## 选一只柴犬
 
 有**黑柴、黄柴、白柴**三种毛色。右键点狗就能换毛色，也能用滑杆调整大小。
@@ -45,9 +47,9 @@ Mac 版默认是纯桌宠。想看工作进度时，右键柴犬，或点菜单�
 
 ## 安装或从源码运行
 
-**Mac 0.7.9** 适用于 Apple Silicon 和 macOS 14 及以上。解压后，把 **Shiba Peek.app** 移到「应用程序」并打开。当前安装包使用本机签名，尚未经过 Apple 公证。[Apple 的打开说明](https://support.apple.com/en-us/102445) 如果出现「Apple 无法验证」，先核对 ZIP 与发布页的 **SHA256SUMS.txt**。确认来源可信后，在「系统设置 → 隐私与安全性」中选择「仍要打开」。
+**Mac** 适用于 Apple Silicon 和 macOS 14 及以上。解压后，把 **Shiba Peek.app** 移到「应用程序」并打开。当前安装包使用本机签名，尚未经过 Apple 公证。[Apple 的打开说明](https://support.apple.com/en-us/102445) 如果出现「Apple 无法验证」，先核对 ZIP 与发布页的 **SHA256SUMS.txt**。确认来源可信后，在「系统设置 → 隐私与安全性」中选择「仍要打开」。
 
-**Windows 0.1.5** 面向 Windows 11，活动范围为主显示器。完整解压 ZIP，保留 **Heads** 文件夹，双击同目录的 **ShibaPeek.exe**。当前 Windows 包未签名，Windows 真机交互仍待验证。
+**Windows** 面向 Windows 11，活动范围为主显示器。完整解压 ZIP，保留 **Heads** 文件夹，双击同目录的 **ShibaPeek.exe**。当前 Windows 包未签名，Windows 真机交互仍待验证。
 
 ### 从源码运行
 

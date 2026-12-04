@@ -62,6 +62,7 @@ namespace ShibaPeek {
         readonly TextBlock sign=new TextBlock{FontSize=15,FontWeight=FontWeights.Bold,HorizontalAlignment=HorizontalAlignment.Center};
         readonly Image sleepMarks = new Image { IsHitTestVisible = false, Stretch = Stretch.Fill, Visibility = Visibility.Hidden };
         readonly Nap nap = new Nap();
+        readonly ReleaseReminder releases;
         bool tasksActive;
         readonly Stopwatch clock=Stopwatch.StartNew(); readonly DispatcherTimer animation=new DispatcherTimer(),poll=new DispatcherTimer();
         readonly string home=Environment.GetEnvironmentVariable("CODEX_HOME")??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".codex");
@@ -91,6 +92,7 @@ namespace ShibaPeek {
             dog.MouseLeftButtonDown+=Down;dog.MouseMove+=Move;dog.MouseLeftButtonUp+=Up;
             dog.LostMouseCapture+=(s,e)=>{held=false;};bubble.MouseLeftButtonUp+=(s,e)=>{e.Handled=true;OpenCard();};
             ContextMenu=new ContextMenu();ContextMenu.Opened+=(s,e)=>BuildMenu();ContextMenu.Closed+=(s,e)=>{hover=dog.IsMouseOver;LayoutPet();Save();};
+            releases = new ReleaseReminder(this, Prefs);
             BuildMenu();LayoutPet();RenderDog();RefreshBadge();
             animation.Interval=TimeSpan.FromMilliseconds(40);animation.Tick+=(s,e)=>RenderDog();
             poll.Interval=TimeSpan.FromSeconds(4);poll.Tick+=(s,e)=>Refresh();
@@ -163,18 +165,19 @@ namespace ShibaPeek {
             if(!desktop){desktop=true;x=double.NaN;LayoutPet();Save();}else OpenCard();
         }
         void Dock(bool side){nap.Wake(clock.Elapsed.TotalMilliseconds);if(card!=null)card.Close();desktop=false;left=side;hover=false;LayoutPet();Save();}
-        enum PetMode { Left, Right, Rest, Nap }
+        enum PetMode { Edge, Rest, Nap }
         PetMode CurrentMode {
             get {
-                if (!desktop) return left ? PetMode.Left : PetMode.Right;
+                if (!desktop) return PetMode.Edge;
                 return nap.Sleeping ? PetMode.Nap : PetMode.Rest;
             }
         }
 
         void SelectMode(PetMode mode) {
             if (mode == CurrentMode) return;
-            if (mode == PetMode.Left || mode == PetMode.Right) {
-                Dock(mode == PetMode.Left);
+            if (mode == PetMode.Edge) {
+                var area = SystemParameters.WorkArea;
+                Dock(Left + Width / 2 < area.Left + area.Width / 2);
                 return;
             }
             if (card != null) card.Close();
@@ -213,11 +216,11 @@ namespace ShibaPeek {
             label.Text="大小  "+Math.Round(zoom*100)+"%";var size=new StackPanel();size.Children.Add(label);size.Children.Add(slider);menu.Items.Add(new MenuItem{Header=size,StaysOpenOnClick=true});
             slider.ValueChanged+=(s,e)=>{zoom=e.NewValue/100;label.Text="大小  "+Math.Round(e.NewValue)+"%";LayoutPet();};
             menu.Items.Add(new Separator());
-            AddMode(menu,"贴在左边",PetMode.Left);
-            AddMode(menu,"贴在右边",PetMode.Right);
+            AddMode(menu,"一边儿去",PetMode.Edge);
             AddMode(menu,"趴下休息",PetMode.Rest);
             AddMode(menu,"打个盹",PetMode.Nap);
             menu.Items.Add(new Separator());
+            releases.AddTo(menu);
             Add(menu,"退出柴犬",()=>Close());
         }
         static MenuItem Add(ContextMenu menu,string text,Action action){var item=new MenuItem{Header=text};item.Click+=(s,e)=>action();menu.Items.Add(item);return item;}

@@ -432,7 +432,7 @@ final class PetModel: ObservableObject {
         preferences?.set(["x": Double(point.x), "y": Double(point.y)], forKey: "desktopPosition")
     }
 
-    func dock(_ side: Edge? = nil) {
+    func dock(_ side: Edge? = nil, on screen: NSScreen? = nil) {
         touchPet()
         endRoaming()
         centerGaze()
@@ -443,7 +443,7 @@ final class PetModel: ObservableObject {
         hovering = false
         preferences?.set(false, forKey: "staysOnDesktop")
         preferences?.set(edge.rawValue, forKey: "edge")
-        window?.placeAtEdge()
+        window?.placeAtEdge(on: screen)
     }
     func openThread(_ thread: CodexThreadActivity) {
         guard taskStatusEnabled, UUID(uuidString: thread.id) != nil,

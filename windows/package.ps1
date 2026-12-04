@@ -1,12 +1,26 @@
 # Run from a disposable Windows user account. The WPF smoke test exercises saved pet settings.
+param([string]$ReleaseTag)
 $ErrorActionPreference = 'Stop'
+if (!$ReleaseTag -and $env:GITHUB_REF_TYPE -eq 'tag') { $ReleaseTag = $env:GITHUB_REF_NAME }
+if (!$ReleaseTag) {
+    $project = [xml](Get-Content -Raw "$PSScriptRoot/Source/ShibaPeek.csproj")
+    $ReleaseTag = 'v' + $project.SelectSingleNode('/Project/PropertyGroup/ShibaProductVersion').InnerText
+}
+if ($ReleaseTag -cnotmatch '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') { throw 'Expected a stable vMAJOR.MINOR.PATCH product tag.' }
+$productVersion = ([Version]::Parse($ReleaseTag.Substring(1))).ToString(3)
 $work = Join-Path ([System.IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString())
 $staged = Join-Path $work 'Shiba Peek'
 $verify = Join-Path $work 'verify'
 $env:CODEX_HOME = Join-Path $work 'sample-codex'
 try {
-    dotnet build "$PSScriptRoot/Source/ShibaPeek.csproj" -c Release -o $staged
+    dotnet build "$PSScriptRoot/Source/ShibaPeek.csproj" -c Release -o $staged "-p:ShibaProductVersion=$productVersion"
     if ($LASTEXITCODE) { throw 'Windows pet compilation failed.' }
+    $binary = [System.Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $staged 'ShibaPeek.exe'))
+    if ($binary.ProductVersion -cne $productVersion) { throw 'The packaged EXE must identify its release tag.' }
+    dotnet build "$PSScriptRoot/ReleaseTests/ReleaseTests.csproj" -c Release -o "$work/release-tests"
+    if ($LASTEXITCODE) { throw 'Release reminder tests did not compile.' }
+    & "$work/release-tests/ReleaseTests.exe"
+    if ($LASTEXITCODE) { throw 'Release reminder tests failed.' }
     dotnet build "$PSScriptRoot/Tests/NapSmoke.csproj" -c Release -o $verify
     if ($LASTEXITCODE) { throw 'WPF smoke test compilation failed.' }
     Get-ChildItem $staged -File | Where-Object Name -NotIn 'ShibaPeek.exe','ShibaPeek.exe.config' | Remove-Item

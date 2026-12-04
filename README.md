@@ -8,6 +8,8 @@ A little Shiba Inu in a painter’s beret lives at the edge of your screen. Hove
 
 To hear about new versions, choose **Watch → Custom → Releases** at the top of this repository. If you build from source, you can also follow [every commit on main](https://github.com/Anran1015/shiba-peek/commits/main.atom) in a feed reader.
 
+You can also turn on **提醒我有新版本** (new version alerts) in the pet’s menu. Shiba Peek checks for a new release when you turn this on, then once a day while it is running. Click the reminder to open the release on GitHub.
+
 ## Pick your Shiba
 
 Choose **black and tan, golden, or white**. Right-click your Shiba to switch coats or adjust its size.
@@ -45,9 +47,9 @@ Task status is read locally on your Mac. For command approval alerts, see the [o
 
 ## Install or build
 
-**Mac 0.7.9** runs on Apple Silicon with macOS 14 or later. Unzip the download, move **Shiba Peek.app** to Applications, and open it. This build uses a local signature and has not been notarized by Apple. [Apple’s opening instructions](https://support.apple.com/en-us/102445) If macOS displays “Apple could not verify,” check the ZIP against the release's **SHA256SUMS.txt**. If you trust the download, open **System Settings → Privacy & Security → Open Anyway**.
+**Mac** runs on Apple Silicon with macOS 14 or later. Unzip the download, move **Shiba Peek.app** to Applications, and open it. This build uses a local signature and has not been notarized by Apple. [Apple’s opening instructions](https://support.apple.com/en-us/102445) If macOS displays “Apple could not verify,” check the ZIP against the release's **SHA256SUMS.txt**. If you trust the download, open **System Settings → Privacy & Security → Open Anyway**.
 
-**Windows 0.1.5** targets Windows 11 and the primary display. Extract the entire ZIP and open **ShibaPeek.exe**, keeping the **Heads** folder beside it. The Windows package is unsigned. Interaction on a physical Windows machine is still unverified.
+**Windows** targets Windows 11 and the primary display. Extract the entire ZIP and open **ShibaPeek.exe**, keeping the **Heads** folder beside it. The Windows package is unsigned. Interaction on a physical Windows machine is still unverified.
 
 ### Run from source
 

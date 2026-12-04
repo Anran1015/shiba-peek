@@ -119,13 +119,18 @@ internal static class NapSmoke {
             WaitFor(window, () => !(bool)Field(window,"polling"), "Initial status poll");
             var sign = (TextBlock)Field(window, "sign");
             foreach (var left in new[] {false,true}) foreach (var coat in new[] {"黑柴","黄柴","白柴"}) {
-                Click(window, left ? "贴在左边" : "贴在右边");
+                Click(window,"趴下休息");
+                var workArea = SystemParameters.WorkArea;
+                window.Left = left ? workArea.Left + 20 : workArea.Right - window.Width - 20;
+                Click(window,"一边儿去");
+                Click(window,"一边儿去");
+                Check((bool)Field(window,"left") == left, "Dock at nearest edge and stay there on repeat");
                 Click(window, coat);
                 Tasks(window,app,"Running","Done");
                 Click(window,"打个盹");
                 Click(window,"打个盹");
                 var modes = window.ContextMenu.Items.OfType<MenuItem>().Where(i => i.Tag != null && i.Tag.GetType().IsEnum).ToArray();
-                Check(modes.Length==4 && modes.Count(i => i.IsChecked)==1 && Equals(modes.Single(i=>i.IsChecked).Header,"打个盹"),"One selected mode after repeating nap");
+                Check(modes.Length==3 && modes.Count(i => i.IsChecked)==1 && Equals(modes.Single(i=>i.IsChecked).Header,"打个盹"),"One selected mode after repeating nap");
                 Check(Frame(window)>0 && sign.Text=="···", "Start nap while working");
                 WaitFor(window, () => Frame(window)==8, "Eyes did not close");
                 var image = (CroppedBitmap)((Image)Field(window,"fur")).Source;

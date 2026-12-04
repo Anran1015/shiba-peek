@@ -2,8 +2,7 @@ import AppKit
 import SwiftUI
 
 enum PetMode: String, CaseIterable {
-    case left = "贴在左边"
-    case right = "贴在右边"
+    case edge = "一边儿去"
     case rest = "趴下休息"
     case wander = "找自由"
     case fetch = "接球"
@@ -15,6 +14,7 @@ enum PetMode: String, CaseIterable {
 @MainActor
 final class PetWindow: NSPanel {
     let model: PetModel
+    let releaseReminders: ReleaseReminders
     private var tracking: Timer?
     private var walk = DesktopWalk()
     private var screenRim = ScreenRimRoute()
@@ -34,12 +34,13 @@ final class PetWindow: NSPanel {
     var currentMode: PetMode {
         if fetchGame != nil { return .fetch }
         if model.roaming { return .wander }
-        if model.presentation == .docked { return model.edge == .left ? .left : .right }
+        if model.presentation == .docked { return .edge }
         return model.isNapping ? .nap : .rest
     }
 
-    init(model: PetModel) {
+    init(model: PetModel, releaseReminders: ReleaseReminders? = nil) {
         self.model = model
+        self.releaseReminders = releaseReminders ?? ReleaseReminders()
         super.init(contentRect: CGRect(origin: .zero, size: model.size),
                    styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         isOpaque = false; backgroundColor = .clear; hasShadow = false
@@ -126,6 +127,8 @@ final class PetWindow: NSPanel {
             menu.addItem(.separator())
         }
         addModes(to: menu)
+        menu.addItem(.separator())
+        releaseReminders.addItems(to: menu)
         return menu
     }
 
@@ -147,11 +150,16 @@ final class PetWindow: NSPanel {
     @objc private func chooseMode(_ sender: NSMenuItem) {
         guard let value = sender.representedObject as? String, let mode = PetMode(rawValue: value) else { return }
         if mode != currentMode {
+            // Capture the visible pet's location before closing a fetch game or a task card.
+            let petCenter = convertPoint(toScreen: CGPoint(x: model.petRect.midX, y: model.petRect.midY))
+            let position = fetchGame.flatMap { $0.ready ? $0.foot : nil } ?? petCenter
             fetchGame?.close()
             model.closeTasks()
             switch mode {
-            case .left: model.dock(.left)
-            case .right: model.dock(.right)
+            case .edge:
+                let targetScreen = screenContaining(position)
+                let edge = targetScreen.map { position.x < $0.frame.midX ? PetModel.Edge.left : .right }
+                model.dock(edge, on: targetScreen)
             case .rest:
                 if model.roaming { model.restFromRoaming() }
                 else if model.presentation == .docked { model.stayOnDesktop() }
@@ -258,9 +266,9 @@ final class PetWindow: NSPanel {
         NSScreen.screens.first { $0.frame.contains(point) } ?? self.screen ?? NSScreen.main
     }
 
-    func placeAtEdge() {
+    func placeAtEdge(on target: NSScreen? = nil) {
         let center = CGPoint(x: frame.midX, y: frame.midY)
-        guard let screen = screenContaining(center) else { return }
+        guard let screen = target ?? screenContaining(center) else { return }
         let safe = screen.visibleFrame
         let savedY = model.preferences?.object(forKey: "petY") as? Double
         let y = min(max(CGFloat(savedY ?? Double(safe.minY + safe.height * 0.25)), safe.minY), max(safe.minY, safe.maxY - model.size.height))

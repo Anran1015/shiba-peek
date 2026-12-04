@@ -161,6 +161,17 @@ struct CompanionModeTests {
             #expect(modes.filter { $0.state == .on }.map(\.title) == [mode.rawValue])
             #expect(window.currentMode == mode)
         }
+        let screen = try #require(window.screen ?? NSScreen.main)
+        for side in [PetModel.Edge.left, .right] {
+            try choose(.rest)
+            let targetX = screen.frame.minX + screen.frame.width * (side == .left ? 0.25 : 0.75)
+            window.setFrameOrigin(CGPoint(x: targetX - pet.petRect.midX, y: screen.visibleFrame.midY))
+            try choose(.edge)
+            let dockedFrame = window.frame
+            #expect(pet.edge == side)
+            try choose(.edge)
+            #expect(window.frame == dockedFrame)
+        }
         for origin in PetMode.allCases {
             for destination in PetMode.allCases {
                 try choose(origin)

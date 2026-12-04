@@ -79,6 +79,7 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         petWindow = PetWindow(model: model)
         petWindow.orderFrontRegardless()
         setupMenu()
+        petWindow.releaseReminders.start()
         observeTaskStatus(for: model)
         model.$threads.combineLatest(model.$connected, model.$taskStatusEnabled, model.$demo).sink { [weak self] threads, connected, enabled, demo in
             guard let button = self?.item.button else { return }
@@ -125,6 +126,7 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         petWindow.addModes(to: menu)
         menu.addItem(.separator())
         add("显示桌宠", #selector(toggleVisible), to: menu)
+        petWindow.releaseReminders.addItems(to: menu)
         menu.addItem(.separator())
         let demoItem = NSMenuItem(title: "预览动作", action: nil, keyEquivalent: "")
         let demo = NSMenu()
@@ -149,6 +151,7 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         i.target = self; menu.addItem(i)
     }
     func menuWillOpen(_ menu: NSMenu) {
+        petWindow.releaseReminders.refresh(in: menu)
         petWindow.refreshModes(in: menu)
         for item in menu.items {
             switch item.action {
