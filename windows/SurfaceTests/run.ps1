@@ -12,12 +12,9 @@ try {
         $AppPath = Join-Path $product 'ShibaPeek.exe'
     }
     $AppPath = (Resolve-Path -LiteralPath $AppPath).Path
-    $refs = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Reference Assemblies/Microsoft/Framework/.NETFramework/v4.8'
-    $csc = Join-Path $env:SystemRoot 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
+    $project = (Get-Item -LiteralPath (Join-Path $PSScriptRoot 'WanderSurfaceSmoke.csproj')).FullName
     $exe = Join-Path $work 'WanderSurfaceSmoke.exe'
-    $libraries = 'mscorlib','System','System.Core','WindowsBase','PresentationCore','PresentationFramework','System.Xaml','System.Windows.Forms','System.Drawing' |
-        ForEach-Object { '/reference:' + (Join-Path $refs ($_ + '.dll')) }
-    & $csc /nologo /noconfig /nostdlib+ /target:exe /platform:anycpu "/out:$exe" "/win32manifest:$PSScriptRoot/../Source/app.manifest" @libraries "$PSScriptRoot/SurfaceSmoke.cs"
+    dotnet build $project -c Release -o $work --nologo
     if ($LASTEXITCODE) { throw 'Window fixture compilation failed.' }
     & $exe $AppPath
     if ($LASTEXITCODE) { throw 'Real-window geometry smoke test failed.' }

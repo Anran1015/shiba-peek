@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk.WindowsDesktop">
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <OutputType>Exe</OutputType>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System.Runtime.Serialization" />
+    <Compile Include="WanderRouteChecks.cs" />
+    <Compile Include="../Source/WanderGeometry.cs" Link="WanderGeometry.cs" />
+    <Compile Include="../Source/WanderRoute.cs" Link="WanderRoute.cs" />
+  </ItemGroup>
+</Project>
