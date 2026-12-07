@@ -29,7 +29,11 @@ namespace ShibaPeek {
             curiousFace.Children.Add(pupilsClip); pupilsClip.Children.Add(pupils);
             curiousFace.Children.Add(lids);
             dog.MouseMove += (s,e) => ObserveCurious(e.GetPosition(dog),clock.Elapsed.TotalMilliseconds);
-            dog.MouseLeave += (s,e) => curious.Observe(0,0,clock.Elapsed.TotalMilliseconds,false);
+            dog.MouseLeave += (s,e) => {
+                var p = e.GetPosition(dog);
+                if (InPortrait(p) && !ContainsCuriousPixel(p)) ObserveCurious(p,clock.Elapsed.TotalMilliseconds);
+                else curious.Leave(); // Outside the sprite canvas or over a different HWND.
+            };
         }
         bool CanTilt { get { return desktop && !RoamingActive && !held && CanBlink && !ContextMenu.IsOpen; } }
         static bool ContainsPixel(BitmapSource bitmap, double x, double y, byte[] pixel) {
@@ -51,8 +55,11 @@ namespace ShibaPeek {
             return ContainsPixel(curiousBody.Source as BitmapSource,p.X*sx,p.Y*sy,curiousPixel) ||
                    ContainsPixel(curiousHead.Source as BitmapSource,unrotated.X*sx,unrotated.Y*sy,curiousPixel);
         }
+        bool InPortrait(Point p) {
+            return p.X>=0 && p.Y>=0 && p.X<dog.Width && p.Y<dog.Height;
+        }
         void ObserveCurious(Point p,double now) {
-            if (!CanTilt) return;
+            if (!CanTilt || !InPortrait(p)) { curious.Leave(); return; }
             curious.Observe(p.X*CuriousWidth/dog.Width,p.Y*CuriousHeight/dog.Height,now,ContainsCuriousPixel(p));
         }
         void SetCuriousAngle(double screenDegrees) {

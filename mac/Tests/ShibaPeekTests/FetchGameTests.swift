@@ -49,6 +49,23 @@ struct FetchGameTests {
     let measured = try await game.webView.callAsyncJavaScript("""
       return await (async()=>{
         if(reduce.matches)return 'reduced';
+        function fires(events){
+          const recognizer=makeCuriousGesture();
+          return events.map(([x,y,t,hit=true,busy=false])=>recognizer.sample(x,y,t,330,busy,hit));
+        }
+        // Evaluate the geometric thresholds independent of screen zoom or desktop timer frequency.
+        const deg=d=>d*Math.PI/180;
+        function bend(d){return [[0,0,0],[6,0,50],[6+6*Math.cos(deg(d)),6*Math.sin(deg(d)),100]];}
+        if(!fires(bend(106))[2] || fires(bend(104))[2])return 'wrong reversal angle';
+        if(fires([[0,0,0],[4.8,0,50],[0,0,80]])[2])return 'subthreshold jitter';
+        if(!fires([[0,0,0],[6,0,60],[15,0,480],[24,0,830],[18,0,1529]])[4] ||
+            fires([[0,0,0],[20,0,50],[14,0,751]])[2])return 'wrong vertex time';
+        const bridged=[[0,0,0],[6,0,30],[8,0,40,false],[16,0,120],[10,0,140]];
+        if(!fires(bridged)[4] || fires(bridged.map((p,i)=>i===3?[16,0,141]:i===4?[10,0,151]:p))[4])return 'transparent gap duration';
+        if(fires([[0,0,0],[6,0,30],[8,0,40,false],[29,0,81],[23,0,90]])[4])return 'far re-entry';
+        if(fires([[0,0,0],[8,0,20,false],[-7,0,40,false],[0,0,60],[6,0,70]]).some(Boolean))return 'outside motion counted';
+        if(!fires([[0,0,0],[6,0,20],[0,0,40],[6,0,390],[0,0,410]])[4])return '350ms rearm';
+        if(!fires([[0,0,0],[6,0,20,true,true],[0,0,40,true,true],[6,0,60]])[3])return 'busy detection consumed eligibility';
         const w=$('world'), saved=w.style.transform;
         const snap=()=>{const m=$('head').getScreenCTM();return Math.atan2(-m.c,m.d)*180/Math.PI;};
         const inRect=(r,x,y)=>x>=r.left && x<=r.right && y>=r.top && y<=r.bottom;
@@ -57,7 +74,7 @@ struct FetchGameTests {
             w.style.transform=mirror?'scaleX(-1)':'none';lastWatchFrame=null;
             stopCuriosity();sample(0);
             const body=$('restArt').getBoundingClientRect(), head=$('head').getBoundingClientRect();
-            const step=Math.abs(w.getScreenCTM().a)*9;
+            const step=Math.abs(w.getScreenCTM().a)*(86/134)*5.5;
             let found=null;
             for(let retry=0;!found && retry<20;retry++){
               for(let y=body.top+4;!found && y<body.bottom-3;y+=4)for(let x=body.left+3;x+step<body.right-2;x+=4){
@@ -69,7 +86,9 @@ struct FetchGameTests {
             const {x,y}=found, from=snap();
             shibaDesktop.leaveDog();shibaDesktop.hoverDog(x,y,false);shibaDesktop.hoverDog(x+step,y,false);
             if(curiousSince!==null)return 'single pass';
-            shibaDesktop.hoverDog(x,y,false);
+            shibaDesktop.leaveDog();
+            // All three true body points can fall between two render frames.
+            shibaDesktop.hoverDogSamples([[x,y,20,false],[x+step,y,10,false],[x,y,0,false]]);
             if(curiousSince===null)return 'body hover did not trigger on mirror='+mirror+' hidden='+document.hidden;
             const start=curiousSince;
             for(const [elapsed,degrees] of [[240,7],[480,14],[2480,14],[2655,7],[2830,0]]){

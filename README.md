@@ -6,7 +6,7 @@ A little Shiba Inu in a painter’s beret lives at the edge of your screen. Hove
 
 [Try fetch in your browser](https://anran1015.github.io/shiba-peek/) · [Download for Mac](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Mac.zip) · [Download for Windows](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Windows.zip)
 
-Release **v0.7.11** includes **Mac 0.7.11** and **Windows 0.1.7**. [Release notes and checksums](https://github.com/Anran1015/shiba-peek/releases/tag/v0.7.11)
+Release **v0.7.12** includes **Mac 0.7.12** and **Windows 0.1.8**. [Release notes and checksums](https://github.com/Anran1015/shiba-peek/releases/tag/v0.7.12)
 
 ## Pick your Shiba
 

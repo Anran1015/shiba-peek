@@ -62,6 +62,18 @@ internal static class CardPointerChecks {
             }
         } finally { if(card()!=null)card().Close();if(restore)SetCursorPos(prior.X,prior.Y); }
     }
+    static void CheckShakeWithCardOpen(Window pet, Window opened) {
+        if (!SystemParameters.ClientAreaAnimation) return;
+        var dog=(Grid)Field(pet,"dog");
+        var gesture=Field(pet,"curious");
+        pet.GetType().GetMethod("CancelCurious",Members).Invoke(pet,null);
+        foreach(int sx in new[]{66,78,66}) PointAt(pet,pet,dog,sx*dog.ActualWidth/330,67*dog.ActualHeight/189);
+        var clock=(System.Diagnostics.Stopwatch)Field(pet,"clock");
+        WaitFor(pet,()=>(bool)gesture.GetType().GetMethod("Animating").Invoke(gesture,new object[]{clock.Elapsed.TotalMilliseconds}),
+                "Shaking a visible dog with its real task card open triggers a tilt");
+        Check(ReferenceEquals(Field(pet,"card"),opened),"Pointer motion over the dog must not dismiss the task card");
+        pet.GetType().GetMethod("CancelCurious",Members).Invoke(pet,null);
+    }
     public static void Verify(Window pet) {
         var old=default(Cursor);bool restore=GetCursorPos(out old);
         Func<Window> card=()=>(Window)Field(pet,"card");
@@ -76,6 +88,7 @@ internal static class CardPointerChecks {
             toggle();Pump(pet);var opened=card();Check(opened!=null&&Field(pet,"outsideCard")!=null,"Card listener attaches on show");
             var panel=(DockPanel)opened.Content;var header=(DockPanel)panel.Children[0];var caption=(TextBlock)header.Children[1];
             ClickAt(pet,opened,caption);Check(card()==opened,"Card header click must stay inside");
+            CheckShakeWithCardOpen(pet,opened);
             var list=(ScrollViewer)panel.Children[1];PointAt(pet,opened,list,5,5);
             mouse_event(0x800,0,0,unchecked((uint)-120),UIntPtr.Zero);Pump(pet);Check(card()==opened,"Card scrolling must stay inside");
             ClickAt(pet,opened,(Button)header.Children[0]);Check(card()==null&&Field(pet,"outsideCard")==null,"Minus closes and unhooks");

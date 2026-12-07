@@ -24,6 +24,51 @@ struct CuriousHeadTests {
         }
     }
 
+    @Test func smallAndOvershootingStrokesUseTheRealPeak() {
+        let paths = [[0,6,0], [0,9,16,8], [0,3,7,10,14,12,8]]
+        for path in paths {
+            var gesture=CuriousHeadTilt()
+            for (i,x) in path.enumerated() { _=gesture.sample(CGPoint(x:150+x,y:124),at:Double(i)*0.03) }
+            #expect(gesture.sample(CGPoint(x:150+path.last!,y:124),at:0.70)==14)
+        }
+        for path in [[0,3,0], [0,6,12,18]] {
+            var gesture=CuriousHeadTilt()
+            for (i,x) in path.enumerated() { _=gesture.sample(CGPoint(x:x,y:90),at:Double(i)*0.03) }
+            #expect(gesture.sample(CGPoint(x:path.last!,y:90),at:0.70)==0)
+        }
+    }
+
+    @Test func briefTransparentNotchPreservesTheStrokeButDoesNotCountAsTravel() {
+        func afterGap(_ reentry:Int,_ delay:Double,_ returnDistance:Int) -> CGFloat {
+            var gesture=CuriousHeadTilt()
+            _=gesture.sample(CGPoint(x:100,y:63),at:0); _=gesture.sample(CGPoint(x:110,y:63),at:0.06)
+            _=gesture.sample(nil,at:0.08,nearDog:true)
+            _=gesture.sample(CGPoint(x:reentry,y:63),at:0.08+delay)
+            let end=CGPoint(x:reentry-returnDistance,y:63)
+            _=gesture.sample(end,at:0.12+delay);return gesture.sample(end,at:0.64+delay)
+        }
+        #expect(afterGap(103,0.04,0)==0)
+        #expect(afterGap(103,0.04,6)==14)
+        #expect(afterGap(103,0.16,6)==0)
+        #expect(afterGap(65,0.04,6)==0)
+    }
+
+    @Test func rapidMouseEventsBetweenTicksReachThePetWithOrWithoutAnOpenTaskCard() throws {
+        let pet=PetModel(preferences:nil,taskStatusEnabled:true);pet.reduceMotion=false;pet.stayOnDesktop()
+        let panel=PetWindow(model:pet);defer { panel.close() };panel.orderFrontRegardless()
+        for open in [false,true] {
+            pet.cancelCuriosity();if open { pet.openTasks() }
+            let rect=pet.petRect, start=ProcessInfo.processInfo.systemUptime
+            func point(_ dx:CGFloat)->CGPoint { CGPoint(x:rect.minX+(150+dx)*rect.width/330,y:rect.maxY-124*rect.height/189) }
+            panel.updatePointer(at:point(0),time:start)
+            for (dx,t) in [(6.0,0.008),(0.0,0.018)] {
+                let event=try #require(NSEvent.mouseEvent(with:.mouseMoved,location:point(dx),modifierFlags:[],timestamp:start+t,windowNumber:panel.windowNumber,context:nil,eventNumber:1,clickCount:0,pressure:0))
+                panel.sendEvent(event)
+            }
+            panel.updatePointer(at:point(0),time:start+0.52);#expect(pet.curiousTilt==14)
+        }
+    }
+
     @Test func holdsForTwoSecondsAndStraightensIn350MillisecondsWithoutLooping() {
         var gesture=CuriousHeadTilt()
         let a=CGPoint(x:130,y:100), b=CGPoint(x:140,y:100)

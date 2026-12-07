@@ -105,9 +105,16 @@
             publish(performance.now(),true);
         },
         hitsDog: paintedDogAt, toScreen,
-        hoverDog(x,y,buttons=false){
+        hoverDog(x,y,buttons=false,now=performance.now()){
             const hit=paintedDogAt(x,y);
-            sampleCuriousPointer(x,y,hit,buttons,performance.now());
+            sampleCuriousPointer(x,y,hit,buttons,now);
+            return hit;
+        },
+        hoverDogSamples(samples){
+            // Host timestamps are elapsed milliseconds relative to this batch, not a second clock.
+            const now=performance.now();
+            let hit=false;
+            for(const [x,y,age,pressed] of samples)hit=this.hoverDog(x,y,pressed,now-age);
             return hit;
         },
         leaveDog(){ curiousGesture.leave(); },

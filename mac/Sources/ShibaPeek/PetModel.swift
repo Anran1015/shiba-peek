@@ -112,10 +112,10 @@ final class PetModel: ObservableObject {
     @Published private(set) var curiousTilt: CGFloat = 0
     var artworkTilt: CGFloat { walkMirrored ? -curiousTilt : curiousTilt }
 
-    func trackCuriosity(_ point: CGPoint?, at time: TimeInterval) {
-        guard presentation == .desktop, !roaming, !dragging, !isNapping, napFrame == 0,
+    func trackCuriosity(_ point: CGPoint?, at time: TimeInterval, nearDog: Bool = false) {
+        guard isOnDesktop, !roaming, !dragging, !isNapping, napFrame == 0,
               !reduceMotion, window?.fetchGame == nil else { cancelCuriosity(); return }
-        let next = curiousGesture.sample(point, at: time)
+        let next = curiousGesture.sample(point, at: time, nearDog: nearDog)
         if next != curiousTilt { curiousTilt = next }
     }
 

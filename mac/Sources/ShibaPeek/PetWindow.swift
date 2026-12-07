@@ -86,6 +86,8 @@ final class PetWindow: NSPanel {
         hidesOnDeactivate = false; ignoresMouseEvents = true
         let host = NSHostingView(rootView: PetScene(model: model))
         host.frame = CGRect(origin: .zero, size: model.size)
+        acceptsMouseMovedEvents = true
+        host.addTrackingArea(NSTrackingArea(rect:.zero, options:[.activeAlways, .inVisibleRect, .mouseMoved], owner:self, userInfo:nil))
         contentView = host
         model.window = self
         restorePlacement()
@@ -134,6 +136,13 @@ final class PetWindow: NSPanel {
     }
 
     override func sendEvent(_ event: NSEvent) {
+        // A fast out-and-back can happen entirely between the 50 ms idle ticks.
+        if event.type == .mouseMoved && isVisible && model.isOnDesktop && !model.roaming {
+            let point = event.locationInWindow
+            sampleCuriosity(at:point,time:event.timestamp,onPet:hitsPet(at:point,pose:model.pose),
+                            blocked:(model.showPanel && model.cardRect.contains(point)) ||
+                                    (model.mood != .idle && model.badgeRect.contains(point)))
+        }
         if event.type == .leftMouseDown {
             let p = event.locationInWindow
             petMouseDown = hitsPet(at: p, pose: model.pose) || (model.mood != .idle && model.badgeRect.contains(p))
@@ -466,13 +475,7 @@ final class PetWindow: NSPanel {
         let pose = model.pose
         let onPet = insideWindow && hitsPet(at: point, pose: pose)
         let onBubble = model.mood != .idle && model.bubbleRect(for: pose).contains(point)
-        if petMouseDown || showingPetMenu { model.cancelCuriosity() }
-        else {
-            let rect = model.petRect
-            let sample = onPet && !onBubble && !onCard ? CGPoint(
-                x: (point.x-rect.minX)*330/rect.width, y: (rect.maxY-point.y)*189/rect.height) : nil
-            model.trackCuriosity(sample, at: time)
-        }
+        sampleCuriosity(at:point,time:time,onPet:onPet,blocked:onBubble || onCard)
         // Keep the original resting pixels active as the hovered pose slides out.
         let onRestingPet = insideWindow && pose == .hover && hitsPet(at: point, pose: .rest)
         let onRestingBubble = pose == .hover && model.mood != .idle && model.bubbleRect(for: .rest).contains(point)
@@ -486,6 +489,14 @@ final class PetWindow: NSPanel {
             lastActive = active
             model.hover(active)
         }
+    }
+
+    private func sampleCuriosity(at point: CGPoint, time: TimeInterval, onPet: Bool, blocked: Bool) {
+        if petMouseDown || showingPetMenu { model.cancelCuriosity(); return }
+        let rect = model.petRect
+        let sample = onPet && !blocked ? CGPoint(x:(point.x-rect.minX)*330/rect.width,
+                                                  y:(rect.maxY-point.y)*189/rect.height) : nil
+        model.trackCuriosity(sample, at:time, nearDog:!blocked && rect.contains(point))
     }
 
     private func trackDockHover(overDog: Bool, time: TimeInterval) {

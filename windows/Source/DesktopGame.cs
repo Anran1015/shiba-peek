@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -25,7 +26,9 @@ namespace ShibaPeek {
         readonly Uri url;
         readonly string adapter;
         static Task<CoreWebView2Environment> environment;
-        bool disposed, ticking, playing, hoverMenuOpen;
+        bool disposed, ticking, playing, hoverMenuOpen, leftHover;
+        readonly List<double[]> hoverSamples=new List<double[]>(12);
+        double nextGameFrame;
         bool? attention;
         string appliedCoat, badgeText="";
         double scale;
@@ -46,7 +49,7 @@ namespace ShibaPeek {
             scene.Opacity=0; scene.IsHitTestVisible=false;
             view=new WebView2CompositionControl { DefaultBackgroundColor=System.Drawing.Color.Transparent, Focusable=false };
             scene.Content=view; ball=new GameTarget(this,GamePart.Ball);dog=new GameTarget(this,GamePart.Dog);badge=new GameTarget(this,GamePart.Badge);
-            timer.Interval=TimeSpan.FromMilliseconds(1000d/30); timer.Tick+=(s,e)=>Tick();
+            timer.Interval=TimeSpan.FromMilliseconds(1000d/90); timer.Tick+=(s,e)=>Tick();
             SystemParameters.StaticPropertyChanged+=SystemChanged;
         }
         void SystemChanged(object sender,System.ComponentModel.PropertyChangedEventArgs e) {
@@ -143,22 +146,39 @@ namespace ShibaPeek {
             pet.ContextMenu.PlacementTarget=target;pet.ContextMenu.Placement=PlacementMode.MousePoint;pet.ContextMenu.IsOpen=true;
         }
         async void Tick() {
-            if(disposed||ticking||!Ready)return;
+            if(disposed||!Ready)return;
             if(pet.ContextMenu.IsOpen){
+                hoverSamples.Clear();
                 if(!hoverMenuOpen){hoverMenuOpen=true;Command("interruptHover");}
                 return;
             }
             hoverMenuOpen=false;
+            double now=Stopwatch.GetTimestamp()*(1000d/Stopwatch.Frequency);
+            bool frameDue=now>=nextGameFrame;
+            if(!frameDue && playing && !Solo)return;
+            var mouse=GameWindowStyles.Pointer(scene);
+            bool test=mouse.HasValue && !ball.Pressed && !dog.Pressed && !ball.Contains(mouse.Value) && !badge.Contains(mouse.Value)
+                && new Rect(Foot.X-130*scale,Foot.Y-156*scale,260*scale,180*scale).Contains(mouse.Value);
+            if(test){
+                double x=mouse.Value.X-area.Left,y=mouse.Value.Y-area.Top;
+                double pressed=System.Windows.Forms.Control.MouseButtons!=System.Windows.Forms.MouseButtons.None ? 1 : 0;
+                var last=hoverSamples.Count>0 ? hoverSamples[hoverSamples.Count-1] : null;
+                if(last==null || last[0]!=x || last[1]!=y || last[3]!=pressed){
+                    if(hoverSamples.Count==12)hoverSamples.RemoveAt(0);
+                    hoverSamples.Add(new[]{x,y,now,pressed});
+                }
+            }else {hoverSamples.Clear();leftHover=true;}
+            if(ticking || !frameDue)return;
+            nextGameFrame=(now-nextGameFrame>1000d/30 ? now : nextGameFrame)+1000d/30;
             ticking=true;
             try {
-                var mouse=GameWindowStyles.Pointer(scene);
-                bool test=mouse.HasValue && !ball.Pressed && !dog.Pressed && !ball.Contains(mouse.Value) && !badge.Contains(mouse.Value)
-                    && new Rect(Foot.X-130*scale,Foot.Y-156*scale,260*scale,180*scale).Contains(mouse.Value);
                 string script="window.shibaDesktop.tick();";
+                if(leftHover){script+="window.shibaDesktop.leaveDog();";leftHover=false;}
                 if(test){
-                    bool pressed=System.Windows.Forms.Control.MouseButtons!=System.Windows.Forms.MouseButtons.None;
-                    script+="window.shibaDesktop.hoverDog("+json.Serialize(mouse.Value.X-area.Left)+","+json.Serialize(mouse.Value.Y-area.Top)+","+json.Serialize(pressed)+")";
-                }else script+="window.shibaDesktop.leaveDog()";
+                    foreach(var sample in hoverSamples)sample[2]=now-sample[2];
+                    script+="window.shibaDesktop.hoverDogSamples("+json.Serialize(hoverSamples)+")";
+                    hoverSamples.Clear();
+                }
                 var hit=await Evaluate(script);
                 if(disposed||dog.Pressed||pet.ContextMenu.IsOpen)return;
                 var latest=GameWindowStyles.Pointer(scene);

@@ -98,6 +98,8 @@ final class FetchGameWindow: NSWindowController, WKNavigationDelegate, WKScriptM
   private var subscription: AnyCancellable?
   private var checkingDog = false
   private var samplingDogHover = false
+  private var hoverSamples: [(point: CGPoint, time: TimeInterval, pressed: Bool)] = []
+  private var nextGameFrame: TimeInterval = 0
   private var tickInFlight = false
   private(set) var ready = false
   private(set) var playing = false
@@ -201,6 +203,7 @@ final class FetchGameWindow: NSWindowController, WKNavigationDelegate, WKScriptM
         guard let self else { return }
         self.trackingMenu=true
         self.samplingDogHover=false
+        self.hoverSamples.removeAll(keepingCapacity:true)
         self.webView.evaluateJavaScript("window.shibaDesktop?.interruptHover()",completionHandler:nil)
       }
     })
@@ -266,7 +269,7 @@ final class FetchGameWindow: NSWindowController, WKNavigationDelegate, WKScriptM
       onReady = nil
       scene.alphaValue = 1
       if wantsPresentation { scene.orderFrontRegardless() }
-      let timer = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] _ in
+      let timer = Timer(timeInterval: 1.0 / 90, repeats: true) { [weak self] _ in
         MainActor.assumeIsolated { self?.tickDesktop() }
       }
       tracker = timer
@@ -277,7 +280,11 @@ final class FetchGameWindow: NSWindowController, WKNavigationDelegate, WKScriptM
   }
   private func tickDesktop() {
     guard ready, wantsPresentation, !closed, !trackingMenu, scene.isVisible, !NSApp.isHidden else { return }
-    trackDog(at: NSEvent.mouseLocation)
+    let now=ProcessInfo.processInfo.systemUptime
+    let frameDue=now>=nextGameFrame
+    if frameDue || !playing || mode != .fetch { trackDog(at:NSEvent.mouseLocation,flush:frameDue) }
+    guard frameDue else { return }
+    nextGameFrame=(now-nextGameFrame > 1.0/30 ? now : nextGameFrame)+1.0/30
     guard !tickInFlight else { return }
     tickInFlight = true
     webView.evaluateJavaScript("window.shibaDesktop.tick()") { [weak self] _, _ in
@@ -325,10 +332,10 @@ final class FetchGameWindow: NSWindowController, WKNavigationDelegate, WKScriptM
   }
   // Keeping a mouse-sized target over painted artwork also protects clicks if the cursor jumps
   // before the next tracking tick. The full-screen rendering surface never enables input.
-  func trackDog(at p: CGPoint) {
+  func trackDog(at p: CGPoint, flush: Bool = true) {
     // AppKit continues sending drag/up to the original view, even across other apps.
     // Keep that recipient in place until the press ends.
-    if holdingDog { return }
+    if holdingDog { hoverSamples.removeAll(keepingCapacity:true); return }
     let near = CGRect(
       x: foot.x - 130 * artScale, y: foot.y - 24 * artScale, width: 260 * artScale,
       height: 180 * artScale)
@@ -336,22 +343,29 @@ final class FetchGameWindow: NSWindowController, WKNavigationDelegate, WKScriptM
       !(ball.isVisible && ball.frame.contains(p)), !(badge.isVisible && badge.frame.contains(p))
     else {
       lastHitRequest += 1
+      hoverSamples.removeAll(keepingCapacity:true)
       if samplingDogHover {
         samplingDogHover=false
         webView.evaluateJavaScript("window.shibaDesktop.leaveDog()",completionHandler:nil)
       }
-      dog.orderOut(nil)
+      if dog.isVisible { dog.orderOut(nil) }
       return
     }
-    guard !checkingDog else { return }
+    let now=ProcessInfo.processInfo.systemUptime, pressed=NSEvent.pressedMouseButtons != 0
+    if hoverSamples.last?.point != p || hoverSamples.last?.pressed != pressed {
+      if hoverSamples.count==12 { hoverSamples.removeFirst() }
+      hoverSamples.append((p,now,pressed))
+    }
+    guard flush, !checkingDog else { return }
     checkingDog = true
     lastHitRequest += 1
     let request = lastHitRequest
-    let x = p.x - display.minX
-    let y = display.maxY - p.y
+    let batch=hoverSamples.map { sample in
+      "[\(sample.point.x-display.minX),\(display.maxY-sample.point.y),\((now-sample.time)*1000),\(sample.pressed)]"
+    }.joined(separator:",")
+    hoverSamples.removeAll(keepingCapacity:true)
     samplingDogHover=true
-    let pressed=NSEvent.pressedMouseButtons != 0
-    webView.evaluateJavaScript("window.shibaDesktop.hoverDog(\(x),\(y),\(pressed))") { [weak self] value, _ in
+    webView.evaluateJavaScript("window.shibaDesktop.hoverDogSamples([\(batch)])") { [weak self] value, _ in
       guard let self else { return }
       self.checkingDog = false
       guard request == self.lastHitRequest, !self.closed else { return }
