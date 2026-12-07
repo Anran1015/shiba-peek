@@ -29,13 +29,49 @@ final class PetWindow: NSPanel {
     private var grabOffset: CGPoint?
     private var lastActive = false
     private var showingPetMenu = false
+    private var dockHoverStart: TimeInterval?
+    private var dockHoverConsumed = false
     private var petMouseDown = false
+    private var outsideLocal: Any?
+    private var outsideGlobal: Any?
+
+    /// Observe clicks only while the card is on screen. Other apps receive their original click.
+    func updateTaskCardMonitoring() {
+        guard model.showPanel && isVisible else { removeTaskCardMonitors(); return }
+        guard outsideLocal == nil else { return }
+        let buttons: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        outsideLocal = NSEvent.addLocalMonitorForEvents(matching: buttons) { [weak self] event in
+            MainActor.assumeIsolated { self?.taskCardMouseDown(in:event.window, at:event.locationInWindow, type:event.type) }
+            return event
+        }
+        outsideGlobal = NSEvent.addGlobalMonitorForEvents(matching: buttons) { [weak self] _ in
+            // This click was delivered to another app, including through the transparent panel.
+            MainActor.assumeIsolated { self?.model.closeTasks() }
+        }
+    }
+
+    func taskCardMouseDown(in target: NSWindow?, at point: CGPoint, type: NSEvent.EventType) {
+        guard model.showPanel, isVisible else { return }
+        if target === self {
+            if model.cardRect.contains(point) { return }
+            // The dog and badge toggle on mouse-up. Closing on mouse-down too
+            // would let a single click reopen the card and interfere with dragging.
+            if type == .leftMouseDown && (hitsPet(at:point,pose:model.pose) ||
+                   (model.mood != .idle && model.badgeRect.contains(point))) { return }
+        }
+        model.closeTasks()
+    }
+
+    private func removeTaskCardMonitors() {
+        if let outsideLocal { NSEvent.removeMonitor(outsideLocal); self.outsideLocal = nil }
+        if let outsideGlobal { NSEvent.removeMonitor(outsideGlobal); self.outsideGlobal = nil }
+    }
     private(set) var fetchGame: FetchGameWindow?
 
     var currentMode: PetMode {
         if let game = fetchGame { return game.mode == .fetch ? .fetch : .solo }
         if model.roaming { return .wander }
-        if model.presentation == .docked { return .edge }
+        if model.isDocked { return .edge }
         return model.isNapping ? .nap : .rest
     }
 
@@ -69,6 +105,7 @@ final class PetWindow: NSPanel {
     }
 
     override func close() {
+        removeTaskCardMonitors()
         fetchGame?.close()
         tracking?.invalidate()
         if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
@@ -80,10 +117,15 @@ final class PetWindow: NSPanel {
 
     override func orderFrontRegardless() {
         super.orderFrontRegardless()
+        updateTaskCardMonitoring()
         model.acknowledgeOpenCardIfVisible()
     }
 
     override func orderOut(_ sender: Any?) {
+        if model.presentation == .dockedTasks { model.closeTasks() }
+        dockHoverStart = nil; dockHoverConsumed = false
+        removeTaskCardMonitors()
+        model.cancelCuriosity()
         model.soloIdle.interrupt()
         model.stopBlink()
         model.updateFaceHover(false)
@@ -97,6 +139,8 @@ final class PetWindow: NSPanel {
             petMouseDown = hitsPet(at: p, pose: model.pose) || (model.mood != .idle && model.badgeRect.contains(p))
         } else if event.type == .leftMouseUp { petMouseDown = false }
         if requestsPetMenu(event), let host = contentView {
+            model.closeTasks()
+            model.cancelCuriosity()
             model.soloIdle.interrupt()
             showingPetMenu = true
             defer { showingPetMenu = false; trackMouse() }
@@ -114,6 +158,8 @@ final class PetWindow: NSPanel {
 
     func showPetMenu() {
         guard let host = contentView else { return }
+        model.closeTasks()
+        model.cancelCuriosity()
         model.soloIdle.interrupt()
         let rect = model.petRect.intersection(host.bounds)
         let point = host.convert(CGPoint(x: rect.midX, y: rect.midY), from: nil)
@@ -176,13 +222,13 @@ final class PetWindow: NSPanel {
                 model.dock(edge, on: targetScreen)
             case .rest:
                 if model.roaming { model.restFromRoaming() }
-                else if model.presentation == .docked { model.stayOnDesktop() }
+                else if model.isDocked { model.stayOnDesktop() }
                 else { model.touchPet() }
             case .wander:
                 if !model.roaming { model.toggleRoaming() }
             case .fetch, .solo:
                 if model.roaming { model.restFromRoaming() }
-                if mode == .solo && model.presentation == .docked { model.stayOnDesktop() }
+                if mode == .solo && model.isDocked { model.stayOnDesktop() }
                 startFetch(mode == .solo ? .manualSolo : .fetch)
             case .nap: model.startNap()
             }
@@ -329,9 +375,9 @@ final class PetWindow: NSPanel {
         if isVisible && !model.dragging && !showingPetMenu { model.advanceNap(at: time) }
         model.updateTail(at: time, visible: isVisible)
         model.advanceAwakeBlink(at: time, visible: isVisible && !showingPetMenu)
-        guard isVisible, !model.dragging, !showingPetMenu else { model.soloIdle.interrupt(); return }
+        guard isVisible, !model.dragging, !showingPetMenu else { model.cancelCuriosity(); model.soloIdle.interrupt(); return }
         let point = CGPoint(x: NSEvent.mouseLocation.x - frame.minX, y: NSEvent.mouseLocation.y - frame.minY)
-        updatePointer(at: point)
+        updatePointer(at: point, time: time)
         advanceSoloIdle(at: time)
         advanceWalk(elapsed: elapsed)
     }
@@ -413,16 +459,24 @@ final class PetWindow: NSPanel {
     }
 
     /// Use the same input path for timer tracking and native interaction tests.
-    func updatePointer(at point: CGPoint) {
-        model.updateGaze(at: point)
+    func updatePointer(at point: CGPoint, time: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        model.updateGaze(at: point, time: time)
         let insideWindow = CGRect(origin: .zero, size: model.size).contains(point)
         let onCard = model.showPanel && model.cardRect.contains(point)
         let pose = model.pose
         let onPet = insideWindow && hitsPet(at: point, pose: pose)
         let onBubble = model.mood != .idle && model.bubbleRect(for: pose).contains(point)
+        if petMouseDown || showingPetMenu { model.cancelCuriosity() }
+        else {
+            let rect = model.petRect
+            let sample = onPet && !onBubble && !onCard ? CGPoint(
+                x: (point.x-rect.minX)*330/rect.width, y: (rect.maxY-point.y)*189/rect.height) : nil
+            model.trackCuriosity(sample, at: time)
+        }
         // Keep the original resting pixels active as the hovered pose slides out.
         let onRestingPet = insideWindow && pose == .hover && hitsPet(at: point, pose: .rest)
         let onRestingBubble = pose == .hover && model.mood != .idle && model.bubbleRect(for: .rest).contains(point)
+        trackDockHover(overDog: (onPet || onRestingPet) && !onCard && !onBubble, time: time)
         let onFace = pose == .full ? (onPet && hitsPet(at: point, pose: pose, faceOnly: true))
                                    : (onPet || (model.pointerOnFace && onRestingPet))
         model.updateFaceHover(!model.roaming && insideWindow && !onCard && !onBubble && onFace)
@@ -434,9 +488,29 @@ final class PetWindow: NSPanel {
         }
     }
 
+    private func trackDockHover(overDog: Bool, time: TimeInterval) {
+        guard isVisible, model.isDocked, model.taskStatusEnabled, overDog,
+              !showingPetMenu, !model.dragging, !petMouseDown, fetchGame == nil else {
+            dockHoverStart = nil; dockHoverConsumed = false; return
+        }
+        if model.showPanel { dockHoverConsumed = true; return }
+        guard !dockHoverConsumed else { return }
+        guard let start = dockHoverStart, time >= start else { dockHoverStart = time; return }
+        if time - start >= 0.35 {
+            dockHoverConsumed = true
+            model.openDockedTaskCard()
+        }
+    }
+
     private func hitsPet(at point: CGPoint, pose: HeadPose, faceOnly: Bool = false) -> Bool {
         let rect = model.headRect(for: pose)
         guard rect.contains(point) else { return false }
+        if model.curiousTilt > 0 && pose == .full && !model.roaming && model.napFrame == 0 {
+            let x = (point.x-rect.minX)*330/rect.width
+            let local = CGPoint(x:model.walkMirrored ? 330-x : x, y:(rect.maxY-point.y)*189/rect.height)
+            return HeadArtwork.hitsCuriousPose(at:local,coat:model.coat,tailFrame:model.tailMotion.atlasFrame,
+                                              angle:model.artworkTilt,faceOnly:faceOnly)
+        }
         let bitmap: NSBitmapImageRep
         if model.napFrame > 0 && pose == .full && !model.roaming {
             bitmap = HeadArtwork.napSprite(coat: model.coat, frame: model.napFrame, mirrored: model.walkMirrored)

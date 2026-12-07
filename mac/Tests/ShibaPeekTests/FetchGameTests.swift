@@ -35,6 +35,63 @@ struct FetchGameTests {
     }
   }
 
+  @Test func curiousHoverUsesTheBodyAndAlwaysRollsRightOnScreen() async throws {
+    _ = NSApplication.shared
+    let model = PetModel(preferences:nil)
+    model.reduceMotion=false;model.connected=true
+    let pet = PetWindow(model:model)
+    pet.orderFrontRegardless()
+    defer { pet.close() }
+    let menu=pet.makePetMenu(), item=try #require(menu.item(withTitle:PetMode.fetch.rawValue))
+    menu.performActionForItem(at:menu.index(of:item))
+    let game=try #require(pet.fetchGame)
+    try await waitFor("painted desktop dog ready",game:game){game.ready && game.ball.isVisible}
+    let measured = try await game.webView.callAsyncJavaScript("""
+      return await (async()=>{
+        if(reduce.matches)return 'reduced';
+        const w=$('world'), saved=w.style.transform;
+        const snap=()=>{const m=$('head').getScreenCTM();return Math.atan2(-m.c,m.d)*180/Math.PI;};
+        const inRect=(r,x,y)=>x>=r.left && x<=r.right && y>=r.top && y<=r.bottom;
+        try {
+          for(const mirror of [false,true]){
+            w.style.transform=mirror?'scaleX(-1)':'none';lastWatchFrame=null;
+            stopCuriosity();sample(0);
+            const body=$('restArt').getBoundingClientRect(), head=$('head').getBoundingClientRect();
+            const step=Math.abs(w.getScreenCTM().a)*9;
+            let found=null;
+            for(let retry=0;!found && retry<20;retry++){
+              for(let y=body.top+4;!found && y<body.bottom-3;y+=4)for(let x=body.left+3;x+step<body.right-2;x+=4){
+                if(!inRect(head,x,y) && !inRect(head,x+step,y) && paintedDogAt(x,y) && paintedDogAt(x+step,y)){ found={x,y};break; }
+              }
+              if(!found)await new Promise(r=>setTimeout(r,30));
+            }
+            if(!found)return 'missing body ink';
+            const {x,y}=found, from=snap();
+            shibaDesktop.leaveDog();shibaDesktop.hoverDog(x,y,false);shibaDesktop.hoverDog(x+step,y,false);
+            if(curiousSince!==null)return 'single pass';
+            shibaDesktop.hoverDog(x,y,false);
+            if(curiousSince===null)return 'body hover did not trigger on mirror='+mirror+' hidden='+document.hidden;
+            const start=curiousSince;
+            for(const [elapsed,degrees] of [[240,7],[480,14],[2480,14],[2655,7],[2830,0]]){
+              drawWaitingHead(start+elapsed);
+              if(Math.abs(snap()-from-degrees)>.05)return 'wrong screen roll '+elapsed+' '+(snap()-from);
+            }
+            for(let i=0;i<10;i++)shibaDesktop.hoverDog(i%2?x:x+step,y,false);
+            if(curiousSince!==null)return 'repeated while continuously moving';
+            shibaDesktop.leaveDog();shibaDesktop.hoverDog(x,y,false);shibaDesktop.hoverDog(x+step,y,false);shibaDesktop.hoverDog(x,y,false);
+            if(curiousSince===null)return 'did not rearm on leave';
+            shibaDesktop.interruptHover();
+            shibaDesktop.hoverDog(x,y,true);shibaDesktop.hoverDog(x+step,y,true);shibaDesktop.hoverDog(x,y,true);
+            if(curiousSince!==null)return 'pressed pointer triggered';
+          }
+          return 'ok';
+        } finally {w.style.transform=saved;stopCuriosity();lastWatchFrame=null;sample(0);}
+      })()
+      """,arguments:[:],in:nil,contentWorld:.page) as? String
+    if measured == "reduced" { #expect(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion) }
+    else { #expect(measured == "ok") }
+  }
+
   @Test func grabRollingSoloBallAndThrowItInOneGesture() async throws {
     let model = PetModel(preferences: nil)
     model.reduceMotion = false

@@ -84,7 +84,9 @@ namespace ShibaPeek {
         bool completionSavePending;
         readonly Dictionary<Guid,Entry> completionsShownInCard = new Dictionary<Guid,Entry>();
         bool cardRendered, acknowledgementQueued;
-        Window card; readonly StackPanel rows=new StackPanel(); string listKey=null;
+        Window card;
+        TaskCardOutsideClick outsideCard;
+        readonly StackPanel rows=new StackPanel(); string listKey=null;
         const string DefaultPrefs=@"Software\ShibaPeek\WindowsPreview";
         readonly string Prefs;
         const double BadgeHeight=28;
@@ -105,25 +107,31 @@ namespace ShibaPeek {
             }
             art=new Art(coat); Content=scene;scene.ClipToBounds=true;scene.Children.Add(dog);scene.Children.Add(bubble);sign=bubble.Label;
             dog.RenderTransformOrigin=new Point(.5,.5);foreach(var im in new[]{fur,backing,pupils,lids}){ im.Stretch=Stretch.Fill; RenderOptions.SetBitmapScalingMode(im,BitmapScalingMode.HighQuality); }
-            dog.Children.Add(fur);dog.Children.Add(backing);dog.Children.Add(pupilsClip);pupilsClip.Children.Add(pupils);dog.Children.Add(lids);
+            SetUpPortrait();
             sleepMarks.HorizontalAlignment = HorizontalAlignment.Left;
             sleepMarks.VerticalAlignment = VerticalAlignment.Top;
             RenderOptions.SetBitmapScalingMode(walkLids,BitmapScalingMode.HighQuality);
             dog.Children.Add(walkLids);
             dog.Children.Add(sleepMarks);
-            IsVisibleChanged += (s,e) => { if (!IsVisible) CancelBlink(); };
-            StateChanged += (s,e) => { if (WindowState == WindowState.Minimized) CancelBlink(); };
+            IsVisibleChanged += (s,e) => { if (!IsVisible) { CancelBlink();dockedTaskHover.Interrupt(); } };
+            StateChanged += (s,e) => { if (WindowState == WindowState.Minimized) { CancelBlink();dockedTaskHover.Interrupt(); } };
             dog.MouseEnter+=(s,e)=>{if(!held){hover=true; TriggerBlink();LayoutPet();}};
-            MouseLeave+=(s,e)=>Dispatcher.BeginInvoke(new Action(()=>{if(!held && !IsMouseOver && !ContextMenu.IsOpen){hover=false;LayoutPet();}}));
+            MouseLeave+=(s,e)=>Dispatcher.BeginInvoke(new Action(()=>{if(!held && !IsMouseOver && !ContextMenu.IsOpen && !dockedPreview){hover=false;LayoutPet();}}));
             dog.MouseLeftButtonDown+=Down;dog.MouseMove+=Move;dog.MouseLeftButtonUp+=Up;
             dog.LostMouseCapture+=(s,e)=>{
                 if (held && dragged && RoamingActive) FinishWanderingDrag();
                 held=false;
             };
-            bubble.MouseLeftButtonUp+=(s,e)=>{e.Handled=true;OpenCard();};
+            bool badgePressed=false;
+            bubble.MouseLeftButtonDown+=(s,e)=>badgePressed=true;
+            bubble.MouseLeave+=(s,e)=>badgePressed=false;
+            bubble.MouseLeftButtonUp+=(s,e)=>{
+                e.Handled=true;
+                if(badgePressed) { badgePressed=false;OpenCard(); }
+            };
             ContextMenu=new ContextMenu();
-            ContextMenu.Opened+=(s,e)=>{ResetGameIdle();BuildMenu();};
-            ContextMenu.Closed+=(s,e)=>{hover=dog.IsMouseOver;LayoutPet();Save();};
+            ContextMenu.Opened+=(s,e)=>{dockedTaskHover.Interrupt();CancelCurious();ResetGameIdle();BuildMenu();};
+            ContextMenu.Closed+=(s,e)=>{hover=dockedPreview || dog.IsMouseOver;LayoutPet();Save();};
             ContextMenuOpening+=(s,e)=>{
                 if (RoamingActive && e.CursorLeft>=0 && e.CursorTop>=0 && !bubble.IsMouseOver && !HitWanderingDog(Mouse.GetPosition(this))) e.Handled=true;
             };
@@ -140,6 +148,7 @@ namespace ShibaPeek {
                 if(taskStatusEnabled) { poll.Start(); Refresh(); }
             };
             Closing+=(s,e)=>{
+                StopOutsideCardListener();
                 closed=true;animation.Stop();poll.Stop();CancelStatusRead();
                 if(GameOpen) StopDesktopGame();
                 SaveCompletions(); Save();
@@ -175,11 +184,13 @@ namespace ShibaPeek {
         void RenderDog() {
             if(closed)return;
             if(IsLoaded && !manuallyHidden && !ContextMenu.IsOpen)AdvanceGameIdle();
-            if(GameOpen || manuallyHidden) { CancelBlink(); return; }
+            if(GameOpen || manuallyHidden) { dockedTaskHover.Interrupt();CancelBlink(); return; }
             var elapsed=clock.Elapsed.TotalMilliseconds;bool motion=SystemParameters.ClientAreaAnimation;
-            if(RoamingActive) { RenderWandering(elapsed);return; }
+            TrackDockedTasks(elapsed);
+            if(RoamingActive) { CancelCurious(); RenderWandering(elapsed);return; }
             walkLids.Visibility = Visibility.Hidden;
             nap.Advance(elapsed, desktop && card == null && !(held && dragged), tasksActive, motion);
+            if (!CanTilt) CancelCurious();
             bool showMarks = desktop && nap.MarksFrame.HasValue;
             sleepMarks.Visibility = showMarks ? Visibility.Visible : Visibility.Hidden;
             if (showMarks) {
@@ -195,7 +206,10 @@ namespace ShibaPeek {
             }
             string pose=Pose;
             fur.Source = tailFrame > 0 ? art.Tile("wag-atlas",tailFrame%12,tailFrame/12,12,13) : art.Image(pose);
-            var p=Mouse.GetPosition(dog);double dx=p.X-dog.Width*.215,dy=p.Y-dog.Height*.457;
+            SetCuriousAngle(curious.Angle(elapsed));
+            var p=Mouse.GetPosition(dog);
+            if (curiousRotation.Angle != 0) p=curiousRotation.Inverse.Transform(p);
+            double dx=p.X-dog.Width*.215,dy=p.Y-dog.Height*.457;
             double length=Math.Sqrt(dx*dx+dy*dy+Math.Pow(dog.Width*.17,2));
             if(desktop&&!held&&phase!=3) {
                 backing.Visibility=pupilsClip.Visibility=Visibility.Visible;lids.Visibility=Visibility.Hidden;
@@ -211,11 +225,12 @@ namespace ShibaPeek {
             get { return IsVisible && WindowState != WindowState.Minimized && !manuallyHidden && !GameOpen && !nap.Sleeping && !nap.Asleep && SystemParameters.ClientAreaAnimation; }
         }
         void SetBlinkCadence() {
-            var interval = TimeSpan.FromMilliseconds(awakeBlink.Active ? 16 : 40);
+            var interval = TimeSpan.FromMilliseconds(awakeBlink.Active || curious.Animating(clock.Elapsed.TotalMilliseconds) ? 16 : 40);
             if (animation.Interval != interval) animation.Interval = interval;
         }
         void CancelBlink() {
             awakeBlink.Reset();
+            CancelCurious();
             lids.Visibility = walkLids.Visibility = Visibility.Hidden;
             SetBlinkCadence();
         }
@@ -233,12 +248,15 @@ namespace ShibaPeek {
         Point ScreenPoint(MouseEventArgs e) { var p=e.GetPosition(this);return new Point(Left+p.X,Top+p.Y); }
         void Down(object s,MouseButtonEventArgs e) {
             if (RoamingActive && !HitWanderingDog(e.GetPosition(this))) return;
-            ResetGameIdle();held=true;dragged=false;down=ScreenPoint(e);origin=new Point(Left,Top);dog.CaptureMouse();e.Handled=true;
+            dockedTaskHover.Interrupt();CancelCurious(); ResetGameIdle();held=true;dragged=false;down=ScreenPoint(e);origin=new Point(Left,Top);dog.CaptureMouse();e.Handled=true;
         }
         void Move(object s,MouseEventArgs e) {
             if(!held||e.LeftButton!=MouseButtonState.Pressed)return;var p=ScreenPoint(e);var delta=p-down;
             if(!dragged && Math.Abs(delta.X)+Math.Abs(delta.Y)<6)return;
-            if (!dragged) nap.Wake(clock.Elapsed.TotalMilliseconds);
+            if (!dragged) {
+                if(card!=null)card.Close();
+                nap.Wake(clock.Elapsed.TotalMilliseconds);
+            }
             if(RoamingActive) { dragged=true;DragWandering(origin.X+delta.X,origin.Y+delta.Y);return; }
             if(!dragged&&!desktop){desktop=true;origin.X=left?down.X-12:down.X-art.Image("full").PixelWidth*zoom/3+12;}
             dragged=true;x=origin.X+delta.X;y=origin.Y+delta.Y;LayoutPet();
@@ -250,6 +268,7 @@ namespace ShibaPeek {
                 var area=WanderSurfaces.WorkAreaAt(this,p);
                 if(p.X-area.Left<=12 || area.Right-p.X<=12)Dock(p.X-area.Left<=12,area);else Save();return;
             }
+            if(card!=null){card.Close();if(desktop)return;}
             bool waking = nap.Asleep;
             nap.Wake(clock.Elapsed.TotalMilliseconds);
             if (waking) { RenderDog(); return; }
@@ -257,6 +276,7 @@ namespace ShibaPeek {
             else if(taskStatusEnabled)OpenCard();else TriggerBlink();
         }
         void Dock(bool side, Rect area) {
+            dockedTaskHover.RearmAfterClose(false);
             nap.Wake(clock.Elapsed.TotalMilliseconds);
             if(card!=null) card.Close();
             desktop=false;left=side;hover=false;
@@ -273,6 +293,7 @@ namespace ShibaPeek {
         }
 
         void SetTaskStatus(bool enabled) {
+            dockedTaskHover.Interrupt();
             if(taskStatusEnabled==enabled) return;
             taskStatusEnabled=enabled;
             poll.Stop();CancelStatusRead();
@@ -381,7 +402,19 @@ namespace ShibaPeek {
             LayoutPet();
         }
         void PlaceCard(){var a=WanderSurfaces.WorkArea(this);card.Left=Clamp(Left+Width+8+card.Width<=a.Right?Left+Width+8:Left-card.Width-8,a.Left,a.Right-card.Width);card.Top=Clamp(Top,a.Top,a.Bottom-card.Height);}
-        void OpenCard(){if (!taskStatusEnabled) return;ResetGameIdle();nap.Wake(clock.Elapsed.TotalMilliseconds);if(card!=null){card.Close();return;}desktop=true;LayoutPet();Save();
+        void OpenCard() {
+            if (!taskStatusEnabled) return;
+            if (card!=null) {card.Close();return;}
+            ShowTaskCard(false);
+        }
+        void ShowTaskCard(bool fromDockHover) {
+            if (!taskStatusEnabled || card!=null) return;
+            ResetGameIdle();
+            nap.Wake(clock.Elapsed.TotalMilliseconds);
+            dockedPreview = fromDockHover;
+            if (fromDockHover) {
+                if (!hover) {hover=true;LayoutPet();}
+            } else { desktop=true;LayoutPet();Save(); }
             var list=new ScrollViewer{Content=rows,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
             var panel=new DockPanel();
             var header=new DockPanel{Margin=new Thickness(10,6,8,2)};
@@ -391,14 +424,31 @@ namespace ShibaPeek {
             DockPanel.SetDock(collapse,System.Windows.Controls.Dock.Right);header.Children.Add(collapse);
             header.Children.Add(new TextBlock{Text="Codex 任务",FontWeight=FontWeights.SemiBold,VerticalAlignment=VerticalAlignment.Center});
             DockPanel.SetDock(header,System.Windows.Controls.Dock.Top);panel.Children.Add(header);panel.Children.Add(list);
-            card=new Window{Title="Codex · 柴犬任务",Width=320,Height=285,Owner=this,ShowInTaskbar=false,Topmost=true,ResizeMode=ResizeMode.NoResize,
+            card=new Window{Title="Codex · 柴犬任务",Width=320,Height=285,Owner=this,ShowInTaskbar=false,ShowActivated=!fromDockHover,Topmost=true,ResizeMode=ResizeMode.NoResize,
                 WindowStyle=WindowStyle.ToolWindow,Background=Brushes.White,Content=panel};
             var opened=card;
             opened.ContentRendered+=(s,e)=>{if(ReferenceEquals(card,opened)){cardRendered=true;AcknowledgeAfterRender(opened);}};
-            opened.IsVisibleChanged+=(s,e)=>AcknowledgeAfterRender(opened);
-            opened.StateChanged+=(s,e)=>AcknowledgeAfterRender(opened);
-            opened.Closed+=(s,e)=>{list.Content=null;opened.Content=null;card=null;cardRendered=false;acknowledgementQueued=false;completionsShownInCard.Clear();listKey=null;};
-            ShowRows();PlaceCard();opened.Show();
+            opened.IsVisibleChanged+=(s,e)=>{WatchCard(opened);AcknowledgeAfterRender(opened);};
+            opened.StateChanged+=(s,e)=>{WatchCard(opened);AcknowledgeAfterRender(opened);};
+            opened.Closed+=(s,e)=>{
+                StopOutsideCardListener();list.Content=null;opened.Content=null;card=null;cardRendered=false;
+                acknowledgementQueued=false;completionsShownInCard.Clear();listKey=null;dockedPreview=false;
+                if(fromDockHover) {
+                    bool sameVisit=!desktop && IsVisible && !closed && OnVisibleDockPixels(false);
+                    dockedTaskHover.RearmAfterClose(sameVisit);
+                    if (!desktop && !closed) {hover=sameVisit;LayoutPet();}
+                }
+            };
+            ShowRows();PlaceCard();opened.Show();WatchCard(opened);
+        }
+        void StopOutsideCardListener() {
+            if(outsideCard!=null) { outsideCard.Dispose();outsideCard=null; }
+        }
+        void WatchCard(Window opened) {
+            if(!ReferenceEquals(card,opened))return;
+            if(closed || !opened.IsVisible || opened.WindowState==WindowState.Minimized) {StopOutsideCardListener();return;}
+            if(outsideCard==null && new System.Windows.Interop.WindowInteropHelper(opened).Handle!=IntPtr.Zero)
+                outsideCard=new TaskCardOutsideClick(this,opened,e=>bubble.IsMouseOver || (dog.IsMouseOver && (!RoamingActive || HitWanderingDog(e.GetPosition(this)))),()=>{if(ReferenceEquals(card,opened))opened.Close();});
         }
         void ShowRows(){
             var view=CompletionLedger.ForOpenCard(activity,completionsShownInCard.Values);

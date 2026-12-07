@@ -95,16 +95,34 @@ final class PetModel: ObservableObject {
     @Published var connected = false
     @Published var connectionText = "连接 Codex…"
     @Published var attentionAvailable = false
-    enum Presentation { case docked, desktop, tasks }
-    @Published private(set) var presentation: Presentation
-    var isOnDesktop: Bool { presentation != .docked }
-    var showPanel: Bool { presentation == .tasks }
+    enum Presentation { case docked, dockedTasks, desktop, tasks }
+    @Published private(set) var presentation: Presentation {
+        didSet { if presentation != oldValue { window?.updateTaskCardMonitoring() } }
+    }
+    var isDocked: Bool { presentation == .docked || presentation == .dockedTasks }
+    var isOnDesktop: Bool { !isDocked }
+    var showPanel: Bool { presentation == .tasks || presentation == .dockedTasks }
     @Published var desktopLocalOrigin: CGPoint?
     @Published var hovering = false
     @Published private(set) var blink: HoverBlink?
     @Published private(set) var gaze: PetGaze = .center
     private var lastGazeSample: TimeInterval?
     private(set) var pointerOnFace = false
+    private var curiousGesture = CuriousHeadTilt()
+    @Published private(set) var curiousTilt: CGFloat = 0
+    var artworkTilt: CGFloat { walkMirrored ? -curiousTilt : curiousTilt }
+
+    func trackCuriosity(_ point: CGPoint?, at time: TimeInterval) {
+        guard presentation == .desktop, !roaming, !dragging, !isNapping, napFrame == 0,
+              !reduceMotion, window?.fetchGame == nil else { cancelCuriosity(); return }
+        let next = curiousGesture.sample(point, at: time)
+        if next != curiousTilt { curiousTilt = next }
+    }
+
+    func cancelCuriosity() {
+        curiousGesture = CuriousHeadTilt()
+        if curiousTilt != 0 { curiousTilt = 0 }
+    }
     @Published var edge: Edge = .right
     @Published private(set) var coat: PetCoat
     @Published private(set) var scale: CGFloat
@@ -112,7 +130,7 @@ final class PetModel: ObservableObject {
     static let defaultScale: CGFloat = 1.5
     @Published var demo: PetMood?
     @Published var reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-        didSet { if reduceMotion { stopBlink(); updateTail(at:ProcessInfo.processInfo.systemUptime,visible:false) } }
+        didSet { if reduceMotion { cancelCuriosity(); stopBlink(); updateTail(at:ProcessInfo.processInfo.systemUptime,visible:false) } }
     }
     weak var window: PetWindow?
     let preferences: UserDefaults?
@@ -209,6 +227,7 @@ final class PetModel: ObservableObject {
     }
 
     func touchPet(at now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        cancelCuriosity()
         soloIdle.interrupt()
         touched = now
         napRequested = false
@@ -218,8 +237,8 @@ final class PetModel: ObservableObject {
     func startNap(at now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
         window?.fetchGame?.close()
         if roaming { restFromRoaming() }
-        if presentation == .tasks { closeTasks() }
-        if presentation == .docked { stayOnDesktop() }
+        if showPanel { closeTasks() }
+        if isDocked { stayOnDesktop() }
         touchPet(at: now)
         napRequested = true
         advanceNap(at: now)
@@ -239,7 +258,7 @@ final class PetModel: ObservableObject {
         if sleeping && napRequested { napLevel = max(napLevel, 1.0 / 8) }
         let next = Int((napLevel * 8).rounded())
         if napFrame != next { napFrame = next }
-        if sleeping || next > 0 { stopBlink(); updateTail(at: now, visible: false) }
+        if sleeping || next > 0 { cancelCuriosity(); stopBlink(); updateTail(at: now, visible: false) }
         if sleeping && next == 8 {
             let start = marksStarted ?? now
             marksStarted = start
@@ -262,7 +281,7 @@ final class PetModel: ObservableObject {
     var badgeNumber: Int { taskBadge.number }
     /// Geometry is adapted from DIY AI Desktop Pet's edge docking and hit-testing.
     /// Keep the window inside a single screen; clip only the pet, avoiding bleed onto another display.
-    var pose: HeadPose { isOnDesktop ? .full : (hovering ? .hover : .rest) }
+    var pose: HeadPose { isOnDesktop ? .full : ((hovering || showPanel) ? .hover : .rest) }
     var petRect: CGRect { headRect(for: pose) }
 
     func selectCoat(_ value: PetCoat) {
@@ -314,7 +333,7 @@ final class PetModel: ObservableObject {
     }
 
     var cardRect: CGRect {
-        let full = headRect(for: .full)
+        let full = headRect(for: isDocked ? .hover : .full)
         let width: CGFloat = 300
         let preferredX = full.midX >= size.width / 2 ? full.minX - 9 - width : full.maxX + 9
         let x = min(max(preferredX, 2), size.width - width - 2)
@@ -396,7 +415,7 @@ final class PetModel: ObservableObject {
     }
 
     func hover(_ value: Bool) {
-        guard presentation == .docked else { return }
+        guard isDocked else { return }
         hideTask?.cancel()
         if value { hovering = true }
         else {
@@ -410,7 +429,7 @@ final class PetModel: ObservableObject {
     }
     var faceAction: String {
         switch presentation {
-        case .docked: return "停在桌面"
+        case .docked, .dockedTasks: return "停在桌面"
         case .desktop: return napFrame > 0 ? "叫醒柴犬" : (taskStatusEnabled ? "查看任务" : "摸摸柴犬")
         case .tasks: return "收起任务卡片"
         }
@@ -421,14 +440,14 @@ final class PetModel: ObservableObject {
         touchPet()
         if wasAsleep { return }
         switch presentation {
-        case .docked: stayOnDesktop()
+        case .docked, .dockedTasks: stayOnDesktop()
         case .desktop: if taskStatusEnabled { openTasks() } else { petBlink() }
         case .tasks: closeTasks()
         }
     }
 
     func stayOnDesktop() {
-        guard presentation == .docked else { return }
+        guard isDocked else { return }
         let previousPose = pose
         becomeDesktopPet()
         window?.leaveEdge(from: previousPose)
@@ -436,7 +455,7 @@ final class PetModel: ObservableObject {
 
     func toggleRoaming() {
         touchPet()
-        let wasDocked = presentation == .docked
+        let wasDocked = isDocked
         let previousPose = pose
         let previousRect = petRect
         if roaming {
@@ -504,6 +523,13 @@ final class PetModel: ObservableObject {
         acknowledgeOpenCardIfVisible()
     }
 
+    func openDockedTaskCard() {
+        guard taskStatusEnabled, presentation == .docked else { return }
+        completionsInOpenCard = []
+        presentation = .dockedTasks
+        acknowledgeOpenCardIfVisible()
+    }
+
     func acknowledgeOpenCardIfVisible() {
         guard showPanel, window?.isVisible != false, rememberVisibleCompletions() else { return }
         completionInbox.save(to: preferences)
@@ -511,8 +537,16 @@ final class PetModel: ObservableObject {
     }
 
     func closeTasks() {
-        if presentation == .tasks { presentation = .desktop }
+        switch presentation {
+        case .dockedTasks: presentation = .docked
+        case .tasks: presentation = .desktop
+        default: break
+        }
         completionsInOpenCard = []
+    }
+
+    func toggleTaskCard() {
+        if showPanel { closeTasks() } else { openTasks() }
     }
 
     var savedDesktopPosition: CGPoint? {

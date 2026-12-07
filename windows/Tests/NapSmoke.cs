@@ -180,6 +180,32 @@ internal static class NapSmoke {
         Console.WriteLine("Verified lossless decoded pixels of " + checkedFiles + " runtime images.");
     }
 
+    static void CheckCuriousPortrait(Window window,bool left) {
+        var dog=(Grid)Field(window,"dog"); var neck=(Grid)Field(window,"curiousFace");
+        var fur=(Image)Field(window,"fur"); var body=(Image)Field(window,"curiousBody");var head=(Image)Field(window,"curiousHead");
+        var pose=Field(window,"curious");
+        Call(window,"RenderDog");
+        Func<int,int,Point> point=(x,y)=>new Point(x*dog.Width/330,y*dog.Height/189);
+        foreach (var p in new[]{point(79,53),point(160,120),point(37,164),point(241,55)})
+            Check((bool)Call(window,"ContainsCuriousPixel",p),"Head, back, paw and tail accept a curious gesture");
+        Check(!(bool)Call(window,"ContainsCuriousPixel",point(304,60)),"Ignore transparent padding");
+        if (SystemParameters.ClientAreaAnimation) {
+            Call(window,"CancelCurious");
+            Call(window,"ObserveCurious",point(240,55),0d);Call(window,"ObserveCurious",point(254,55),100d);Call(window,"ObserveCurious",point(240,55),190d);
+            Check((bool)Call(pose,"Animating",670d),"Shaking at the tail should tilt the head");
+            Call(window,"SetCuriousAngle",14d);
+            var tilt=(RotateTransform)neck.RenderTransform;
+            Check(Math.Abs(tilt.CenterX-dog.Width*76/330)<.001 && Math.Abs(tilt.CenterY-dog.Height*132/189)<.001 &&
+                  (left?-1:1)*tilt.Angle==14,"Rightward screen tilt in either placement");
+            Check(head.Visibility==Visibility.Visible && body.Visibility==Visibility.Visible && fur.Clip!=null &&
+                  ReferenceEquals(head.Parent,neck)&&ReferenceEquals(((Image)Field(window,"lids")).Parent,neck)&&
+                  ReferenceEquals(((Grid)Field(window,"pupilsClip")).Parent,neck),"Separate body and tail; head, eyelids and gaze share the neck pivot");
+            Check((bool)Call(window,"ContainsCuriousPixel",tilt.Transform(point(79,53))),"Tilted hat/head still accepts input");
+            Call(window,"CancelCurious");
+            Check(fur.Clip==null && head.Visibility==Visibility.Hidden && tilt.Angle==0,"Restores the exact original sprite");
+        }
+    }
+
     static void CheckWalkingBlink(Window window) {
         var blink = Field(window,"awakeBlink");
         var dog = (Grid)Field(window,"dog");
@@ -211,6 +237,9 @@ internal static class NapSmoke {
         Check(app.GetName().Version == new Version(0, 1, 7, 0), "Wrong Windows executable version");
         CheckPackagedArt(app, args.Single());
         AwakeBlinkChecks.Verify(app);
+        CuriousTiltChecks.Verify(app);
+        CardDismissalChecks.Verify(app);
+        DockedHoverChecks.Verify(app);
         WanderArtworkChecks.Verify(app);
         var application = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         string prefs=@"Software\ShibaPeek\Tests\"+Guid.NewGuid().ToString("N");
@@ -260,6 +289,8 @@ internal static class NapSmoke {
                 Check((bool)Field(window,"left") == left, "Dock at nearest edge and stay there on repeat");
                 ChooseCoat(window, coat);
                 Tasks(window,app,"Running","Done");
+                Click(window,"趴下休息");
+                CheckCuriousPortrait(window,left);
                 Click(window,"打个盹");
                 Click(window,"打个盹");
                 var modes = window.ContextMenu.Items.OfType<MenuItem>().Where(i => i.Tag != null && i.Tag.GetType().IsEnum).ToArray();
@@ -314,6 +345,8 @@ internal static class NapSmoke {
             Call(timer,"Advance",360002d,true,false,false);
             Check((int)timer.GetType().GetProperty("Frame").GetValue(timer)==8,"Quiet automatic nap with reduced motion");
             CheckCompletionPresentation(window,app,newPet);
+            CardPointerChecks.Verify(window);
+            CardPointerChecks.VerifyDockHover(window);
             Tasks(window,app,"Approval","Running","Done");
             Check(sign.Text=="1","Approval takes priority over running and done");
             Click(window,"显示 Codex 任务状态");

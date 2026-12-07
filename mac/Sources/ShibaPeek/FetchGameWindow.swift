@@ -97,6 +97,7 @@ final class FetchGameWindow: NSWindowController, WKNavigationDelegate, WKScriptM
   private var observers: [NSObjectProtocol] = []
   private var subscription: AnyCancellable?
   private var checkingDog = false
+  private var samplingDogHover = false
   private var tickInFlight = false
   private(set) var ready = false
   private(set) var playing = false
@@ -195,6 +196,17 @@ final class FetchGameWindow: NSWindowController, WKNavigationDelegate, WKScriptM
       NSWorkspace.shared.notificationCenter.addObserver(
         forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main
       ) { [weak self] _ in MainActor.assumeIsolated { self?.close() } })
+    observers.append(NotificationCenter.default.addObserver(forName:NSMenu.didBeginTrackingNotification,object:nil,queue:.main) { [weak self] _ in
+      MainActor.assumeIsolated {
+        guard let self else { return }
+        self.trackingMenu=true
+        self.samplingDogHover=false
+        self.webView.evaluateJavaScript("window.shibaDesktop?.interruptHover()",completionHandler:nil)
+      }
+    })
+    observers.append(NotificationCenter.default.addObserver(forName:NSMenu.didEndTrackingNotification,object:nil,queue:.main) { [weak self] _ in
+      MainActor.assumeIsolated { self?.trackingMenu=false }
+    })
     webView.loadFileURL(url, allowingReadAccessTo: url)
   }
   @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
@@ -324,6 +336,10 @@ final class FetchGameWindow: NSWindowController, WKNavigationDelegate, WKScriptM
       !(ball.isVisible && ball.frame.contains(p)), !(badge.isVisible && badge.frame.contains(p))
     else {
       lastHitRequest += 1
+      if samplingDogHover {
+        samplingDogHover=false
+        webView.evaluateJavaScript("window.shibaDesktop.leaveDog()",completionHandler:nil)
+      }
       dog.orderOut(nil)
       return
     }
@@ -333,7 +349,9 @@ final class FetchGameWindow: NSWindowController, WKNavigationDelegate, WKScriptM
     let request = lastHitRequest
     let x = p.x - display.minX
     let y = display.maxY - p.y
-    webView.evaluateJavaScript("window.shibaDesktop.hitsDog(\(x),\(y))") { [weak self] value, _ in
+    samplingDogHover=true
+    let pressed=NSEvent.pressedMouseButtons != 0
+    webView.evaluateJavaScript("window.shibaDesktop.hoverDog(\(x),\(y),\(pressed))") { [weak self] value, _ in
       guard let self else { return }
       self.checkingDog = false
       guard request == self.lastHitRequest, !self.closed else { return }
@@ -435,6 +453,7 @@ final class FetchGameWindow: NSWindowController, WKNavigationDelegate, WKScriptM
     subscription?.cancel()
     if let first = observers.first { NotificationCenter.default.removeObserver(first) }
     if observers.count > 1 { NSWorkspace.shared.notificationCenter.removeObserver(observers[1]) }
+    for observer in observers.dropFirst(2) { NotificationCenter.default.removeObserver(observer) }
     observers = []
     webView.configuration.userContentController.removeScriptMessageHandler(forName: "desktopFetch")
     webView.stopLoading()

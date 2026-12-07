@@ -144,6 +144,20 @@ enum HeadArtwork {
         let width = sheet.width / 5
         return sheet.cropping(to: CGRect(x: (phase - 1) * width, y: 0, width: width, height: sheet.height))!
     }
+
+    // The fixed underlay covers the neck behind the tilting head. All wag-frame
+    // differences begin at x=192; sample the animated body beyond this seam.
+    static let curiousSeam: CGFloat = 181
+
+    static func hitsCuriousPose(at point: CGPoint, coat: PetCoat, tailFrame: Int, angle: CGFloat, faceOnly: Bool) -> Bool {
+        func painted(_ bitmap: NSBitmapImageRep, _ p: CGPoint) -> Bool {
+            guard p.x >= 0, p.y >= 0, p.x < CGFloat(bitmap.pixelsWide), p.y < CGFloat(bitmap.pixelsHigh) else { return false }
+            return (bitmap.colorAt(x:Int(p.x), y:Int(p.y))?.alphaComponent ?? 0) > 0.2
+        }
+        if painted(image(coat.assetPrefix + "curious-head"), CuriousHeadTilt.untilted(point, angle:angle)) { return true }
+        if faceOnly { return false }
+        return painted(point.x >= curiousSeam ? sprite(for:.full,coat:coat,tailFrame:tailFrame) : image(coat.assetPrefix + "curious-underlay"), point)
+    }
 }
 
 struct ShibaArt: View {
@@ -153,6 +167,7 @@ struct ShibaArt: View {
     var icon = false
     var blink: HoverBlink?
     var gaze: PetGaze = .center
+    var headTilt: CGFloat = 0
 
     var body: some View {
         if !icon && blink != nil {
@@ -164,27 +179,50 @@ struct ShibaArt: View {
         }
     }
 
-    func artwork(eyelidPhase: Int) -> some View {
+    @ViewBuilder func artwork(eyelidPhase: Int) -> some View {
         let base = icon ? HeadArtwork.image("icon-master") : HeadArtwork.sprite(for: pose, coat: coat, tailFrame: tailFrame)
-        return picture(base.cgImage!).overlay {
-            if pose == .full && !icon && gaze != .center && eyelidPhase != 3 {
-                let layers = HeadArtwork.gazeLayers(for: coat, phase: eyelidPhase)
-                let offset = gaze.pupilOffset
-                let openness: [CGFloat] = [1, 0.64, 0.24, 0, 0.37, 0.75]
-                GeometryReader { area in
-                    ZStack {
-                        picture(layers.backing)
-                        picture(layers.pupils)
-                            .offset(x: area.size.width*0.020026*offset.x,
-                                    y: area.size.height*0.021477*offset.y*openness[eyelidPhase])
-                            .mask { picture(layers.aperture) }
+        if headTilt != 0 && pose == .full && !icon {
+            ZStack {
+                picture(HeadArtwork.image(coat.assetPrefix + "curious-underlay").cgImage!)
+                    .mask {
+                        GeometryReader { area in
+                            Rectangle().frame(width:tailFrame == 0 ? area.size.width : area.size.width*HeadArtwork.curiousSeam/330)
+                        }
                     }
-                }.allowsHitTesting(false)
-            } else if eyelidPhase > 0 {
-                picture(HeadArtwork.eyelids(for: pose, coat: coat, phase: eyelidPhase))
-                    .allowsHitTesting(false)
-                    .transition(.identity)
+                if tailFrame != 0 {
+                    picture(base.cgImage!).mask {
+                        GeometryReader { area in
+                            Rectangle().offset(x:area.size.width*HeadArtwork.curiousSeam/330)
+                        }
+                    }
+                }
+                picture(HeadArtwork.image(coat.assetPrefix + "curious-head").cgImage!)
+                    .overlay { eyeLayer(eyelidPhase) }
+                    .rotationEffect(.degrees(headTilt), anchor:UnitPoint(x:CuriousHeadTilt.neck.x/330, y:CuriousHeadTilt.neck.y/189))
             }
+        } else {
+            picture(base.cgImage!).overlay { eyeLayer(eyelidPhase) }
+        }
+    }
+
+    @ViewBuilder private func eyeLayer(_ eyelidPhase: Int) -> some View {
+        if pose == .full && !icon && gaze != .center && eyelidPhase != 3 {
+            let layers = HeadArtwork.gazeLayers(for: coat, phase: eyelidPhase)
+            let offset = gaze.pupilOffset
+            let openness: [CGFloat] = [1, 0.64, 0.24, 0, 0.37, 0.75]
+            GeometryReader { area in
+                ZStack {
+                    picture(layers.backing)
+                    picture(layers.pupils)
+                        .offset(x: area.size.width*0.020026*offset.x,
+                                y: area.size.height*0.021477*offset.y*openness[eyelidPhase])
+                        .mask { picture(layers.aperture) }
+                }
+            }.allowsHitTesting(false)
+        } else if eyelidPhase > 0 {
+            picture(HeadArtwork.eyelids(for: pose, coat: coat, phase: eyelidPhase))
+                .allowsHitTesting(false)
+                .transition(.identity)
         }
     }
 

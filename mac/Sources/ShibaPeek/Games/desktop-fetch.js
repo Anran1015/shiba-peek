@@ -43,35 +43,6 @@
         const bothLow=Math.max(low,ball+12-span), bothHigh=Math.min(high,ball-12);
         return bothLow<=bothHigh ? boundedValue(origin,bothLow,bothHigh) : boundedValue(origin,low,high);
     }
-    // SVG <image> hit tests include transparent corners. For the portrait/turn atlas consult its actual alpha.
-    const masks = new Map();
-    function paintedImage(image, x, y) {
-        const url = image.href.baseVal;
-        let mask = masks.get(url);
-        if (!mask) {
-            mask = {}; masks.set(url,mask);
-            const img = new Image();
-            img.onload = () => {
-                const canvas = document.createElement('canvas'); canvas.width=img.width; canvas.height=img.height;
-                const ctx=canvas.getContext('2d',{willReadFrequently:true}); ctx.drawImage(img,0,0);
-                mask.ctx=ctx; mask.width=img.width; mask.height=img.height;
-            };
-            img.src=url;
-        }
-        if (!mask.ctx) return false;
-        const local=new DOMPoint(x,y).matrixTransform(image.getScreenCTM().inverse());
-        const ix=Math.floor((local.x-image.x.baseVal.value)/image.width.baseVal.value*mask.width);
-        const iy=Math.floor((local.y-image.y.baseVal.value)/image.height.baseVal.value*mask.height);
-        return ix>=0 && iy>=0 && ix<mask.width && iy<mask.height && mask.ctx.getImageData(ix,iy,1,1).data[3]>50;
-    }
-    function hitsDog(x,y) {
-        for (const shape of document.elementsFromPoint(x,y)) {
-            if (!$('dog').contains(shape)) continue;
-            if (shape instanceof SVGImageElement) { if (paintedImage(shape,x,y)) return true; }
-            else if (shape instanceof SVGGeometryElement) return true;
-        }
-        return false;
-    }
     const post = data => window.webkit.messageHandlers.desktopFetch.postMessage(data);
     let last = '', lastReport = -100;
     function publish(now,force=false) {
@@ -133,7 +104,14 @@
             if(movedHome){const point=toScreen(home);post({home:[point.x,point.y]});}
             publish(performance.now(),true);
         },
-        hitsDog, toScreen,
+        hitsDog: paintedDogAt, toScreen,
+        hoverDog(x,y,buttons=false){
+            const hit=paintedDogAt(x,y);
+            sampleCuriousPointer(x,y,hit,buttons,performance.now());
+            return hit;
+        },
+        leaveDog(){ curiousGesture.leave(); },
+        interruptHover(){ stopCuriosity(); },
         tick(){const now=performance.now(); animate(now); publish(now);},
         update(){publish(performance.now(),true);}
     };

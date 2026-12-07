@@ -25,7 +25,7 @@ namespace ShibaPeek {
         readonly Uri url;
         readonly string adapter;
         static Task<CoreWebView2Environment> environment;
-        bool disposed, ticking, playing;
+        bool disposed, ticking, playing, hoverMenuOpen;
         bool? attention;
         string appliedCoat, badgeText="";
         double scale;
@@ -143,14 +143,22 @@ namespace ShibaPeek {
             pet.ContextMenu.PlacementTarget=target;pet.ContextMenu.Placement=PlacementMode.MousePoint;pet.ContextMenu.IsOpen=true;
         }
         async void Tick() {
-            if(disposed||ticking||!Ready||pet.ContextMenu.IsOpen)return;
+            if(disposed||ticking||!Ready)return;
+            if(pet.ContextMenu.IsOpen){
+                if(!hoverMenuOpen){hoverMenuOpen=true;Command("interruptHover");}
+                return;
+            }
+            hoverMenuOpen=false;
             ticking=true;
             try {
                 var mouse=GameWindowStyles.Pointer(scene);
                 bool test=mouse.HasValue && !ball.Pressed && !dog.Pressed && !ball.Contains(mouse.Value) && !badge.Contains(mouse.Value)
                     && new Rect(Foot.X-130*scale,Foot.Y-156*scale,260*scale,180*scale).Contains(mouse.Value);
                 string script="window.shibaDesktop.tick();";
-                if(test)script+="window.shibaDesktop.hitsDog("+json.Serialize(mouse.Value.X-area.Left)+","+json.Serialize(mouse.Value.Y-area.Top)+")";
+                if(test){
+                    bool pressed=System.Windows.Forms.Control.MouseButtons!=System.Windows.Forms.MouseButtons.None;
+                    script+="window.shibaDesktop.hoverDog("+json.Serialize(mouse.Value.X-area.Left)+","+json.Serialize(mouse.Value.Y-area.Top)+","+json.Serialize(pressed)+")";
+                }else script+="window.shibaDesktop.leaveDog()";
                 var hit=await Evaluate(script);
                 if(disposed||dog.Pressed||pet.ContextMenu.IsOpen)return;
                 var latest=GameWindowStyles.Pointer(scene);

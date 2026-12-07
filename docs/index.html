@@ -119,9 +119,12 @@ function applyAwakeTail() {
     set($('restUnderlay'),'href',index < 0 ? coatData.restUnderlay : coatData.restTails[index]);
   }
 }
+// A nonactivating WKWebView may report document.hidden while its transparent pet is visible.
+// The native host owns visibility and only drives the animation clock while the pet is shown.
+function gameSurfaceVisible(){ return !!window.shibaDesktopConfig || !document.hidden; }
 function tickAwakeTail(now) {
   const idleNap = !playing && !dogGrab && !restBlocked && pointer === null && !aim && now-lastInteraction >= restDelay;
-  const enabled = !document.hidden && !reduce.matches && !restRequested && sleepLevel === 0 && !idleNap;
+  const enabled = gameSurfaceVisible() && !reduce.matches && !restRequested && sleepLevel === 0 && !idleNap;
   const next = playing==='solo' ? (enabled ? soloTailAt(playhead) : 0) : 0.62*sampleAwakeTail(now,enabled);
   if (next !== tailDegrees) { tailDegrees = next; applyAwakeTail(); }
 }
@@ -191,7 +194,7 @@ function makeAwakeBlinkClock(random=Math.random) {
 }
 const sampleAwakeBlink=makeAwakeBlinkClock();
 function tickAwakeBlink(now) {
-  const enabled=!document.hidden && !reduce.matches && !restRequested && sleepLevel===0 && !dogGrab && !reviewHeld;
+  const enabled=gameSurfaceVisible() && !reduce.matches && !restRequested && sleepLevel===0 && !dogGrab && !reviewHeld;
   const next=sampleAwakeBlink(now,enabled);
   if (next!==eyeOpenness) { eyeOpenness=next; paintAwakeEyes(next); }
 }
@@ -214,6 +217,7 @@ function wakeDog() {
 }
 
 function leaveRest() {
+  stopCuriosity();
   wakeDog();
   restingAtHome = false;
   sleepLevel = 0;
@@ -278,6 +282,107 @@ function drawRestLetters() {
   }
 }
 
+// SVG <image> hit tests include transparent corners. For the portrait/turn atlas consult its actual alpha.
+const dogHitMasks = new Map();
+function paintedImage(image, x, y) {
+    const url = image.href.baseVal;
+    let mask = dogHitMasks.get(url);
+    if (!mask) {
+        mask = {}; dogHitMasks.set(url,mask);
+        const img = new Image();
+        img.onload = () => {
+            const canvas = document.createElement('canvas'); canvas.width=img.width; canvas.height=img.height;
+            const ctx=canvas.getContext('2d',{willReadFrequently:true}); ctx.drawImage(img,0,0);
+            mask.ctx=ctx; mask.width=img.width; mask.height=img.height;
+        };
+        img.src=url;
+    }
+    if (!mask.ctx) return false;
+    const local=new DOMPoint(x,y).matrixTransform(image.getScreenCTM().inverse());
+    const ix=Math.floor((local.x-image.x.baseVal.value)/image.width.baseVal.value*mask.width);
+    const iy=Math.floor((local.y-image.y.baseVal.value)/image.height.baseVal.value*mask.height);
+    return ix>=0 && iy>=0 && ix<mask.width && iy<mask.height && mask.ctx.getImageData(ix,iy,1,1).data[3]>50;
+}
+function paintedDogAt(x,y) {
+    for (const shape of document.elementsFromPoint(x,y)) {
+        if (!$('dog').contains(shape) || shape.closest('#restLetters')) continue;
+        if (shape instanceof SVGImageElement) { if (paintedImage(shape,x,y)) return true; }
+        else if (shape instanceof SVGGeometryElement) return true;
+    }
+    return false;
+}
+
+// Two opposed strokes, each spanning at least eight of the original 330 portrait pixels.
+// Accumulate small samples and compare vectors so vertical and diagonal motion count too.
+function makeCuriousGesture() {
+  let origin=null, previous=null, axis=null, peak=null, peakAt=0, lastMotion=0, locked=false;
+  function leave(){origin=previous=axis=peak=null;locked=false;}
+  function enter(x,y,now){leave();origin=previous={x,y};lastMotion=now;}
+  return {leave, sample(x,y,now,span,busy){
+    if(!previous){enter(x,y,now);return false;}
+    if(Math.hypot(x-previous.x,y-previous.y)<.45)return false;
+    if(now-lastMotion>=750)enter(previous.x,previous.y,now);
+    previous={x,y};lastMotion=now;
+    if(locked)return false;
+    if(axis && now-peakAt>550){origin=peak;axis=peak=null;}
+    const dx=x-origin.x,dy=y-origin.y,step=span*8/330;
+    if(!axis){
+      const travel=Math.hypot(dx,dy);
+      if(travel>=step){axis={x:dx/travel,y:dy/travel};peak={x,y};peakAt=now;}
+      return false;
+    }
+    const rx=x-peak.x,ry=y-peak.y,distance=Math.hypot(rx,ry);
+    if(rx*axis.x+ry*axis.y>0){peak={x,y};peakAt=now;return false;}
+    if(distance<step)return false;
+    if((rx*axis.x+ry*axis.y)/distance<=Math.cos(115*Math.PI/180)){
+      locked=true;return !busy;
+    }
+    origin=peak;axis={x:rx/distance,y:ry/distance};peak={x,y};peakAt=now;
+    return false;
+  }};
+}
+const curiousGesture=makeCuriousGesture();
+let curiousSince=null, lastCuriousRoll=0;
+function canBeCurious() {
+  return gameSurfaceVisible() && !reduce.matches && !restRequested && !restBlocked && sleepLevel===0 &&
+    !reviewHeld && !dogGrab && !aim && pointer===null &&
+    (!playing || (playing==='solo' && solo && playhead<solo.restUntil));
+}
+function stopCuriosity(){curiousSince=null;curiousGesture.leave();}
+const curiousLeanMs=480, curiousHoldMs=2000, curiousStraightenMs=350;
+function curiousRoll(now) {
+  if(curiousSince===null) return 0;
+  const elapsed=Math.max(0,now-curiousSince);
+  if(elapsed>=curiousLeanMs+curiousHoldMs+curiousStraightenMs){curiousSince=null;return 0;}
+  if(elapsed<curiousLeanMs) return 14*smooth(elapsed/curiousLeanMs);
+  const returning=elapsed-curiousLeanMs-curiousHoldMs;
+  if(returning<=0) return 14;
+  return 14*(1-smooth(returning/curiousStraightenMs));
+}
+function sampleCuriousPointer(x,y,hit,buttons,now) {
+  if(buttons || !canBeCurious()){stopCuriosity();return;}
+  if(!hit){curiousGesture.leave();return;}
+  const span=330*(86/134)*Math.abs($('world').getScreenCTM().a);
+  if(curiousGesture.sample(x,y,now,span,curiousSince!==null)) curiousSince=now;
+}
+function bindCuriousPointer(){
+  // Native transparent games forward the sampled OS cursor through their existing hit tester.
+  if(window.shibaDesktopConfig) return;
+  const world=$('world');
+  world.addEventListener('pointermove',e=>{
+    if(window.shibaDesktopConfig || e.pointerType!=='mouse')return;
+    const top=document.elementFromPoint(e.clientX,e.clientY);
+    const hit=!!top && $('world').contains(top) && paintedDogAt(e.clientX,e.clientY);
+    sampleCuriousPointer(e.clientX,e.clientY,hit,e.buttons!==0,performance.now());
+  });
+  world.addEventListener('pointerleave',()=>curiousGesture.leave());
+  world.addEventListener('pointerdown',stopCuriosity,true);
+  window.addEventListener('blur',stopCuriosity);
+  document.addEventListener('contextmenu',stopCuriosity);
+  document.addEventListener('visibilitychange',stopCuriosity);
+  reduce.addEventListener('change',stopCuriosity);
+}
+
 // Head centre and neck in the lying portrait, expressed in the dog's local coordinates.
 const lyingHead = {x: 38, y: -61, neckX: -7, neckY: 32};
 let lastWatchFrame = null;
@@ -291,7 +396,9 @@ function drawWaitingHead(now) {
   const approach = (value, end) => Math.abs(end - value) < .02 ? end : mix(value, end, blend);
   const look = approach(pose.look, goal.yaw);
   const sight = approach(pose.sight, goal.pitch);
-  const redraw = lastWatchFrame === null || lastWatchCoat !== selected || look !== pose.look || sight !== pose.sight;
+  const roll=curiousRoll(now)*($('world').getScreenCTM().a<0?-1:1);
+  const redraw = lastWatchFrame === null || lastWatchCoat !== selected || look !== pose.look || sight !== pose.sight || roll!==lastCuriousRoll;
+  lastCuriousRoll=roll;
   lastWatchFrame = now;
   lastWatchCoat = selected;
   if (!redraw) return;
@@ -299,7 +406,7 @@ function drawWaitingHead(now) {
   // Carry the visible pose into the throw, so release starts from the same heading.
   pose.look = look;
   pose.sight = sight;
-  const tilt = pitchDegrees(pose) * Math.sin(look * rad);
+  const tilt = pitchDegrees(pose) * Math.sin(look * rad) + roll;
   const {x, y, neckX, neckY} = lyingHead;
   drawHead(pose, 'translate('+x+' '+y+') translate('+neckX+' '+neckY+') rotate('+tilt+') translate('+(-neckX)+' '+(-neckY)+')');
 }
@@ -897,6 +1004,7 @@ $('solo').onclick=()=>{if(playing==='solo')reset();else startSoloPlay();};
 $('coat').onchange=e=>{installCoat(e.target.value);sample(playhead);};
 window.addEventListener('keydown',e=>{if(e.key==='Escape')reset();});window.addEventListener('resize',()=>sample(playing?playhead:0));
 function animate(ts) {
+  if(!canBeCurious()) stopCuriosity();
   tickAwakeTail(ts);
   if (dogGrab) {
     tickAwakeBlink(ts);
@@ -922,5 +1030,5 @@ function animate(ts) {
 }
 document.addEventListener('visibilitychange',()=>tickAwakeBlink(performance.now()));
 reduce.addEventListener('change',()=>tickAwakeBlink(performance.now()));
-installCoat('black');reset();bindRest();if(document.body.dataset.mode==='solo')startSoloPlay();requestAnimationFrame(animate);
+installCoat('black');reset();bindRest();bindCuriousPointer();if(document.body.dataset.mode==='solo')startSoloPlay();requestAnimationFrame(animate);
 </script></body></html>

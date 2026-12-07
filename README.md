@@ -10,7 +10,7 @@ Release **v0.7.11** includes **Mac 0.7.11** and **Windows 0.1.7**. [Release note
 
 ## Pick your Shiba
 
-Choose **black and tan, red, or white**. Right-click your Shiba to switch coats or adjust its size.
+Choose **black and tan, red, or white**. Right-click your Shiba to switch coats or adjust its size. Move the pointer back and forth over a resting Shiba and it tilts its head to the right, holds for two seconds, then straightens up.
 
 ![Black and tan, red, and white Shibas lying down in their painter’s berets](assets/readme/resting-coats.png)
 
@@ -43,7 +43,7 @@ These six animations show the Mac pet on an illustrated desktop.
 
 Click any animation to view it full size. The Wandering clip is sped up. The task list uses sample data.
 
-On Mac or Windows, choose **一边儿去** to dock at the nearer edge of the screen, left or right.
+On Mac or Windows, choose **一边儿去** to dock at the nearer edge of the screen, left or right. With Codex task status on, hover over the docked Shiba to peek at your task card. Click outside to close it.
 
 ## Get release updates
 
@@ -55,7 +55,7 @@ Both apps start as standalone pets. To see work updates, right-click your Shiba 
 
 - A number bubble shows how many chats need a reply, approval, or review.
 - A green check means a chat finished, even while others are running. Opening the task card clears the check and keeps the result visible for that visit. Three dots return if other work is still in progress.
-- Click the bubble to see the task list, then select a chat to open it in Codex.
+- Click the bubble to see the task list. Select a chat to open it in Codex, or click outside the card to close it.
 
 Task status is read on your computer. Optional command approval alerts are described in the [Mac guide](mac/README.md) and [Windows guide](windows/README.md).
 

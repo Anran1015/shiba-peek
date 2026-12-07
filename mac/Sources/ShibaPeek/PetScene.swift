@@ -25,7 +25,7 @@ struct PetScene: View {
                         .interpolation(.high).resizable()
                         .overlay { if let frame = model.sleepMarksFrame { SleepMarks(frame: frame, mirrored: model.walkMirrored) } }
                 } else {
-                    ShibaArt(pose: model.pose, coat: model.coat, tailFrame: model.tailMotion.atlasFrame, blink: model.blink, gaze: model.gaze)
+                    ShibaArt(pose: model.pose, coat: model.coat, tailFrame: model.tailMotion.atlasFrame, blink: model.blink, gaze: model.gaze, headTilt: model.artworkTilt)
                 }
             }
                 .frame(width: model.petRect.width, height: model.petRect.height)
@@ -52,10 +52,10 @@ struct PetScene: View {
             if model.mood != .idle {
                 StatusBubble(mood: model.mood, number: model.badgeNumber, belowPet: model.roaming && model.badgeBelow)
                     .frame(width: model.badgeRect.width, height: model.badgeRect.height)
-                    .onTapGesture { model.openTasks() }
+                    .onTapGesture { model.toggleTaskCard() }
                     .accessibilityAddTraits(.isButton)
-                    .accessibilityAction { model.openTasks() }
-                    .help("查看任务")
+                    .accessibilityAction { model.toggleTaskCard() }
+                    .help(model.showPanel ? "收起任务卡片" : "查看任务")
                     .accessibilityLabel(model.statusLabel)
                     .position(x: model.badgeRect.midX, y: model.size.height - model.badgeRect.midY)
             }
