@@ -625,7 +625,7 @@ final class PetModel: ObservableObject {
         window?.placeAtEdge(on: screen)
     }
     func openThread(_ thread: CodexThreadActivity) {
-        guard demo == nil, let url = taskSource.sessionURL(thread.id) else { return }
+        guard demo == nil, let url = taskSource.sessionURL(thread.id, hostID: thread.hostID) else { return }
         if taskSource == .copilot {
             guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.github.githubapp") else { return }
             NSWorkspace.shared.open([url], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())

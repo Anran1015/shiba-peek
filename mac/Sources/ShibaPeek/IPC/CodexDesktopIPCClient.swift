@@ -28,6 +28,8 @@ final class CodexDesktopIPCClient: ObservableObject {
     private var ipcConnected = false
     private var nativeSnapshot: NativeSnapshot?
     private var nativeTimer: Timer?
+    private let remote = RemoteApprovalMonitor()
+    var remoteApprovalHosts: Int { remote.readyHosts }
     private var polling = false
     private var stopped = false
     private var nativeRead: Task<Void, Never>?
@@ -65,6 +67,10 @@ final class CodexDesktopIPCClient: ObservableObject {
             ])
         }
         if nativeFallback {
+            remote.onChange = { [weak self] in
+                guard let self, !self.stopped else { return }
+                if self.ipcConnected { self.publishActivities() } else { self.publishNative() }
+            }
             nativeTimer = Timer.scheduledTimer(withTimeInterval: 1.2, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated { self?.pollNative() }
             }
@@ -79,6 +85,7 @@ final class CodexDesktopIPCClient: ObservableObject {
 
     func stop() {
         stopped = true
+        remote.stop()
         nativeRead?.cancel()
         nativeRead = nil
         nativeTimer?.invalidate()
@@ -95,24 +102,27 @@ final class CodexDesktopIPCClient: ObservableObject {
         }
     }
 
+    private var hasFallback: Bool { nativeSnapshot != nil || remote.readyHosts > 0 }
+
     private func handleSessionState(_ state: DesktopIPCSessionState) {
         switch state {
         case .disconnected:
             ipcConnected = false
             subscriptions.disconnect()
             projection.retainUnreadActivities()
+            if hasFallback { publishNative(); return }
             activeThreads = []
             isConnected = false
+            attentionAvailable = false
             status = .disconnected
-            publishNative()
 
         case .connecting:
-            if nativeSnapshot != nil { publishNative(); return }
+            if hasFallback { publishNative(); return }
             isConnected = false
             status = .connecting
 
         case .initializing:
-            if nativeSnapshot != nil { publishNative(); return }
+            if hasFallback { publishNative(); return }
             isConnected = false
             status = .initializing
 
@@ -128,6 +138,7 @@ final class CodexDesktopIPCClient: ObservableObject {
             ipcConnected = false
             subscriptions.disconnect()
             projection.retainUnreadActivities()
+            if hasFallback { publishNative(); return }
             isConnected = false
             status = .resynchronizing
             publishNative()
@@ -160,18 +171,21 @@ final class CodexDesktopIPCClient: ObservableObject {
 
     private func publishActivities() {
         if completedSince != nil, let nativeSnapshot {
-            activeThreads = projection.activities(includingNativeCompletions:nativeSnapshot.threads)
-        } else { activeThreads = projection.activities }
+            activeThreads = remote.merging(projection.activities(includingNativeCompletions:nativeSnapshot.threads))
+        } else { activeThreads = remote.merging(projection.activities) }
     }
 
     private func pollNative() {
-        guard !stopped, !polling, !ipcConnected || completedSince != nil else { return }
+        guard !stopped else { return }
         let running = !NSRunningApplication.runningApplications(withBundleIdentifier: "com.openai.codex").isEmpty
         guard running else {
             nativeSnapshot = nil
+            remote.stop()
             if ipcConnected { return }
             isConnected = false; activeThreads = []; status = .waiting; return
         }
+        remote.refresh()
+        guard !polling, !ipcConnected || completedSince != nil else { return }
         polling = true
         nativeRead = Task { [weak self, nativeReader, completedSince] in
             guard !Task.isCancelled else { return }
@@ -181,7 +195,7 @@ final class CodexDesktopIPCClient: ObservableObject {
             guard !self.stopped else { return }
             self.nativeSnapshot = snapshot
             if self.ipcConnected { self.publishActivities(); return }
-            if snapshot == nil {
+            if snapshot == nil && self.remote.readyHosts == 0 {
                 self.isConnected = false
                 self.activeThreads = []
                 self.attentionAvailable = false
@@ -192,10 +206,13 @@ final class CodexDesktopIPCClient: ObservableObject {
         }
     }
     private func publishNative() {
-        guard let nativeSnapshot else { return }
-        activeThreads = nativeSnapshot.threads
+        guard hasFallback else {
+            activeThreads = []; isConnected = false; attentionAvailable = false
+            return
+        }
+        activeThreads = remote.merging(nativeSnapshot?.threads ?? [])
         isConnected = true
-        attentionAvailable = nativeSnapshot.hooksObserved
+        attentionAvailable = nativeSnapshot?.hooksObserved ?? (remote.readyHosts > 0)
         status = .connected
     }
 }

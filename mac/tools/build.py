@@ -32,6 +32,7 @@ subprocess.run(["xcrun", "swiftc", "-O", "-target", platform.machine() + "-apple
 subprocess.run(["codesign", "--force", "--sign", "-", str(helper)], check=True)
 shutil.copy2(binary_dir / "ShibaPeek", macos / "ShibaPeek")
 shutil.copy2(root / "tools/shiba_status_hook.py", resources)
+shutil.copy2(root / "Sources/ShibaPeek/remote_approvals.py", resources)
 subprocess.run([sys.executable, "-B", str(root / "tools/pack_artwork.py"), str(root / "Sources/ShibaPeek/Heads"), str(resources / "Heads")], check=True)
 shutil.copytree(root / "Sources/ShibaPeek/Games", resources / "Games", dirs_exist_ok=True)
 shutil.copytree(root / "Notices", resources / "Notices", dirs_exist_ok=True)
@@ -40,7 +41,7 @@ with open(app / "Contents/Info.plist", "wb") as f:
         "CFBundleExecutable": "ShibaPeek", "CFBundleIdentifier": "local.anran.shibapeek",
         "CFBundleName": "Shiba Peek", "CFBundleDisplayName": "Shiba Peek",
         "CFBundleDevelopmentRegion": "en", "CFBundleLocalizations": ["en", "zh-Hans"],
-        "CFBundleVersion": "40", "CFBundleShortVersionString": (root / "Sources/ShibaPeek/ProductVersion.txt").read_text().strip(),
+        "CFBundleVersion": "41", "CFBundleShortVersionString": (root / "Sources/ShibaPeek/ProductVersion.txt").read_text().strip(),
         "CFBundlePackageType": "APPL", "LSMinimumSystemVersion": "14.0",
         "LSUIElement": True, "NSHighResolutionCapable": True, "CFBundleIconFile": "AppIcon",
     }, f)
