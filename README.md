@@ -6,7 +6,7 @@ A Shiba Inu lives at the edge of your screen. Hover and it peeks out. Click and 
 
 [Meet the Shiba in your browser](https://anran1015.github.io/shiba-peek/) · [Play fetch directly](https://anran1015.github.io/shiba-peek/games/fetch.html) · [Download for Mac](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Mac.zip) · [Download for Windows](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Windows.zip)
 
-Release **v0.7.12** includes **Mac 0.7.12** and **Windows 0.1.8**. [Release notes and checksums](https://github.com/Anran1015/shiba-peek/releases/tag/v0.7.12) <!-- published-release -->
+Release **v0.7.13** includes **Mac 0.7.13** and **Windows 0.1.9**. [Release notes and checksums](https://github.com/Anran1015/shiba-peek/releases/tag/v0.7.13) <!-- published-release -->
 
 ## Optional usage statistics
 
