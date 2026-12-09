@@ -146,20 +146,8 @@ namespace ShibaPeek {
             var visible = Add(menu, PetLanguage.Text("Show pet", "显示桌宠"), () => { SetPetVisible(manuallyHidden); usage?.Record(manuallyHidden ? UsageAction.Hide : UsageAction.Show); });
             visible.IsCheckable = true;
             visible.IsChecked = !manuallyHidden;
-            AddDevBoxSettings(menu);
             AddTaskPreviewMenu(menu);
             if (languageChange) releases.RefreshLanguage(menu); else releases.AddTo(menu);
-            var stats = new MenuItem { Header = PetLanguage.Text("Anonymous usage statistics", "匿名使用统计"), IsCheckable = true, IsChecked = usage?.Enabled == true,
-                ToolTip = PetLanguage.Text("Share daily activity, coat and size totals. Turning this off clears pending statistics.", "按天汇总动作、毛色和大小。关闭会清空待发送统计。") };
-            stats.Click += async (s,e) => {
-                if (usage == null) return;
-                try { usage.SetEnabled(!usage.Enabled); }
-                catch (System.IO.IOException) { MessageBox.Show(PetLanguage.Text("Could not save your usage preference.", "无法保存统计设置，请检查本地目录的写入权限。")); }
-                catch (UnauthorizedAccessException) { MessageBox.Show(PetLanguage.Text("Could not save your usage preference.", "无法保存统计设置，请检查本地目录的写入权限。")); }
-                stats.IsChecked = usage.Enabled;
-                await usage.Heartbeat();
-            };
-            menu.Items.Add(stats);
             menu.Items.Add(new Separator());
             Add(menu, PetLanguage.Text("Quit Shiba Peek", "退出柴犬"), () => { usage?.Record(UsageAction.Quit); Close(); });
             menu.Items.Add(new Separator());

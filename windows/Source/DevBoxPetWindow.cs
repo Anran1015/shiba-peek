@@ -5,6 +5,9 @@ using System.Windows.Threading;
 
 namespace ShibaPeek {
     internal sealed partial class PetWindow {
+        const string DevBoxPreference = "codexApprovalSshAlias";
+        readonly string selectedDevBox;
+
         void StartSelectedDevBox() {
             if (closed || !IsLoaded || taskSource != TaskSource.Codex || selectedConnection != null || !ExplicitDevBoxApprovals.ValidAlias(selectedDevBox)) return;
             var lifetime = new CancellationTokenSource();

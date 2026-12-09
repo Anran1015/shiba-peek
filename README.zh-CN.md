@@ -8,7 +8,7 @@
 
 [下载 Mac 版](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Mac.zip) · [下载 Windows 版](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Windows.zip)
 
-**v0.7.13** 包含 **Mac 0.7.13** 和 **Windows 0.1.9**。[更新说明与校验值](https://github.com/Anran1015/shiba-peek/releases/tag/v0.7.13) <!-- published-release -->
+**v0.7.14** 包含 **Mac 0.7.14** 和 **Windows 0.1.10**。[更新说明与校验值](https://github.com/Anran1015/shiba-peek/releases/tag/v0.7.14) <!-- published-release -->
 
 ## 选一只柴柴
 
@@ -19,10 +19,6 @@
 ![黑柴、赤柴和白柴并排趴着](assets/readme/resting-coats.png)
 
 Mac 和 Windows 版的菜单默认跟随系统语言。右键柴柴，打开「Language / 语言」，可以选 English、简体中文或「跟随系统」。柴柴会记住选择。本地调试时，先退出桌宠，再用 `--lang en` 或 `--lang zh` 启动可执行文件，就能只为这一次启动指定语言。
-
-## 使用统计
-
-Mac 和 Windows 的「匿名使用统计」默认关闭。开启后，桌宠按天累计运行和互动次数。维护者可在本地看板按日期和平台查看活跃安装、各功能使用次数及毛色和大小分布。[使用看板与接收端说明](telemetry/README.md)
 
 ## 和柴柴玩球
 

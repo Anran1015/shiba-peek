@@ -389,7 +389,6 @@ namespace ShibaPeek {
             completionSavePending=false;
             completions=null;
             taskSource=source;
-            if (devBoxMenu!=null) devBoxMenu.Visibility=source==TaskSource.Codex ? Visibility.Visible : Visibility.Collapsed;
             usage?.RecordSource(source.ToString().ToLowerInvariant());
             ResetTaskPreview();
             poll.Interval=TaskPollInterval(source);

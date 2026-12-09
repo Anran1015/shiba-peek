@@ -28,10 +28,6 @@ struct UsageTelemetryTests {
             let group = try #require(menu.items.compactMap { $0.view as? PetModeControl }.first)
             group.button(for: mode).performClick(nil)
         }
-        func toggleUsage() {
-            let item = pet.makeUsageSetting()
-            NSApp.sendAction(item.action!, to: item.target, from: item)
-        }
         func readyGame() async throws -> FetchGameWindow {
             let game = try #require(pet.fetchGame)
             let deadline = ContinuousClock.now.advanced(by: .seconds(15))
@@ -45,7 +41,7 @@ struct UsageTelemetryTests {
         try choose(.wander)
         #expect(!FileManager.default.fileExists(atPath: file.path))
         try choose(.rest)
-        toggleUsage()
+        try usage.setEnabled(true)
         try #require(usage.enabled)
         model.startHeadPat(showHand: false)
         model.cancelHeadPat()
@@ -106,11 +102,11 @@ struct UsageTelemetryTests {
         usage.heartbeat(); await usage.waitForUpload()
         usage.heartbeat(); await usage.waitForUpload()
         try choose(.nap) // Queued but never sent before withdrawal.
-        toggleUsage()
+        try usage.setEnabled(false)
         try choose(.wander); usage.heartbeat(); await usage.waitForUpload()
         usage = client(file, address); model.usage = usage
         #expect(!usage.enabled)
-        toggleUsage(); await usage.waitForUpload()
+        try usage.setEnabled(true); await usage.waitForUpload()
         try choose(.rest); try choose(.wander)
         usage.heartbeat(); await usage.waitForUpload()
         let idle = client(root.appendingPathComponent("mac-idle.json"), address)

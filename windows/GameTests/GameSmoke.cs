@@ -77,10 +77,15 @@ internal static class GameSmoke {
                 Equals(x,Field(pet,"x")) && Equals(y,Field(pet,"y")),"Returning without a dog drag restores the original dock and coordinates");
         }
     }
+    static void CheckUserMenu(ContextMenu menu) {
+        var titles = menu.Items.OfType<MenuItem>().Select(i => i.Header).OfType<string>();
+        Check(!titles.Any(t => t.Contains("Dev Box") || t == "匿名使用统计" || t == "Anonymous usage statistics"),
+            "User menus exclude developer settings");
+    }
     static async Task Run(Window pet){
         pet.Show();await CheckDockedFetch(pet);
-        var stats = pet.ContextMenu.Items.OfType<MenuItem>().Single(i=>Equals(i.Header,"匿名使用统计"));
-        stats.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent,stats));
+        CheckUserMenu(pet.ContextMenu);
+        Call(Field(pet,"usage"),"SetEnabled",true);
         Click(pet,"找自由"); Click(pet,"找自由");
         Click(pet,"打个盹"); Click(pet,"打个盹");
         Click(pet,"趴下休息");
@@ -106,6 +111,7 @@ internal static class GameSmoke {
             var english = language.Items.OfType<MenuItem>().Single(i=>Equals(i.Tag,"en"));
             english.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent,english));
             Check(ReferenceEquals(Field(pet,"game"),game) && Modes(menu).Any(i=>Equals(i.Content,"Solo play") && i.IsChecked==true),"Language change preserves the current game and mode");
+            CheckUserMenu(menu);
             var elements=menu.Items.OfType<MenuItem>().Select(i=>i.Header).OfType<DependencyObject>().SelectMany(Children).ToList();
             var selectors=elements.OfType<ListBox>().ToList();
             var coats=selectors.Single(item=>System.Windows.Automation.AutomationProperties.GetAutomationId(item)=="Coat");

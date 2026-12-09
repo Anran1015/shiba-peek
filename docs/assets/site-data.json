@@ -1,9 +1,9 @@
 {
   "release": {
-    "tag": "v0.7.13",
-    "macVersion": "0.7.13",
-    "windowsVersion": "0.1.9",
-    "releaseNotesUrl": "https://github.com/Anran1015/shiba-peek/releases/tag/v0.7.13",
+    "tag": "v0.7.14",
+    "macVersion": "0.7.14",
+    "windowsVersion": "0.1.10",
+    "releaseNotesUrl": "https://github.com/Anran1015/shiba-peek/releases/tag/v0.7.14",
     "macDownloadUrl": "https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Mac.zip",
     "windowsDownloadUrl": "https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Windows.zip"
   },

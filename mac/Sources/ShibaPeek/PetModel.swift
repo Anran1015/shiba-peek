@@ -195,7 +195,7 @@ final class PetModel: ObservableObject {
     private var blinkTask: Task<Void, Never>?
     private var awakeBlinkSchedule = AwakeBlinkSchedule()
     @Published private(set) var taskSource: TaskSource
-    @Published private(set) var devBoxAlias: String?
+    let devBoxAlias: String?
     var taskStatusEnabled: Bool { taskSource != .off }
     @Published private(set) var napFrame = 0
     private var touched = ProcessInfo.processInfo.systemUptime
@@ -245,15 +245,6 @@ final class PetModel: ObservableObject {
             .receive(on: DispatchQueue.main)
             .map { _ in NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
             .removeDuplicates().sink { [weak self] enabled in self?.reduceMotion = enabled }
-    }
-
-    @discardableResult func setDevBoxAlias(_ input: String) -> Bool {
-        let alias = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard alias.isEmpty || ConnectedCodexSSH.validAlias(alias) else { return false }
-        devBoxAlias = alias.isEmpty ? nil : alias
-        if let devBoxAlias { preferences?.set(devBoxAlias, forKey: "codexApprovalSshAlias") }
-        else { preferences?.removeObject(forKey: "codexApprovalSshAlias") }
-        return true
     }
 
     func setTaskStatusEnabled(_ enabled: Bool) {

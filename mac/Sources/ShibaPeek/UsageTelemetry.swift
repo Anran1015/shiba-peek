@@ -52,7 +52,10 @@ final class UsageTelemetry {
         let root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         let configured = ProcessInfo.processInfo.environment["SHIBA_TELEMETRY_URL"] ?? Bundle.main.url(
             forResource: "telemetry-endpoint", withExtension: "txt").flatMap { try? String(contentsOf: $0, encoding: .utf8) }
-        return UsageTelemetry(file: root.appendingPathComponent("Shiba Peek/usage.json"), address: configured)
+        let client = UsageTelemetry(file: root.appendingPathComponent("Shiba Peek/usage.json"), address: configured)
+        // Maintainer runs opt in explicitly. A normal launch also clears any legacy queue.
+        try? client.setEnabled(ProcessInfo.processInfo.environment["SHIBA_USAGE_STATS"] == "1")
+        return client
     }
 
     init(file: URL, address: String?, now: @escaping () -> Date = Date.init) {

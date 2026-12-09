@@ -1,4 +1,4 @@
-# Shiba Peek for Windows · 0.1.9
+# Shiba Peek for Windows · 0.1.10
 
 Extract the whole ZIP and open **ShibaPeek.exe**. Keep the included folders beside it. This unsigned build targets Windows 11 with .NET Framework 4.8. The desktop ball games use the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
 
@@ -19,7 +19,7 @@ In the **Source** row, choose **Codex** or **GHCP** (GitHub Copilot) to see loca
 
 With a task source on, open **Preview states** from the tray to try the badges with sample tasks. Choose **Live status** to return to your chats. The task card footer shows the connection and the number of running chats.
 
-To see approvals from an SSH Dev Box even when the desktop stream is unavailable, choose **Codex** as the task source, then **Dev Box approvals…**. Save the SSH alias you use in Codex. Shiba reads pending approvals while Codex is connected using Windows OpenSSH and the remote Codex app-server. Click a row to open the remote chat. Clear the alias to stop watching that host.
+To see approvals from an SSH Dev Box even when the desktop stream is unavailable, quit Shiba Peek and run `reg add "HKCU\Software\ShibaPeek\WindowsPreview" /v codexApprovalSshAlias /t REG_SZ /d "my-devbox" /f` with your Codex SSH alias. Reopen the app and choose **Codex**. Shiba reads pending approvals while Codex is connected using Windows OpenSSH and the remote Codex app-server. Click a row to open the remote chat. To turn this off, run `reg delete "HKCU\Software\ShibaPeek\WindowsPreview" /v codexApprovalSshAlias /f` and restart Shiba Peek.
 
 ## 中文
 
@@ -37,4 +37,4 @@ To see approvals from an SSH Dev Box even when the desktop stream is unavailable
 
 绿色完成提醒按聊天合并。等待回复、批准或查看异常时优先显示数字；有完成提醒时优先显示绿勾。打开任务卡看到「已完成」时，桌宠会自动收起对应的绿勾。该聊天在这次打开的列表中仍可点击；关卡或重启后不会重复提示，下一轮成功还会提醒。
 
-在任务来源选择 Codex，再点「Dev Box 审批…」，填入你在 Codex 使用的 SSH 别名。Codex 连接这台主机期间，即使桌面实时通道不可用，柴柴也会通过 Windows OpenSSH 和远端 Codex app-server 读取审批。点任务行可回到对应的远端聊天。清空别名即可关闭。
+需要远端审批时，退出桌宠，运行 `reg add "HKCU\Software\ShibaPeek\WindowsPreview" /v codexApprovalSshAlias /t REG_SZ /d "my-devbox" /f`，把 my-devbox 换成 Codex 使用的 SSH 别名，再启动桌宠并选择 Codex。Codex 连接这台主机期间，即使桌面实时通道不可用，柴柴也会通过 Windows OpenSSH 和远端 Codex app-server 读取审批。点任务行可回到对应的远端聊天。运行 `reg delete "HKCU\Software\ShibaPeek\WindowsPreview" /v codexApprovalSshAlias /f` 并重启桌宠即可关闭。

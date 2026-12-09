@@ -132,11 +132,11 @@ class PetChoiceControl: PetSettingRow {
 
 @MainActor
 final class PetTaskSourceControl: PetChoiceControl {
-    init(model: PetModel, didSelect: (() -> Void)? = nil) {
+    init(model: PetModel) {
         let sources = TaskSource.allCases
         let labels = sources.map { $0 == .copilot ? "GHCP" : $0.title }
         super.init(title: L10n.text("任务来源", "Source"), labels: labels,
-                   selectedIndex: { sources.firstIndex(of: model.taskSource)! }, select: { model.selectTaskSource(sources[$0]); didSelect?() })
+                   selectedIndex: { sources.firstIndex(of: model.taskSource)! }, select: { model.selectTaskSource(sources[$0]) })
         control.setAccessibilityLabel(TaskSource.menuTitle)
         if let index = sources.firstIndex(of: .copilot) {
             let fullName = TaskSource.copilot.title

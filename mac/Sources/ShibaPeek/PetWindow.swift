@@ -274,9 +274,7 @@ final class PetWindow: NSPanel {
         let menu = NSMenu()
         menu.autoenablesItems = false
         let source = NSMenuItem(title: TaskSource.menuTitle, action: nil, keyEquivalent: "")
-        source.view = PetTaskSourceControl(model: model) { [weak self, weak menu] in
-            if let menu { self?.refreshDevBoxSetting(in: menu) }
-        }
+        source.view = PetTaskSourceControl(model: model)
         menu.addItem(source)
         addAppearance(to: menu)
         menu.addItem(.separator())
@@ -284,42 +282,12 @@ final class PetWindow: NSPanel {
         modes.view = PetModeControl(selected: currentMode) { [weak self] mode in self?.chooseMode(mode) }
         menu.addItem(modes)
         menu.addItem(.separator())
-        let devBox = NSMenuItem(title: L10n.text("Dev Box 审批…", "Dev Box approvals…"), action: #selector(editDevBoxAlias), keyEquivalent: "")
-        devBox.target = self
-        menu.addItem(devBox)
-        refreshDevBoxSetting(in: menu)
         releaseReminders.addItems(to: menu)
-        menu.addItem(makeUsageSetting())
         if includeLanguage {
             menu.addItem(.separator())
             addLanguage(to: menu)
         }
         return menu
-    }
-
-    func refreshDevBoxSetting(in menu: NSMenu) {
-        menu.items.first { $0.action == #selector(editDevBoxAlias) }?.isHidden = model.taskSource != .codex
-    }
-
-    @objc private func editDevBoxAlias() {
-        guard model.taskSource == .codex else { return }
-        let alert = NSAlert()
-        alert.messageText = L10n.text("Dev Box 审批", "Dev Box approvals")
-        alert.informativeText = L10n.text("Codex 连接这台主机期间，允许柴柴使用这个 SSH 配置读取当前账户的待审批任务。清空别名即可关闭。",
-                                         "While Codex is connected, allow Shiba Peek to use this SSH profile to check pending approvals for your account. Clear the alias to turn this off.")
-        let input = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
-        let label = L10n.text("Codex 使用的 SSH 主机别名", "SSH host alias used by Codex")
-        input.placeholderString = label
-        input.setAccessibilityLabel(label)
-        input.stringValue = model.devBoxAlias ?? ""
-        alert.accessoryView = input
-        alert.addButton(withTitle: L10n.text("保存", "Save"))
-        alert.addButton(withTitle: L10n.text("取消", "Cancel")).keyEquivalent = "\u{1b}"
-        alert.window.initialFirstResponder = input
-        while alert.runModal() == .alertFirstButtonReturn {
-            if model.setDevBoxAlias(input.stringValue) { break }
-            alert.informativeText = L10n.text("请输入有效的 SSH 主机别名，或清空以关闭。", "Enter a valid SSH host alias or clear the field to turn this off.")
-        }
     }
 
     func addLanguage(to menu: NSMenu) {
@@ -384,24 +352,6 @@ final class PetWindow: NSPanel {
             }
         }
         if let game = fetchGame { game.present() } else { orderFrontRegardless() }
-    }
-
-    func makeUsageSetting() -> NSMenuItem {
-        let item = NSMenuItem(title: L10n.text("匿名使用统计", "Anonymous usage statistics"), action: #selector(toggleUsage(_:)), keyEquivalent: "")
-        item.target = self
-        item.state = model.usage?.enabled == true ? .on : .off
-        item.toolTip = L10n.text("按天汇总动作、毛色和大小。关闭会清空待发送统计。", "Share daily activity, coat and size totals. Turning this off clears pending statistics.")
-        return item
-    }
-
-    func refreshUsage(in menu: NSMenu) {
-        menu.items.first { $0.action == #selector(toggleUsage(_:)) }?.state = model.usage?.enabled == true ? .on : .off
-    }
-
-    @objc private func toggleUsage(_ item: NSMenuItem) {
-        guard let usage = model.usage else { return }
-        do { try usage.setEnabled(!usage.enabled) } catch { NSAlert(error: error).runModal() }
-        item.state = usage.enabled ? .on : .off
     }
 
     private func startFetch(_ mode: FetchSessionMode) {

@@ -76,7 +76,11 @@ namespace ShibaPeek {
                 try { address = File.ReadAllText(config).Trim(); }
                 catch (IOException) { } catch (UnauthorizedAccessException) { }
             }
-            return new UsageTelemetry(file, address);
+            var client = new UsageTelemetry(file, address);
+            // Maintainer runs opt in explicitly. A normal launch also clears any legacy queue.
+            try { client.SetEnabled(Environment.GetEnvironmentVariable("SHIBA_USAGE_STATS") == "1"); }
+            catch (IOException) { } catch (UnauthorizedAccessException) { }
+            return client;
         }
         internal UsageTelemetry(string file, string address, Func<DateTime> utcNow = null) {
             this.file = file;

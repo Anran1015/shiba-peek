@@ -21,18 +21,20 @@ struct RemoteApprovalTests {
         let panel = PetWindow(model: model)
         defer { panel.close() }
         let menu = panel.makePetMenu()
-        let setting = try #require(menu.items.first { $0.title == L10n.text("Dev Box 审批…", "Dev Box approvals…") })
-        #expect(setting.isHidden && model.devBoxAlias == nil)
+        #expect(model.devBoxAlias == nil)
         let source = try #require(menu.items.first?.view as? PetTaskSourceControl)
         for choice in [TaskSource.codex, .copilot, .off] {
             source.control.selectedSegment = try #require(TaskSource.allCases.firstIndex(of: choice))
             #expect(source.control.sendAction(source.control.action, to: source.control.target))
-            #expect(setting.isHidden == (choice != .codex))
+            for item in panel.makePetMenu().items + menu.items {
+                #expect(!item.title.contains("Dev Box"))
+                #expect(item.title != L10n.text("匿名使用统计", "Anonymous usage statistics"))
+            }
         }
-        #expect(model.setDevBoxAlias(" box-1 "))
-        #expect(!model.setDevBoxAlias("untrusted/path") && model.devBoxAlias == "box-1")
-        #expect(PetModel(preferences: preferences).devBoxAlias == "box-1")
-        #expect(model.setDevBoxAlias("") && PetModel(preferences: preferences).devBoxAlias == nil)
+        for (alias, expected) in [("box-1", Optional("box-1")), ("untrusted/path", nil), ("", nil)] {
+            preferences.set(alias, forKey: "codexApprovalSshAlias")
+            #expect(PetModel(preferences: preferences).devBoxAlias == expected)
+        }
     }
 
     @Test func selectedConnectedHostOnlyAndImmediateWithdrawal() async throws {

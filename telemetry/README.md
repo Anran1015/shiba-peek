@@ -1,6 +1,6 @@
 # 查看 Shiba Peek 使用统计
 
-Mac 和 Windows 用户可以在桌宠右键菜单勾选「匿名使用统计」。首次安装和从旧版升级时默认关闭。菜单栏和系统托盘也提供同一开关。用户可以独立选择使用统计、任务状态和新版提醒。
+这个看板供维护者在本机查看。普通启动时，Mac 和 Windows 都会关闭统计并清除待发送的旧计数。要让自己的测试运行计入看板，启动时显式设置 SHIBA_USAGE_STATS=1。
 
 ## 在本机接收并查看数据
 
@@ -10,16 +10,17 @@ Mac 和 Windows 用户可以在桌宠右键菜单勾选「匿名使用统计」�
 python3 telemetry/usage.py serve --db usage.sqlite
 ```
 
-另开一个终端，把接收地址传给这个分支构建的桌宠。先退出已运行的同平台实例，再启动客户端并在菜单中开启统计。Mac 示例使用默认构建位置。
+先退出桌宠，再在另一个终端指定本次运行的接收地址和统计开关。用常规方式重新打开桌宠即可停止采集。Mac 示例使用默认构建位置。
 
 ```shell
 python3 mac/tools/build.py
-SHIBA_TELEMETRY_URL=http://127.0.0.1:8765/v1/daily './Shiba Peek.app/Contents/MacOS/ShibaPeek'
+SHIBA_USAGE_STATS=1 SHIBA_TELEMETRY_URL=http://127.0.0.1:8765/v1/daily './Shiba Peek.app/Contents/MacOS/ShibaPeek'
 ```
 
 Windows 在解压后的桌宠目录运行以下命令。若服务位于另一台机器，请使用其 HTTPS 地址。
 
 ```powershell
+$env:SHIBA_USAGE_STATS = '1'
 $env:SHIBA_TELEMETRY_URL = 'http://127.0.0.1:8765/v1/daily'
 .\ShibaPeek.exe
 ```
@@ -76,7 +77,7 @@ python3 telemetry/usage.py report --db usage.sqlite > usage.csv
 
 客户端按 UTC 日先在本地累加。网络负载包括日期、平台、当天随机 UUID、同日授权段序号、有限枚举动作的累计次数，以及当前毛色、最终大小和外观修订号。外观分布包含保留默认值的安装，按同日最新授权段和修订号取最后已送达的外观。外观观测不增加互动安装数。旧客户端仍计入活跃数，其外观未知。每天使用独立随机数，服务没有跨日安装标识。计数与任务数据分开存储，负载不含聊天、任务内容、标题、目录、账号、坐标或时间戳。Mac 本地文件位于 `~/Library/Application Support/Shiba Peek/usage.json`，Windows 位于 `%LOCALAPPDATA%\Shiba Peek\usage.json`。
 
-同一日、安装和授权段的累计快照按各动作的最大值原子合并。发送中新增的动作留到下次发送。网络中断、进程重启、丢失确认或旧快照晚到均可重试。客户端保留最近 30 个 UTC 日的队列。关闭开关会取消在途请求，清除所有待发计数并立即停止新采集。已送达的汇总保留。同日重新开启沿用当天的随机标识并开始新的计数段，以免恢复已丢弃的动作或重复计算安装。
+同一日、安装和授权段的累计快照按各动作的最大值原子合并。发送中新增的动作留到下次发送。网络中断、进程重启、丢失确认或旧快照晚到均可重试。客户端保留最近 30 个 UTC 日的队列。关闭统计会取消在途请求，清除所有待发计数并立即停止新采集。已送达的汇总保留。同日重新开启沿用当天的随机标识并开始新的计数段，以免恢复已丢弃的动作或重复计算安装。
 
 接收服务仅提供 `POST /v1/daily`。报表通过本机的只读 SQLite 查询生成。独立的看板端口只监听本机回环地址。应用不写 HTTP 访问日志。数据库保留每日汇总供历史查询。
 

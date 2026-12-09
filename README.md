@@ -8,11 +8,7 @@ A Shiba Inu lives at the edge of your screen. Hover and it peeks out. Click and 
 
 [Download for Mac](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Mac.zip) · [Download for Windows](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Windows.zip)
 
-Release **v0.7.13** includes **Mac 0.7.13** and **Windows 0.1.9**. [Release notes and checksums](https://github.com/Anran1015/shiba-peek/releases/tag/v0.7.13) <!-- published-release -->
-
-## Optional usage statistics
-
-Mac and Windows users can opt in from the pet menu. The local dashboard shows daily running and interacting installations, feature use, and coat and size preferences by platform. [Open the dashboard and configure the collector](telemetry/README.md)
+Release **v0.7.14** includes **Mac 0.7.14** and **Windows 0.1.10**. [Release notes and checksums](https://github.com/Anran1015/shiba-peek/releases/tag/v0.7.14) <!-- published-release -->
 
 ## Pick your Shiba
 
