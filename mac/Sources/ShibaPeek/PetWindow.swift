@@ -278,16 +278,16 @@ final class PetWindow: NSPanel {
             if let menu { self?.refreshDevBoxSetting(in: menu) }
         }
         menu.addItem(source)
-        let devBox = NSMenuItem(title: L10n.text("Dev Box 审批…", "Dev Box approvals…"), action: #selector(editDevBoxAlias), keyEquivalent: "")
-        devBox.target = self
-        menu.addItem(devBox)
-        refreshDevBoxSetting(in: menu)
         addAppearance(to: menu)
         menu.addItem(.separator())
         let modes = NSMenuItem(title: PetMode.groupTitle, action: nil, keyEquivalent: "")
         modes.view = PetModeControl(selected: currentMode) { [weak self] mode in self?.chooseMode(mode) }
         menu.addItem(modes)
         menu.addItem(.separator())
+        let devBox = NSMenuItem(title: L10n.text("Dev Box 审批…", "Dev Box approvals…"), action: #selector(editDevBoxAlias), keyEquivalent: "")
+        devBox.target = self
+        menu.addItem(devBox)
+        refreshDevBoxSetting(in: menu)
         releaseReminders.addItems(to: menu)
         menu.addItem(makeUsageSetting())
         if includeLanguage {
