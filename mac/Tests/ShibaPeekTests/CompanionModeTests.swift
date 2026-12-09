@@ -18,9 +18,10 @@ struct CompanionModeTests {
         let menu = window.makePetMenu()
         #expect(menu.item(withTitle: "查看任务") == nil)
         #expect(menu.item(withTitle: "接球") != nil && menu.item(withTitle: "找自由") != nil)
-        let toggle = try #require(menu.item(withTitle: "显示 Codex 任务状态"))
+        let sources = try #require(menu.item(withTitle: "任务来源")?.submenu)
+        let toggle = try #require(sources.item(withTitle: "Codex"))
         #expect(toggle.state == .off)
-        menu.performActionForItem(at: menu.index(of: toggle))
+        sources.performActionForItem(at: sources.index(of: toggle))
         #expect(PetModel(preferences: preferences).taskStatusEnabled)
         #expect(pet.mood == .disconnected && window.makePetMenu().item(withTitle: "查看任务") == nil)
         pet.connected = true
@@ -38,11 +39,11 @@ struct CompanionModeTests {
         try Data().write(to: file)
         defer { try? FileManager.default.removeItem(at: file) }
         var attempts: [FakeDesktopIPCTransport] = []
-        app.observeTaskStatus(for: pet) {
+        app.observeTaskStatus(for: pet, makeClient: {
             let transport = FakeDesktopIPCTransport()
             attempts.append(transport)
             return CodexDesktopIPCClient(socketPath: file.path, transport: transport, reconnectDelay: .milliseconds(5))
-        }
+        })
         #expect(attempts.isEmpty)
         pet.setTaskStatusEnabled(true)
         let first = try #require(attempts.first)

@@ -49,15 +49,15 @@ Mac 和 Windows 都可以选「一边儿去」，让柴犬贴到离自己较近�
 
 在 GitHub 仓库顶部选 **Watch → Custom → Releases**，或用阅读器订阅 [main 分支的提交](https://github.com/Anran1015/shiba-peek/commits/main.atom)。Mac 和 Windows 都可以在桌宠菜单勾选「提醒我有新版本」，默认关闭。开启时会立即检查，此后运行期间每天检查一次。同一个新版只提醒一次，点提醒即可打开下载页。
 
-## 可选的 Codex 状态提醒
+## 可选的任务状态提醒
 
-Mac 和 Windows 版默认都是纯桌宠。想看工作进度时，右键柴犬，或点 Mac 菜单栏、Windows 托盘里的爪印，勾选「显示 Codex 任务状态」。
+Mac 和 Windows 版默认都是纯桌宠。想看工作进度时，右键柴犬，或点 Mac 菜单栏、Windows 托盘里的爪印，打开「任务来源」，选择 Codex 或 GitHub Copilot。选 Copilot 时，柴犬会跟踪独立桌面 App 中 **This computer** 的本机会话。两个来源分别保存未读的完成提醒。
 
 - 数字气泡显示有几个聊天需要你回复、批准或查看。
 - 有聊天完成就会显示绿勾，即使其他聊天还在进行。点开任务卡，绿勾会自动消失，完成结果会留在本次列表里。如果还有任务在跑，头顶会恢复三个点。
-- 点气泡打开任务卡。选一项就能回到对应的 Codex 聊天，点卡片外面即可收起。
+- 点气泡打开任务卡。选一项就能回到对应 App 里的聊天，点卡片外面即可收起。
 
-柴犬在本机读取任务状态。命令审批提醒的配置见 [Mac 使用说明](mac/README.md) 或 [Windows 使用说明](windows/README.md)。
+柴犬在本机读取任务状态。Codex 命令审批提醒的配置见 [Mac 使用说明](mac/README.md) 或 [Windows 使用说明](windows/README.md)。
 
 ## 安装或从源码运行
 

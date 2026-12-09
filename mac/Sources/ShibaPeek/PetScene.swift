@@ -145,7 +145,7 @@ struct SessionCard: View {
                     .resizable()
                     .frame(width: 16, height: 16)
                     .foregroundStyle(Color(red: 0.70, green: 0.38, blue: 0.20))
-                Text("Codex").font(.system(size: 14, weight: .semibold))
+                Text(model.taskSource.title).font(.system(size: 14, weight: .semibold))
                 Spacer()
                 Image(systemName: "minus")
                     .frame(width: 32, height: 28)
@@ -161,8 +161,8 @@ struct SessionCard: View {
                 Spacer()
                 VStack(spacing: 9) {
                     Image(systemName: "link").font(.system(size: 23)).foregroundStyle(.secondary)
-                    Text("等待连接 Codex").font(.system(size: 13, weight: .medium))
-                    Text("打开 Codex 后会自动连接").font(.system(size: 11)).foregroundStyle(.secondary)
+                    Text("等待连接 " + model.taskSource.title).font(.system(size: 13, weight: .medium))
+                    Text(model.taskSource == .copilot ? "在 GitHub Copilot 中开始本机会话" : "打开 Codex 后会自动连接").font(.system(size: 11)).foregroundStyle(.secondary)
                 }.frame(maxWidth: .infinity)
                 Spacer()
             } else if model.displayThreads.isEmpty {
@@ -181,12 +181,12 @@ struct SessionCard: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
             Divider().opacity(0.4)
-            if model.connected && !model.attentionAvailable && model.demo == nil {
+            if model.taskSource == .codex && model.connected && !model.attentionAvailable && model.demo == nil {
                 Text("批准提醒可在 Codex CLI 的 /hooks 中启用").font(.system(size: 10)).foregroundStyle(.orange).padding(.horizontal, 14).padding(.top, 8)
             }
             HStack(spacing: 5) {
                 Circle().fill(model.connected ? Color.green : Color.gray).frame(width: 5, height: 5)
-                Text(model.demo == nil ? (model.connected ? "已连接 Codex" : model.connectionText) : "示例状态")
+                Text(model.demo == nil ? (model.connected ? "已连接 " + model.taskSource.title : model.connectionText) : "示例状态")
                 Spacer()
                 if model.runningCount > 0 { Text("\(model.runningCount) 个运行中") }
             }.font(.system(size: 10)).foregroundStyle(.secondary).padding(.horizontal, 14).padding(.vertical, 10)
@@ -226,7 +226,7 @@ struct SessionCard: View {
                         .allowsHitTesting(false))
                 }
                 .buttonStyle(.plain)
-                .help("在 Codex 中打开任务")
+                .help("在 " + model.taskSource.title + " 中打开任务")
             }
         }
         .padding(10)

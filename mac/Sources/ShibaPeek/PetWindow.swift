@@ -247,12 +247,22 @@ final class PetWindow: NSPanel {
     }
 
     func makeTaskSetting() -> NSMenuItem {
-        let item = NSMenuItem(title: "显示 Codex 任务状态", action: #selector(toggleTaskStatus), keyEquivalent: "")
-        item.target = self
-        item.state = model.taskStatusEnabled ? .on : .off
+        let item = NSMenuItem(title: "任务来源", action: nil, keyEquivalent: "")
+        let choices = NSMenu(title: item.title)
+        for source in TaskSource.allCases {
+            let choice = choices.addItem(withTitle: source.title, action: #selector(chooseTaskSource(_:)), keyEquivalent: "")
+            choice.target = self
+            choice.representedObject = source.rawValue
+            choice.state = source == model.taskSource ? .on : .off
+        }
+        item.submenu = choices
         return item
     }
-    @objc private func toggleTaskStatus() { model.setTaskStatusEnabled(!model.taskStatusEnabled) }
+
+    @objc private func chooseTaskSource(_ sender: NSMenuItem) {
+        guard let value = sender.representedObject as? String, let source = TaskSource(rawValue: value) else { return }
+        model.selectTaskSource(source)
+    }
     private func startFetch(_ mode: FetchSessionMode) {
         model.touchPet()
         guard let screen = self.screen ?? NSScreen.main else { return }

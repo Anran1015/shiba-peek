@@ -24,7 +24,7 @@ with tempfile.TemporaryDirectory(prefix='shiba-activity-') as name:
     stage=Path(name);src=stage/'fixture';src.mkdir();home=stage/'codex';home.mkdir()
     env=dict(os.environ,DOTNET_CLI_HOME=str(stage/'dotnet-home'),DOTNET_NOLOGO='1',DOTNET_SKIP_FIRST_TIME_EXPERIENCE='1',DOTNET_CLI_TELEMETRY_OPTOUT='1')
     major=int(subprocess.check_output([args.dotnet,'--version'],cwd=src,env=env,text=True).strip().split('.')[0]);assert major>=8
-    for p in (root/'Source/Activity.cs',root/'Source/TurnRequests.cs',root/'Source/CompletionLedger.cs',root/'ActivityTests/Fixture.cs'):shutil.copy2(p,src/p.name)
+    for p in (root/'Source/Activity.cs',root/'Source/CopilotActivityReader.cs',root/'Source/TaskSource.cs',root/'Source/TurnRequests.cs',root/'Source/CompletionLedger.cs',root/'ActivityTests/Fixture.cs'):shutil.copy2(p,src/p.name)
     (src/'NuGet.Config').write_text('<configuration><packageSources><clear/></packageSources></configuration>')
     (src/'Fixture.csproj').write_text('<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net%d.0</TargetFramework><OutputType>Exe</OutputType><NuGetAudit>false</NuGetAudit></PropertyGroup></Project>'%major)
     subprocess.run([args.dotnet,'build','Fixture.csproj','-c','Release','--nologo','-v:q'],cwd=src,env=env,check=True)
@@ -93,6 +93,8 @@ with tempfile.TemporaryDirectory(prefix='shiba-activity-') as name:
         hook({'call-legacy':'approval'},turn_id='',updated_at=now-21900);is_active('Running');hook({'call-legacy':'approval'},turn_id='');is_active('Approval');data,_=snapshot();check(data[active]['Title']=='old title','legacy title fallback')
         import completions
         completions.verify(home,read,check)
+        import copilot
+        copilot.verify(stage/'copilot',read,check)
         print('%s activity fixture assertions passed.'%checks)
     finally:
         process.stdin.close();process.wait(timeout=15);process.stdout.close()

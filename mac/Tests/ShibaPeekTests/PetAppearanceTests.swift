@@ -63,7 +63,7 @@ struct PetAppearanceTests {
 
         let menu = window.makePetMenu()
         menu.update()
-        #expect(menu.items.first?.title == "显示 Codex 任务状态")
+        #expect(menu.items.first?.title == "任务来源")
         #expect(menu.items[1].isSeparatorItem)
         let coatView = try #require(menu.items.compactMap { $0.view as? PetCoatControl }.first)
         let switcher = try #require(coatView.subviews.compactMap { $0 as? NSSegmentedControl }.first)

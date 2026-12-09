@@ -80,9 +80,16 @@ namespace ShibaPeek {
         void BuildMenu() {
             var menu = ContextMenu;
             menu.Items.Clear();
-            var status = Add(menu, "显示 Codex 任务状态", () => SetTaskStatus(!taskStatusEnabled));
-            status.IsCheckable = true;
-            status.IsChecked = taskStatusEnabled;
+            var sources=new MenuItem { Header="任务来源" };
+            foreach (TaskSource source in Enum.GetValues(typeof(TaskSource))) {
+                var item=new MenuItem { Header=source.Title(), IsCheckable=true, IsChecked=source==taskSource };
+                item.Click+=(s,e)=>{
+                    SetTaskSource(source);
+                    foreach (MenuItem choice in sources.Items) choice.IsChecked=ReferenceEquals(choice,item);
+                };
+                sources.Items.Add(item);
+            }
+            menu.Items.Add(sources);
             menu.Items.Add(new Separator());
             AddAppearance(menu);
             menu.Items.Add(new Separator());

@@ -67,6 +67,7 @@ enum ShibaPeekMain {
 
 @MainActor
 final class PetAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    private var copilotPoll: Task<Void, Never>?
     private var client: CodexDesktopIPCClient?
     private var taskSubscriptions = Set<AnyCancellable>()
     private var model: PetModel!
@@ -81,28 +82,50 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         setupMenu()
         petWindow.releaseReminders.start()
         observeTaskStatus(for: model)
-        model.$threads.combineLatest(model.$connected, model.$taskStatusEnabled, model.$demo).sink { [weak self] threads, connected, enabled, demo in
+        model.$threads.combineLatest(model.$connected, model.$taskSource, model.$demo).sink { [weak self] threads, connected, source, demo in
             guard let button = self?.item.button else { return }
-            button.title = PetTaskBadge(threads: threads, connected: connected, enabled: enabled, demo: demo).menuSuffix
-            button.toolTip = enabled ? (connected ? "Shiba Peek · 已连接 Codex" : "Shiba Peek · 正在连接 Codex") : "柴犬桌宠"
+            button.title = PetTaskBadge(threads: threads, connected: connected, enabled: source != .off, demo: demo).menuSuffix
+            button.toolTip = source == .off ? "柴犬桌宠" : (connected ? "已连接 " : "等待连接 ") + source.title
         }.store(in: &subscriptions)
     }
 
-    func observeTaskStatus(for pet: PetModel, makeClient: (@MainActor () -> CodexDesktopIPCClient)? = nil) {
-        pet.$taskStatusEnabled.removeDuplicates().sink { [weak self, weak pet] enabled in
+    func observeTaskStatus(for pet: PetModel, readCopilot: ((Date) async -> [CodexThreadActivity]?)? = nil,
+                           makeClient: (@MainActor () -> CodexDesktopIPCClient)? = nil) {
+        pet.$taskSource.removeDuplicates().sink { [weak self, weak pet] source in
             guard let self, let pet else { return }
-            self.configureMonitoring(enabled, pet: pet, makeClient: makeClient ?? {
+            self.configureMonitoring(source, pet: pet, readCopilot: readCopilot, makeClient: makeClient ?? {
                 CodexDesktopIPCClient(initialTargets: ThreadCatalog.recentTargets(), nativeFallback: true,
                                       completedSince: pet.completionTrackingSince)
             })
         }.store(in: &subscriptions)
     }
 
-    private func configureMonitoring(_ enabled: Bool, pet: PetModel, makeClient: @MainActor () -> CodexDesktopIPCClient) {
+    private func configureMonitoring(_ source: TaskSource, pet: PetModel,
+                                     readCopilot: ((Date) async -> [CodexThreadActivity]?)?,
+                                     makeClient: @MainActor () -> CodexDesktopIPCClient) {
         taskSubscriptions.removeAll()
         client?.stop()
         client = nil
-        guard enabled else { return }
+        copilotPoll?.cancel()
+        copilotPoll = nil
+        guard source != .off else { return }
+        if source == .copilot {
+            let reader = CopilotActivityReader()
+            let since = pet.completionTrackingSince
+            copilotPoll = Task { [weak pet] in
+                while !Task.isCancelled {
+                    let rows: [CodexThreadActivity]?
+                    if let readCopilot { rows = await readCopilot(since) }
+                    else { rows = await reader.snapshot(completedSince: since) }
+                    guard !Task.isCancelled, let pet, pet.taskSource == .copilot else { return }
+                    let available = rows != nil
+                    if pet.connected != available { pet.connected = available }
+                    pet.receiveTaskSnapshot(rows ?? [])
+                    try? await Task.sleep(for: .seconds(1))
+                }
+            }
+            return
+        }
         let monitor = makeClient()
         client = monitor
         monitor.$activeThreads.sink { [weak pet] in pet?.receiveTaskSnapshot($0) }.store(in: &taskSubscriptions)
@@ -142,9 +165,11 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         demoItem.submenu = demo; menu.addItem(demoItem)
         menu.addItem(.separator())
         add("退出", #selector(quit), to: menu, key: "q")
-        model.$taskStatusEnabled.sink { enabled in
-            setting.state = enabled ? .on : .off
-            demoItem.isHidden = !enabled
+        model.$taskSource.sink { source in
+            for choice in setting.submenu?.items ?? [] {
+                choice.state = (choice.representedObject as? String) == source.rawValue ? .on : .off
+            }
+            demoItem.isHidden = source == .off
         }.store(in: &subscriptions)
         menu.delegate = self
         item.menu = menu

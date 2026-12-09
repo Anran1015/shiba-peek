@@ -12,6 +12,7 @@ $work = Join-Path ([System.IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString(
 $staged = Join-Path $work 'Shiba Peek'
 $verify = Join-Path $work 'verify'
 $env:CODEX_HOME = Join-Path $work 'sample-codex'
+$env:COPILOT_HOME = Join-Path $work 'sample-copilot'
 try {
     dotnet build "$PSScriptRoot/Source/ShibaPeek.csproj" -c Release -o $staged "-p:ShibaProductVersion=$productVersion"
     if ($LASTEXITCODE) { throw 'Windows pet compilation failed.' }

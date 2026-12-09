@@ -28,12 +28,12 @@ struct CompletionInbox: Codable {
     private var receipts: [String: Receipt] = [:]
     private static let key = "petCompletionReceipts.v1"
 
-    static func load(from preferences: UserDefaults?) -> Self {
-        guard let data = preferences?.data(forKey: key), let value = try? JSONDecoder().decode(Self.self, from: data) else { return Self() }
+    static func load(from preferences: UserDefaults?, source: TaskSource = .codex) -> Self {
+        guard let data = preferences?.data(forKey: source.key(key)), let value = try? JSONDecoder().decode(Self.self, from: data) else { return Self() }
         return value
     }
-    func save(to preferences: UserDefaults?) {
-        if let preferences, let data = try? JSONEncoder().encode(self) { preferences.set(data, forKey: Self.key) }
+    func save(to preferences: UserDefaults?, source: TaskSource = .codex) {
+        if let preferences, let data = try? JSONEncoder().encode(self) { preferences.set(data, forKey: source.key(Self.key)) }
     }
 
     mutating func record(_ activity: CodexThreadActivity) -> Bool {

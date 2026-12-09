@@ -137,7 +137,8 @@ final class PetModel: ObservableObject {
     private var hideTask: Task<Void, Never>?
     private var blinkTask: Task<Void, Never>?
     private var awakeBlinkSchedule = AwakeBlinkSchedule()
-    @Published private(set) var taskStatusEnabled: Bool
+    @Published private(set) var taskSource: TaskSource
+    var taskStatusEnabled: Bool { taskSource != .off }
     @Published private(set) var napFrame = 0
     private var touched = ProcessInfo.processInfo.systemUptime
     var soloIdle = SoloIdleClock()
@@ -161,9 +162,11 @@ final class PetModel: ObservableObject {
 
     init(preferences: UserDefaults? = .standard, taskStatusEnabled: Bool? = nil) {
         self.preferences = preferences
-        self.taskStatusEnabled = taskStatusEnabled ?? (preferences?.bool(forKey: "showCodexTaskStatus") == true)
-        self.completionInbox = CompletionInbox.load(from: preferences)
-        self.completionTrackingSince = (preferences?.object(forKey: "petCompletionTrackingSince") as? Date) ?? Date()
+        let source = taskStatusEnabled.map { $0 ? TaskSource.codex : .off } ?? TaskSource.saved(in: preferences)
+        self.taskSource = source
+        self.connectionText = "等待连接 " + source.title
+        self.completionInbox = CompletionInbox.load(from: preferences, source: source)
+        self.completionTrackingSince = (preferences?.object(forKey: source.key("petCompletionTrackingSince")) as? Date) ?? Date()
         self.coat = PetCoat(rawValue: preferences?.string(forKey: "petCoat") ?? "") ?? .black
         let savedScale = preferences?.object(forKey: "petScale") as? Double ?? Self.defaultScale
         self.scale = Self.boundedScale(savedScale)
@@ -171,7 +174,7 @@ final class PetModel: ObservableObject {
         self.roaming = self.presentation == .desktop && preferences?.bool(forKey: "petRoaming") == true
         if let saved = preferences?.string(forKey: "edge"), let e = Edge(rawValue: saved) { edge = e }
         if self.taskStatusEnabled {
-            preferences?.set(completionTrackingSince, forKey: "petCompletionTrackingSince")
+            preferences?.set(completionTrackingSince, forKey: source.key("petCompletionTrackingSince"))
             threads = completionInbox.rows(with: [])
         }
         if roaming {
@@ -184,23 +187,24 @@ final class PetModel: ObservableObject {
     }
 
     func setTaskStatusEnabled(_ enabled: Bool) {
-        guard enabled != taskStatusEnabled else { return }
-        if !enabled {
-            closeTasks()
-            demo = nil
-            liveThreads = []
-            threads = []
-            connected = false
-            attentionAvailable = false
-            connectionText = "连接 Codex…"
-        }
-        if enabled {
-            completionTrackingSince = Date()
-            preferences?.set(completionTrackingSince, forKey: "petCompletionTrackingSince")
-            threads = completionInbox.rows(with: [])
-        }
-        preferences?.set(enabled, forKey: "showCodexTaskStatus")
-        taskStatusEnabled = enabled
+        if enabled != taskStatusEnabled { selectTaskSource(enabled ? .codex : .off) }
+    }
+
+    func selectTaskSource(_ source: TaskSource) {
+        guard source != taskSource else { return }
+        closeTasks()
+        demo = nil
+        liveThreads = []
+        connected = false
+        attentionAvailable = false
+        connectionText = "等待连接 " + source.title
+        completionInbox = CompletionInbox.load(from: preferences, source: source)
+        threads = completionInbox.rows(with: [])
+        completionTrackingSince = Date()
+        if source != .off { preferences?.set(completionTrackingSince, forKey: source.key("petCompletionTrackingSince")) }
+        preferences?.set(source.rawValue, forKey: "petTaskSource")
+        preferences?.set(source == .codex, forKey: "showCodexTaskStatus")
+        taskSource = source
     }
 
     func receiveTaskSnapshot(_ activities: [CodexThreadActivity]) {
@@ -211,7 +215,7 @@ final class PetModel: ObservableObject {
         }
         liveThreads = activities.filter { $0.status != .awaitingReview }
         if showPanel, window?.isVisible != false, rememberVisibleCompletions() { changed = true }
-        if changed { completionInbox.save(to: preferences) }
+        if changed { completionInbox.save(to: preferences, source: taskSource) }
         let rows = completionInbox.rows(with: liveThreads)
         if threads != rows { threads = rows }
     }
@@ -357,11 +361,11 @@ final class PetModel: ObservableObject {
     var statusLabel: String {
         if !taskStatusEnabled { return napFrame > 0 ? "正在打盹" : coat.title + "桌宠" }
         switch mood {
-        case .idle: return "Codex 空闲"
-        case .working: return "Codex 正在忙"
+        case .idle: return taskSource.title + " 空闲"
+        case .working: return taskSource.title + " 正在忙"
         case .attention: return "有 \(badgeNumber) 个任务需要你"
         case .complete: return "任务完成，等你查看"
-        case .disconnected: return "等待连接 Codex"
+        case .disconnected: return "等待连接 " + taskSource.title
         }
     }
     func updateFaceHover(_ inside: Bool) {
@@ -532,7 +536,7 @@ final class PetModel: ObservableObject {
 
     func acknowledgeOpenCardIfVisible() {
         guard showPanel, window?.isVisible != false, rememberVisibleCompletions() else { return }
-        completionInbox.save(to: preferences)
+        completionInbox.save(to: preferences, source: taskSource)
         threads = completionInbox.rows(with: liveThreads)
     }
 
@@ -574,9 +578,13 @@ final class PetModel: ObservableObject {
         window?.placeAtEdge(on: screen)
     }
     func openThread(_ thread: CodexThreadActivity) {
-        guard taskStatusEnabled, UUID(uuidString: thread.id) != nil,
-              let url = URL(string: "codex://threads/" + thread.id) else { return }
-        NSWorkspace.shared.open(url)
+        guard demo == nil, let url = taskSource.sessionURL(thread.id) else { return }
+        if taskSource == .copilot {
+            guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.github.githubapp") else { return }
+            NSWorkspace.shared.open([url], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
+        } else {
+            NSWorkspace.shared.open(url)
+        }
     }
     func demonstrate(_ mood: PetMood?) {
         demo = mood

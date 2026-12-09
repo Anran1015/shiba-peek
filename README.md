@@ -43,21 +43,21 @@ These six animations show the Mac pet on an illustrated desktop.
 
 Click any animation to view it full size. The Wandering clip is sped up. The task list uses sample data.
 
-On Mac or Windows, choose **一边儿去** to dock at the nearer edge of the screen, left or right. With Codex task status on, hover over the docked Shiba to peek at your task card. Click outside to close it.
+On Mac or Windows, choose **一边儿去** to dock at the nearer edge of the screen, left or right. With task status on, hover over the docked Shiba to peek at your task card. Click outside to close it.
 
 ## Get release updates
 
 Choose **Watch → Custom → Releases** on GitHub, or subscribe to [commits on main](https://github.com/Anran1015/shiba-peek/commits/main.atom) in a feed reader. On Mac and Windows, **提醒我有新版本** turns on in-app release alerts. It is off by default. Turn it on to check now and daily while the pet is running. A new version gets one reminder. Click it to open the download page.
 
-## Optional Codex status
+## Optional task status
 
-Both apps start as standalone pets. To see work updates, right-click your Shiba or open the paw menu and turn on Codex task status.
+Both apps start as standalone pets. To see work updates, right-click your Shiba or open the paw menu and choose **任务来源** (task source), then **Codex** or **GitHub Copilot**. Copilot tracks **This computer** sessions in the standalone GitHub Copilot desktop app. Each source keeps its own unread completions.
 
 - A number bubble shows how many chats need a reply, approval, or review.
 - A green check means a chat finished, even while others are running. Opening the task card clears the check and keeps the result visible for that visit. Three dots return if other work is still in progress.
-- Click the bubble to see the task list. Select a chat to open it in Codex, or click outside the card to close it.
+- Click the bubble to see the task list. Select a chat to open it in the chosen app, or click outside the card to close it.
 
-Task status is read on your computer. Optional command approval alerts are described in the [Mac guide](mac/README.md) and [Windows guide](windows/README.md).
+Task status is read on your computer. Optional Codex command approval alerts are described in the [Mac guide](mac/README.md) and [Windows guide](windows/README.md).
 
 ## Install or build
 

@@ -129,7 +129,7 @@ namespace ShibaPeek {
         static HashSet<string> Columns(Database database,string table) {
             return new HashSet<string>(database.Rows("PRAGMA table_info("+table+")").Select(row=>row[1]),StringComparer.OrdinalIgnoreCase);
         }
-        static string Title(string name,string title) {
+        internal static string Title(string name,string title) {
             foreach(string text in new[]{name,title}) {
                 if(String.IsNullOrEmpty(text))continue;
                 int start=0,end=text.Length;

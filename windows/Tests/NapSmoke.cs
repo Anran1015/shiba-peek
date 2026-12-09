@@ -26,7 +26,8 @@ internal static class NapSmoke {
         menu.PlacementTarget = window;
         menu.IsOpen = true;
         try {
-            var item = menu.Items.OfType<MenuItem>().Single(i => Equals(i.Header, title));
+            var top=menu.Items.OfType<MenuItem>();
+            var item=top.Concat(top.SelectMany(i=>i.Items.OfType<MenuItem>())).Single(i=>Equals(i.Header,title));
             item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, item));
         } finally { menu.IsOpen = false; }
     }
@@ -249,7 +250,7 @@ internal static class NapSmoke {
         try {
             window.Show();
             var poll=(DispatcherTimer)Field(window,"poll");
-            Check(!poll.IsEnabled && !(bool)Field(window,"taskStatusEnabled") && !(bool)Field(window,"polling"),"New installation is a standalone pet");
+            Check(!poll.IsEnabled && Field(window,"taskSource").ToString()=="Off" && !(bool)Field(window,"polling"),"New installation is a standalone pet");
             Call(window,"OpenCard");Check(Field(window,"card")==null,"Standalone pet does not open Codex tasks");
             var coatOptions=Appearance<ListBox>(window);
             Check(coatOptions.Items.OfType<ListBoxItem>().Select(i=>(string)i.Content).SequenceEqual(new[]{"黑柴","赤柴","白柴"}),"Three coat choices");
@@ -275,8 +276,8 @@ internal static class NapSmoke {
             Check((bool)roaming.GetValue(window),"Dropping a wandering pet preserves its mode");
             Click(window,"趴下休息");
             Check(!(bool)roaming.GetValue(window) && (bool)Field(window,"desktop"),"Rest settles and stops wandering");
-            Click(window,"显示 Codex 任务状态");
-            Check(poll.IsEnabled && (bool)Field(window,"taskStatusEnabled"),"Task status starts only after opt-in");
+            Click(window,"Codex");
+            Check(poll.IsEnabled && Field(window,"taskSource").ToString()=="Codex","Task status starts only after opt-in");
             ((DispatcherTimer)Field(window,"poll")).Stop();
             WaitFor(window, () => !(bool)Field(window,"polling"), "Initial status poll");
             var sign = (TextBlock)Field(window, "sign");
@@ -349,14 +350,22 @@ internal static class NapSmoke {
             CardPointerChecks.VerifyDockHover(window);
             Tasks(window,app,"Approval","Running","Done");
             Check(sign.Text=="1","Approval takes priority over running and done");
-            Click(window,"显示 Codex 任务状态");
+            Click(window,"GitHub Copilot");
+            Check(Field(window,"taskSource").ToString()=="Copilot" && poll.IsEnabled && Field(window,"card")==null && sign.Text!="1", "Switching sources clears Codex rows, badge and card");
+            var afterSwitch=newPet();
+            try { Check(Field(afterSwitch,"taskSource").ToString()=="Copilot", "Restores Copilot after restart"); }
+            finally { afterSwitch.Close(); }
+            Click(window,"关闭");
             Check(!poll.IsEnabled && sign.Text.Length==0 && Field(window,"card")==null,"Opt-out stops polling and hides task UI");
             using(var key=Registry.CurrentUser.OpenSubKey(prefs)) {
                 Check(Equals(key.GetValue("showCodexTaskStatus"),0) && Equals(key.GetValue("coat"),"white"),"Persisted task setting and coat");
             }
-            using(var key=Registry.CurrentUser.CreateSubKey(prefs)) key.SetValue("percent",175);
+            using(var key=Registry.CurrentUser.CreateSubKey(prefs)) {
+                key.SetValue("percent",175); key.DeleteValue("petTaskSource"); key.SetValue("showCodexTaskStatus",1);
+            }
             var restored=newPet();
-            try { Check(Appearance<Slider>(restored).Value==140 && (double)Field(restored,"zoom")==1.75,"Legacy scale retains its size after relaunch"); }
+            try { Check(Field(restored,"taskSource").ToString()=="Codex", "Existing opted-in Codex users retain their provider");
+                  Check(Appearance<Slider>(restored).Value==140 && (double)Field(restored,"zoom")==1.75,"Legacy scale retains its size after relaunch"); }
             finally { restored.Close(); }
         } finally { window.Close();application.Shutdown();Registry.CurrentUser.DeleteSubKeyTree(prefs,false); }
     }

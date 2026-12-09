@@ -68,19 +68,24 @@ namespace ShibaPeek {
         readonly Nap nap = new Nap();
         readonly AwakeTail awakeTail = new AwakeTail();
         readonly ReleaseReminder releases;
-        bool tasksActive, taskStatusEnabled, resumeWander;
+        bool tasksActive, resumeWander;
+        TaskSource taskSource;
+        bool taskStatusEnabled { get { return taskSource != TaskSource.Off; } }
         bool? savedHeading;
         PetTray tray;
         CancellationTokenSource statusRead;
         int statusGeneration;
         readonly Stopwatch clock=Stopwatch.StartNew(); readonly DispatcherTimer animation=new DispatcherTimer(),poll=new DispatcherTimer();
         readonly string home=Environment.GetEnvironmentVariable("CODEX_HOME")??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".codex");
+        readonly string copilotHome=Environment.GetEnvironmentVariable("COPILOT_HOME")??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".copilot");
+        CopilotActivityReader copilotReader;
         Activity.QuestionCache questionCache=new Activity.QuestionCache();
         Activity activity=new Activity(); Art art; string coat="black"; bool desktop,left,hover,held,dragged,polling,closed;
         double zoom=1.5, x=double.NaN,y=double.NaN; Point down,origin;
         Activity latestRead = new Activity();
         CompletionLedger completions;
         string completionKey;
+        readonly Dictionary<string,CompletionLedger> unsavedLedgers=new Dictionary<string,CompletionLedger>();
         bool completionSavePending;
         readonly Dictionary<Guid,Entry> completionsShownInCard = new Dictionary<Guid,Entry>();
         bool cardRendered, acknowledgementQueued;
@@ -98,7 +103,7 @@ namespace ShibaPeek {
             Title="Shiba Peek";WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;AllowsTransparency=true;
             Background=Brushes.Transparent;Topmost=true;ShowInTaskbar=false;ShowActivated=false;SizeToContent=SizeToContent.Manual;
             using(var k=Registry.CurrentUser.OpenSubKey(Prefs)) if(k!=null) {
-                taskStatusEnabled=Equals(k.GetValue("showCodexTaskStatus",0),1);
+                taskSource=TaskSources.Restore(k.GetValue("petTaskSource"), k.GetValue("showCodexTaskStatus"));
                 resumeWander=Equals(k.GetValue("wandering",0),1);
                 if(k.GetValue("wanderRight") is int) savedHeading=Equals(k.GetValue("wanderRight"),1);
                 coat=k.GetValue("coat","black") as string; if(coat!="white"&&coat!="golden")coat="black";
@@ -135,7 +140,10 @@ namespace ShibaPeek {
             ContextMenuOpening+=(s,e)=>{
                 if (RoamingActive && e.CursorLeft>=0 && e.CursorTop>=0 && !bubble.IsMouseOver && !HitWanderingDog(Mouse.GetPosition(this))) e.Handled=true;
             };
-            if (taskStatusEnabled) LoadCompletions();
+            if (taskStatusEnabled) {
+                if (taskSource == TaskSource.Copilot) copilotReader=new CopilotActivityReader();
+                LoadCompletions();
+            }
             releases = new ReleaseReminder(this, Prefs);
             BuildMenu();LayoutPet();RenderDog();RefreshBadge();
             animation.Interval=TimeSpan.FromMilliseconds(40);animation.Tick+=(s,e)=>RenderDog();
@@ -159,7 +167,8 @@ namespace ShibaPeek {
         void ScreenChanged(object sender,System.ComponentModel.PropertyChangedEventArgs e) { if(e.PropertyName=="WorkArea") Dispatcher.BeginInvoke(new Action(LayoutPet)); }
         void Save() {
             using(var k=Registry.CurrentUser.CreateSubKey(Prefs)) { k.SetValue("coat",coat);k.SetValue("percent",(int)Math.Round(zoom*100));k.SetValue("left",left?1:0);k.SetValue("desktop",desktop?1:0);
-                k.SetValue("showCodexTaskStatus",taskStatusEnabled?1:0);
+                k.SetValue("petTaskSource",taskSource.ToString().ToLowerInvariant());
+                k.SetValue("showCodexTaskStatus",taskSource==TaskSource.Codex?1:0);
                 k.SetValue("wandering",RoamingActive || resumeWander ? 1 : 0);
                 if(RoamingActive)k.SetValue("wanderRight",WanderHeadingRight?1:0);
                 if(!double.IsNaN(x))k.SetValue("x",(int)Math.Round(x)); if(!double.IsNaN(y))k.SetValue("y",(int)Math.Round(y)); }
@@ -292,29 +301,37 @@ namespace ShibaPeek {
             polling=false;
         }
 
-        void SetTaskStatus(bool enabled) {
+        void SetTaskSource(TaskSource source) {
+            if (source == taskSource) return;
             dockedTaskHover.Interrupt();
-            if(taskStatusEnabled==enabled) return;
-            taskStatusEnabled=enabled;
-            poll.Stop();CancelStatusRead();
+            poll.Stop();
+            CancelStatusRead();
+            if (card != null) card.Close();
+            SaveCompletions();
+            completionSavePending=false;
+            completions=null;
+            taskSource=source;
             questionCache=new Activity.QuestionCache();
+            copilotReader=source==TaskSource.Copilot ? new CopilotActivityReader() : null;
             latestRead=new Activity();
-            if (enabled) LoadCompletions(); else activity=new Activity();
-            if(card!=null) card.Close();
-            RefreshBadge();Save();
-            if(enabled && IsLoaded) { poll.Start();Refresh(); }
+            activity=new Activity();
+            if (taskStatusEnabled) LoadCompletions();
+            RefreshBadge();
+            Save();
+            if (taskStatusEnabled && IsLoaded) { poll.Start(); Refresh(); }
         }
 
         async void Refresh() {
             if(!taskStatusEnabled || polling || closed) return;
             var generation=statusGeneration;
             var cache=questionCache;
+            var copilot=copilotReader;
             var ui=Dispatcher;
             using(var read=new CancellationTokenSource()) {
                 statusRead=read;polling=true;
                 Activity next=null;
                 try {
-                    next=await Task.Run(()=>Activity.Read(home,cache,read.Token),read.Token).ConfigureAwait(false);
+                    next=await Task.Run(()=>copilot == null ? Activity.Read(home,cache,read.Token) : copilot.Read(copilotHome,read.Token),read.Token).ConfigureAwait(false);
                 } catch(OperationCanceledException) when(read.IsCancellationRequested) {
                 } finally {
                     // The window can be used without a WPF SynchronizationContext at the call site.
@@ -332,22 +349,30 @@ namespace ShibaPeek {
         }
         void LoadCompletions() {
             if (completions == null) {
-                // A custom CODEX_HOME is a separate set of chats and acknowledgements.
+                // Preserve the original Codex storage key for existing acknowledgements.
                 using (var hash = System.Security.Cryptography.SHA256.Create()) {
-                    var path = Path.GetFullPath(home).TrimEnd(Path.DirectorySeparatorChar).ToUpperInvariant();
-                    completionKey = "completionRemindersV1_" + BitConverter.ToString(hash.ComputeHash(System.Text.Encoding.UTF8.GetBytes(path))).Replace("-", "");
+                    var path = Path.GetFullPath(taskSource==TaskSource.Copilot ? copilotHome : home).TrimEnd(Path.DirectorySeparatorChar).ToUpperInvariant();
+                    completionKey = (taskSource==TaskSource.Copilot ? "copilotCompletionRemindersV1_" : "completionRemindersV1_") + BitConverter.ToString(hash.ComputeHash(System.Text.Encoding.UTF8.GetBytes(path))).Replace("-", "");
                 }
-                string saved = null;
-                using (var key=Registry.CurrentUser.OpenSubKey(Prefs)) if (key!=null) saved=key.GetValue(completionKey) as string;
-                completions=CompletionLedger.Restore(saved);
+                if (!unsavedLedgers.TryGetValue(completionKey,out completions)) {
+                    string saved=null;
+                    using (var key=Registry.CurrentUser.OpenSubKey(Prefs)) if (key!=null) saved=key.GetValue(completionKey) as string;
+                    completions=CompletionLedger.Restore(saved);
+                }
             }
             activity=completions.Display(latestRead);
         }
         void SaveCompletions() {
-            if (!completionSavePending) return;
-            try {
-                using(var key=Registry.CurrentUser.CreateSubKey(Prefs)) key.SetValue(completionKey,completions.Serialize(),RegistryValueKind.String);
+            if (completionSavePending) {
+                unsavedLedgers[completionKey]=completions;
                 completionSavePending=false;
+            }
+            if (unsavedLedgers.Count==0) return;
+            try {
+                using (var key=Registry.CurrentUser.CreateSubKey(Prefs)) foreach (var name in unsavedLedgers.Keys.ToArray()) {
+                    key.SetValue(name,unsavedLedgers[name].Serialize(),RegistryValueKind.String);
+                    unsavedLedgers.Remove(name);
+                }
             } catch(Exception e) when (e is IOException || e is UnauthorizedAccessException || e is System.Security.SecurityException) {
                 // Keep the in-memory receipt and retry on the next poll or shutdown.
             }
@@ -384,8 +409,9 @@ namespace ShibaPeek {
             int count = activity.Attention;
             bool working = activity.Entries.Any(entry => entry.State == State.Running);
             bool done = count == 0 && activity.Entries.Any(entry => entry.State == State.Done);
-            // A retained receipt is a visual reminder; live Codex work still drives pet behavior.
-            tasksActive = taskStatusEnabled && (latestRead.Entries.Count > 0 || count > 0 || working);
+            // A retained receipt is a visual reminder; live work still drives pet behavior.
+            bool liveWork=taskSource==TaskSource.Copilot ? latestRead.Entries.Any(e=>e.State!=State.Done) : latestRead.Entries.Count>0;
+            tasksActive = taskStatusEnabled && (liveWork || count > 0 || working);
             if (!taskStatusEnabled) sign.Text = "";
             else if (count > 0) sign.Text = count > 99 ? "99+" : count.ToString();
             else if (done) sign.Text = "✓";
@@ -396,7 +422,8 @@ namespace ShibaPeek {
             bubble.Visibility = sign.Text.Length == 0 ? Visibility.Hidden : Visibility.Visible;
             if (tray!=null) {
                 string message = !taskStatusEnabled ? "柴犬桌宠" : count > 0 ? count+" 个聊天需要你" :
-                    done ? "Codex 任务已完成" : working ? "Codex 正在工作" : activity.Connected ? "已连接 Codex" : "正在连接 Codex";
+                    done ? taskSource.Title()+" 任务已完成" : working ? taskSource.Title()+" 正在工作" :
+                    (activity.Connected ? "已连接 " : "正在连接 ")+taskSource.Title();
                 tray.Update(sign.Text,message);
             }
             LayoutPet();
@@ -422,9 +449,9 @@ namespace ShibaPeek {
             System.Windows.Automation.AutomationProperties.SetName(collapse,"收起任务");
             collapse.Click+=(s,e)=>card?.Close();
             DockPanel.SetDock(collapse,System.Windows.Controls.Dock.Right);header.Children.Add(collapse);
-            header.Children.Add(new TextBlock{Text="Codex 任务",FontWeight=FontWeights.SemiBold,VerticalAlignment=VerticalAlignment.Center});
+            header.Children.Add(new TextBlock{Text=taskSource.Title()+" 任务",FontWeight=FontWeights.SemiBold,VerticalAlignment=VerticalAlignment.Center});
             DockPanel.SetDock(header,System.Windows.Controls.Dock.Top);panel.Children.Add(header);panel.Children.Add(list);
-            card=new Window{Title="Codex · 柴犬任务",Width=320,Height=285,Owner=this,ShowInTaskbar=false,ShowActivated=!fromDockHover,Topmost=true,ResizeMode=ResizeMode.NoResize,
+            card=new Window{Title=taskSource.Title()+" · 柴犬任务",Width=320,Height=285,Owner=this,ShowInTaskbar=false,ShowActivated=!fromDockHover,Topmost=true,ResizeMode=ResizeMode.NoResize,
                 WindowStyle=WindowStyle.ToolWindow,Background=Brushes.White,Content=panel};
             var opened=card;
             opened.ContentRendered+=(s,e)=>{if(ReferenceEquals(card,opened)){cardRendered=true;AcknowledgeAfterRender(opened);}};
@@ -456,8 +483,20 @@ namespace ShibaPeek {
                 (e.Completion==null?"":"/"+e.Completion.Id+"/"+e.Completion.Ordinal+"/"+e.Completion.EndedMs)));
             if(key==listKey){AcknowledgeAfterRender(card);return;}
             listKey=key;rows.Children.Clear();rows.Margin=new Thickness(12);
-            if(view.Entries.Count==0)rows.Children.Add(new TextBlock{Text=view.Connected?"现在很安静":"等待兼容的本机 Codex 数据",TextWrapping=TextWrapping.Wrap});
-            foreach(var entry in view.Entries){string state=entry.State==State.Approval?"需要批准":entry.State==State.Reply?"等你回复":entry.State==State.Review?"需要查看":entry.State==State.Done?"已完成":"进行中";var btn=new Button{Tag=entry,Content=new TextBlock{Text=state+"  ·  "+entry.Title,TextWrapping=TextWrapping.Wrap},HorizontalContentAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,0,0,5),Padding=new Thickness(7)};var id=entry.Id;btn.Click+=(s,e)=>{try{Process.Start(new ProcessStartInfo("codex://threads/"+id){UseShellExecute=true});}catch(System.ComponentModel.Win32Exception){MessageBox.Show("请打开 Codex 查看此聊天。","Shiba Peek");}};rows.Children.Add(btn);}
+            if(view.Entries.Count==0)rows.Children.Add(new TextBlock{Text=view.Connected?"现在很安静":"等待兼容的本机 "+taskSource.Title()+" 数据",TextWrapping=TextWrapping.Wrap});
+            foreach (var entry in view.Entries) {
+                string state=entry.State==State.Approval?"需要批准":entry.State==State.Reply?"等你回复":entry.State==State.Review?"需要查看":entry.State==State.Done?"已完成":"进行中";
+                var button=new Button { Tag=entry, Content=new TextBlock { Text=state+"  ·  "+entry.Title,TextWrapping=TextWrapping.Wrap },
+                    HorizontalContentAlignment=HorizontalAlignment.Left, Margin=new Thickness(0,0,0,5), Padding=new Thickness(7) };
+                var source=taskSource;
+                var link=source.SessionLink(entry.Id);
+                button.IsEnabled=link!=null;
+                button.Click+=(s,e)=>{
+                    try { Process.Start(new ProcessStartInfo(link){UseShellExecute=true}); }
+                    catch(System.ComponentModel.Win32Exception) { MessageBox.Show("请打开 "+source.Title()+" 查看此聊天。","Shiba Peek"); }
+                };
+                rows.Children.Add(button);
+            }
             AcknowledgeAfterRender(card);
         }
     }
