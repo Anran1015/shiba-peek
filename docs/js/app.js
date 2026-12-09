@@ -4,7 +4,26 @@
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
-  let lang = 'en';
+  const languageKey = 'shiba-peek-language';
+  function supportedLanguage(value) {
+    return value === 'en' || value === 'zh' ? value : null;
+  }
+
+  function browserLanguage() {
+    const preferences = navigator.languages?.length ? navigator.languages : [navigator.language];
+    for (const tag of preferences) {
+      const language = supportedLanguage(tag.toLowerCase().split('-')[0]);
+      if (language) return language;
+    }
+    return 'en';
+  }
+
+  let preferredLanguage = supportedLanguage(new URLSearchParams(location.search).get('lang'));
+  if (!preferredLanguage) {
+    try { preferredLanguage = supportedLanguage(localStorage.getItem(languageKey)); }
+    catch { /* Storage may be disabled in a private or embedded preview. */ }
+  }
+  let lang = preferredLanguage || browserLanguage();
   
   let toastTimer = 0;
 
@@ -306,7 +325,6 @@
   $('#arena-reset')?.addEventListener('click', () => ball.start('stage', 'fetch', 'reset'));
   $('#arena-whole-page')?.addEventListener('click', () => runMode('fetch'));
 
-  // Language switch (defaults to English)
   function applyI18n() {
     document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
     document.title = t('pageTitle');
@@ -326,6 +344,21 @@
 
   $('#lang-toggle')?.addEventListener('click', () => {
     lang = lang === 'en' ? 'zh' : 'en';
+    preferredLanguage = lang;
+    try { localStorage.setItem(languageKey, lang); }
+    catch { /* The choice still applies to the current page. */ }
+    const url = new URL(location.href);
+    if (url.searchParams.has('lang')) {
+      url.searchParams.set('lang', lang);
+      history.replaceState(history.state, '', url);
+    }
+    applyI18n();
+    syncUI();
+  });
+
+  window.addEventListener('languagechange', () => {
+    if (preferredLanguage) return;
+    lang = browserLanguage();
     applyI18n();
     syncUI();
   });
