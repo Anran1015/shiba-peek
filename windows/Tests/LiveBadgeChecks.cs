@@ -16,6 +16,7 @@ using Microsoft.Win32;
 internal static class LiveBadgeChecks {
     const BindingFlags Members=BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
     static void Until(Window pet, Func<bool> test, string condition) {
+        Console.WriteLine("Live badge: " + condition);
         var timer=Stopwatch.StartNew();
         while (!test()) {
             if (timer.ElapsedMilliseconds > 7000) throw new Exception("Codex live badge: " + condition);
@@ -34,7 +35,7 @@ internal static class LiveBadgeChecks {
             Environment.SetEnvironmentVariable("CODEX_HOME",root);
             Environment.SetEnvironmentVariable("COPILOT_HOME",root);
             using (var key=Registry.CurrentUser.CreateSubKey(prefs)) key.SetValue("releaseLastCheckUtc", DateTime.UtcNow.ToString("O"));
-            using (var server=new NamedPipeServerStream(name,PipeDirection.InOut,1,PipeTransmissionMode.Byte,PipeOptions.Asynchronous)) {
+            using (var server=new NamedPipeServerStream(name,PipeDirection.InOut,1,PipeTransmissionMode.Byte,PipeOptions.Asynchronous,32768,32768)) {
                 var type=app.GetType("ShibaPeek.PetWindow",true);
                 pet=(Window)Activator.CreateInstance(type,Members,null,new object[]{prefs,null,name},null);
                 var sign=(TextBlock)type.GetField("sign",Members).GetValue(pet);
@@ -52,9 +53,17 @@ internal static class LiveBadgeChecks {
                 });
                 source("Codex");
                 Until(pet,()=>handshake.IsCompleted,"waiting for initialized WPF subscription");
+                handshake.GetAwaiter().GetResult();
+                // The client also writes subscription messages after the handshake. Keep the
+                // server reading so neither direction can block while WPF dispatches a callback.
+                var drain=server.CopyToAsync(Stream.Null);
                 Action<object> send=value=>{
                     var data=Encoding.UTF8.GetBytes(json.Serialize(value));
-                    using (var writer=new BinaryWriter(server,Encoding.UTF8,true)) {writer.Write(data.Length);writer.Write(data);}
+                    var write=Task.Run(()=>{
+                        using (var writer=new BinaryWriter(server,Encoding.UTF8,true)) {writer.Write(data.Length);writer.Write(data);}
+                    });
+                    Until(pet,()=>write.IsCompleted,"delivering a fixture frame");
+                    write.GetAwaiter().GetResult();
                 };
                 send(new {type="response",requestId=handshake.Result["requestId"],method="initialize",resultType="success",result=new{clientId="fixture"}});
                 Action<Guid,int,object> publish=(id,revision,state)=>send(new {type="broadcast",method="thread-stream-state-changed",
@@ -87,8 +96,11 @@ internal static class LiveBadgeChecks {
                 remote(new[]{second}); Until(pet,()=>sign.Text=="1","only the resolved remote task disappears");
                 remote(new Guid[0]); Until(pet,()=>sign.Text=="···","empty host snapshot leaves local running task visible");
                 remote(new[]{first});
+                Console.WriteLine("Live badge: switching to Copilot");
                 source("Copilot");
                 Until(pet,()=>sign.Text=="–","switching sources drops the Codex subscription");
+                Until(pet,()=>drain.IsCompleted,"the source switch closes the desktop pipe");
+                try { drain.GetAwaiter().GetResult(); } catch (IOException) { /* closed by the client */ }
                 source("Off");
                 if (sign.Text!="") throw new Exception("Turning off task status must hide the badge");
             }
