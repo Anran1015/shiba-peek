@@ -77,7 +77,8 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         model = PetModel()
-        petWindow = PetWindow(model: model)
+        let reminders = ReleaseReminders(interactivePreview: CommandLine.arguments.contains("--preview-update-menu"))
+        petWindow = PetWindow(model: model, releaseReminders: reminders)
         petWindow.orderFrontRegardless()
         setupMenu()
         petWindow.releaseReminders.start()
@@ -182,7 +183,6 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         petWindow.cancelPendingHeadTap()
         model.cancelHeadPat()
         model.soloIdle.interrupt()
-        petWindow.releaseReminders.refresh(in: menu)
         petWindow.refreshModes(in: menu)
         for item in menu.items {
             (item.view as? PetCoatControl)?.refresh()

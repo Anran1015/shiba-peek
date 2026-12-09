@@ -67,8 +67,6 @@ import Testing
         let held = try patch(render(.black, at: 0.2, reduced: true), all)
         #expect(try patch(render(.black, at: 0.75, reduced: true), all) == held)
         #expect(try patch(render(.black, at: 1, reduced: true), all) != held)
-        #expect(HeadPatArtwork.beretOffset(at: 0.234, reducedMotion: false).height > 8)
-        #expect(HeadPatArtwork.beretOffset(at: 1.8, reducedMotion: false) == .zero)
         #expect(HeadPatArtwork.handIsVisible(at: 0.234, reducedMotion: false))
         #expect(!HeadPatArtwork.handIsVisible(at: 1.2, reducedMotion: false))
     }

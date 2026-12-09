@@ -19,12 +19,6 @@ import SwiftUI
         activeStep(at: elapsed, reducedMotion: reducedMotion).map { $0.opacity > 0.01 } ?? false
     }
 
-    /// Offset of the release star's resting pin (99, 26), in upright native image pixels.
-    static func beretOffset(at elapsed: TimeInterval, reducedMotion: Bool) -> CGSize {
-        guard let step = activeStep(at: elapsed, reducedMotion: reducedMotion) else { return .zero }
-        return CGSize(width: step.pin[0], height: step.pin[1])
-    }
-
     var body: some View {
         GeometryReader { area in
             let x = area.size.width / 330
@@ -68,7 +62,6 @@ import SwiftUI
         let expression, shake, tail: Int
         let head, hand: CGAffineTransform
         let opacity: Double
-        let pin: [CGFloat]
     }
 
     private struct SheetLayout {

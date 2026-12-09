@@ -61,113 +61,96 @@ struct PetRelease: Equatable {
 }
 
 @MainActor
-final class ReleaseReminders: NSObject, ObservableObject {
+final class ReleaseReminders: NSObject {
+    private static let releasesPage = URL(string: "https://github.com/Anran1015/shiba-peek/releases")!
+    private static let unreadDot = NSImage(size: NSSize(width: 14, height: 14), flipped: false) { _ in
+        NSColor.systemRed.setFill()
+        NSBezierPath(ovalIn: NSRect(x: 3.5, y: 3.5, width: 7, height: 7)).fill()
+        return true
+    }
+
     private let defaults: UserDefaults
     private let installed: PetRelease?
     private let fetch: () async throws -> PetRelease?
-    @Published private(set) var badge: PetRelease?
+    private let openPage: (URL) -> Bool
+    private let menuItems = NSHashTable<NSMenuItem>.weakObjects()
+    private var preview: Bool
     private var timer: Timer?
     private var checking: Task<Void, Never>?
-    private let openPage: (URL) -> Void
 
-    init(defaults: UserDefaults = .standard,
-         version: String? = PetRelease.installedVersion,
-         fetch: @escaping () async throws -> PetRelease? = PetRelease.latest,
-         openPage: @escaping (URL) -> Void = { NSWorkspace.shared.open($0) }) {
+    init(defaults: UserDefaults = .standard, version: String? = PetRelease.installedVersion,
+         interactivePreview: Bool = false, fetch: @escaping () async throws -> PetRelease? = PetRelease.latest,
+         openPage: @escaping (URL) -> Bool = { NSWorkspace.shared.open($0) }) {
         self.defaults = defaults
         self.installed = version.flatMap { PetRelease(tag: "v" + $0) }
+        self.preview = interactivePreview
         self.fetch = fetch
         self.openPage = openPage
-        super.init()
-        refreshBadge()
     }
 
-    var enabled: Bool { defaults.bool(forKey: "releaseRemindersEnabled") }
-    private var lastAnnounced: PetRelease? { defaults.string(forKey: "lastAnnouncedRelease").flatMap(PetRelease.init(tag:)) }
     var available: PetRelease? {
-        guard enabled, let installed, let lastAnnounced, lastAnnounced.isNewer(than: installed) else { return nil }
-        return lastAnnounced
-    }
-
-    private func refreshBadge() {
-        let dismissed = defaults.string(forKey: "lastDismissedRelease").flatMap(PetRelease.init(tag:))
-        let next = available.flatMap { release in
-            dismissed.map { release.isNewer(than: $0) } == false ? nil : release
-        }
-        if badge != next { badge = next }
-    }
-
-    func dismiss(_ release: PetRelease) {
-        guard badge == release else { return }
-        defaults.set(release.tag, forKey: "lastDismissedRelease")
-        refreshBadge()
+        guard let installed, let tag = defaults.string(forKey: "lastAnnouncedRelease"),
+              let release = PetRelease(tag: tag), release.isNewer(than: installed) else { return nil }
+        return release
     }
 
     @discardableResult
-    func setEnabled(_ on: Bool) -> Task<Void, Never>? {
-        defaults.set(on, forKey: "releaseRemindersEnabled")
-        return start(immediate: on)
-    }
-
-    @discardableResult
-    func start(immediate: Bool = false) -> Task<Void, Never>? {
-        timer?.invalidate()
-        timer = nil
-        checking?.cancel()
-        checking = nil
-        refreshBadge()
-        guard enabled, installed != nil else { return nil }
+    func start() -> Task<Void, Never>? {
+        guard timer == nil, installed != nil else { return checking }
         let day: TimeInterval = 86400
         let elapsed = (defaults.object(forKey: "lastReleaseCheck") as? Date).map { -$0.timeIntervalSinceNow } ?? day
-        let due = immediate || elapsed < 0 || elapsed >= day
-        timer = Timer.scheduledTimer(withTimeInterval: day, repeats: true) { [weak self] _ in
+        let timer = Timer.scheduledTimer(withTimeInterval: day, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.check() }
         }
-        if due { return check() }
-        timer?.fireDate = Date(timeIntervalSinceNow: day - elapsed)
+        self.timer = timer
+        if elapsed < 0 || elapsed >= day { return check() }
+        timer.fireDate = Date(timeIntervalSinceNow: day - elapsed)
         return nil
     }
 
     @discardableResult
     func check() -> Task<Void, Never>? {
-        guard enabled, let installed, checking == nil else { return checking }
+        guard let installed else { return nil }
+        if let checking { return checking }
         defaults.set(Date(), forKey: "lastReleaseCheck")
         let task = Task { [weak self, fetch] in
             let result = try? await fetch()
-            guard let self, !Task.isCancelled else { return }
+            guard let self else { return }
             self.checking = nil
-            guard self.enabled, let result, result.isNewer(than: installed),
-                  self.lastAnnounced.map({ result.isNewer(than: $0) }) ?? true else { return }
+            guard let result, result.isNewer(than: installed),
+                  self.available.map({ result.isNewer(than: $0) }) ?? true else { return }
+            self.preview = false
             self.defaults.set(result.tag, forKey: "lastAnnouncedRelease")
-            self.refreshBadge()
+            self.refreshMenus()
         }
         checking = task
         return task
     }
 
     func addItems(to menu: NSMenu) {
-        let toggle = menu.addItem(withTitle: "提醒我有新版本", action: #selector(toggle(_:)), keyEquivalent: "")
-        toggle.target = self
-        let link = menu.addItem(withTitle: "", action: #selector(openRelease), keyEquivalent: "")
-        link.target = self
-        refresh(in: menu)
+        let item = menu.addItem(withTitle: "版本更新", action: #selector(openRelease), keyEquivalent: "")
+        item.target = self
+        menuItems.add(item)
+        refreshMenus()
     }
 
-    func refresh(in menu: NSMenu) {
-        for item in menu.items where item.target === self {
-            switch item.action {
-            case #selector(toggle(_:)): item.state = enabled ? .on : .off
-            case #selector(openRelease):
-                item.isHidden = available == nil
-                if let release = available { item.title = "查看新版 " + release.tag }
-            default: break
-            }
+    private func refreshMenus() {
+        let release = available
+        let viewed = defaults.string(forKey: "lastDismissedRelease").flatMap(PetRelease.init(tag:))
+        let unread = release.map { next in viewed.map { next.isNewer(than: $0) } ?? true } ?? preview
+        let title = release.map { "查看新版 " + $0.tag } ?? (preview ? "查看新版（预览）" : "版本更新")
+        for item in menuItems.allObjects {
+            item.title = title
+            item.image = unread ? Self.unreadDot : nil
+            item.setAccessibilityLabel(unread ? title + "，未读" : title)
         }
     }
 
-    @objc private func toggle(_ sender: NSMenuItem) {
-        setEnabled(!enabled)
-        if let menu = sender.menu { refresh(in: menu) }
+    @objc private func openRelease() {
+        let release = available
+        guard openPage(release?.page ?? Self.releasesPage) else { return }
+        if let release { defaults.set(release.tag, forKey: "lastDismissedRelease") }
+        preview = false
+        refreshMenus()
     }
-    @objc private func openRelease() { if let release = available { openPage(release.page) } }
 }

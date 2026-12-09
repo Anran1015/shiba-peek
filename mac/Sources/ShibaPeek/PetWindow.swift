@@ -57,7 +57,7 @@ final class PetWindow: NSPanel {
     func taskCardMouseDown(in target: NSWindow?, at point: CGPoint, type: NSEvent.EventType) {
         guard model.showPanel, isVisible else { return }
         if target === self {
-            if model.cardRect.contains(point) || hitsReleaseStar(point) { return }
+            if model.cardRect.contains(point) { return }
             // The dog and badge toggle on mouse-up. Closing on mouse-down too
             // would let a single click reopen the card and interfere with dragging.
             if type == .leftMouseDown && (hitsPet(at:point,pose:model.pose) ||
@@ -146,7 +146,7 @@ final class PetWindow: NSPanel {
         if event.type == .mouseMoved && isVisible && model.isOnDesktop && !model.roaming {
             let point = event.locationInWindow
             sampleCuriosity(at:point,time:event.timestamp,onPet:hitsPet(at:point,pose:model.pose),
-                            blocked:hitsReleaseStar(point) || (model.showPanel && model.cardRect.contains(point)) ||
+                            blocked:(model.showPanel && model.cardRect.contains(point)) ||
                                     (model.mood != .idle && model.badgeRect.contains(point)))
         }
         if event.type == .leftMouseDown {
@@ -168,12 +168,12 @@ final class PetWindow: NSPanel {
     }
 
     private func acceptsHeadPat(at point: CGPoint) -> Bool {
-        model.canPatHead && !hitsReleaseStar(point) && !(model.showPanel && model.cardRect.contains(point)) &&
+        model.canPatHead && !(model.showPanel && model.cardRect.contains(point)) &&
             !(model.mood != .idle && model.badgeRect.contains(point)) && hitsPet(at: point, pose: .full, faceOnly: true)
     }
 
     // Only the resting head needs single/double arbitration. Keep its original drag threshold
-    // and let the task card, badge, release star and body continue to receive their own clicks.
+    // and let the task card, badge and body continue to receive their own clicks.
     private func handleHeadPress(_ event: NSEvent) -> Bool {
         let point = event.locationInWindow
         switch event.type {
@@ -565,25 +565,20 @@ final class PetWindow: NSPanel {
         let pose = model.pose
         let onPet = insideWindow && hitsPet(at: point, pose: pose)
         let onBubble = model.mood != .idle && model.bubbleRect(for: pose).contains(point)
-        let onStar = hitsReleaseStar(point)
-        sampleCuriosity(at:point,time:time,onPet:onPet,blocked:onStar || onBubble || onCard)
+        sampleCuriosity(at:point,time:time,onPet:onPet,blocked:onBubble || onCard)
         // Keep the original resting pixels active as the hovered pose slides out.
         let onRestingPet = insideWindow && pose == .hover && hitsPet(at: point, pose: .rest)
         let onRestingBubble = pose == .hover && model.mood != .idle && model.bubbleRect(for: .rest).contains(point)
-        trackDockHover(overDog: (onPet || onRestingPet) && !onCard && !onBubble && !onStar, time: time)
+        trackDockHover(overDog: (onPet || onRestingPet) && !onCard && !onBubble, time: time)
         let onFace = pose == .full ? (onPet && hitsPet(at: point, pose: pose, faceOnly: true))
                                    : (onPet || (model.pointerOnFace && onRestingPet))
-        model.updateFaceHover(!model.roaming && insideWindow && !onCard && !onBubble && !onStar && onFace)
-        let active = headPressOrigin != nil || (insideWindow && (onPet || onStar || onBubble || onRestingPet || onRestingBubble || onCard))
+        model.updateFaceHover(!model.roaming && insideWindow && !onCard && !onBubble && onFace)
+        let active = headPressOrigin != nil || (insideWindow && (onPet || onBubble || onRestingPet || onRestingBubble || onCard))
         ignoresMouseEvents = !active
         if active != lastActive {
             lastActive = active
             model.hover(active)
         }
-    }
-
-    private func hitsReleaseStar(_ point: CGPoint) -> Bool {
-        releaseReminders.badge != nil && model.releaseStarRect.contains(point)
     }
 
     private func sampleCuriosity(at point: CGPoint, time: TimeInterval, onPet: Bool, blocked: Bool) {

@@ -324,35 +324,6 @@ struct FetchGameTests {
     }
   }
 
-  @Test func releasePinFollowsTheBeretAndDoesNotInterruptFetch() async throws {
-    _ = NSApplication.shared
-    let suite = "shiba-fetch-star-" + UUID().uuidString
-    let prefs = try #require(UserDefaults(suiteName: suite))
-    defer { prefs.removePersistentDomain(forName: suite) }
-    let reminders = ReleaseReminders(defaults: prefs, version: "0.7.12", fetch: { PetRelease(tag: "v0.7.13") })
-    await reminders.setEnabled(true)?.value
-    let pet = PetWindow(model: PetModel(preferences: nil), releaseReminders: reminders)
-    defer { pet.close() }
-    pet.orderBack(nil)
-    let menu = pet.makePetMenu()
-    menu.performActionForItem(at: menu.index(of: try #require(menu.item(withTitle: "接球"))))
-    let game = try #require(pet.fetchGame)
-    try await waitFor("beret pin visible", game: game) { game.releasePin.isVisible }
-    let brim = try await game.webView.evaluateJavaScript("(()=>{const r=$('beret').getBoundingClientRect();return [r.left+r.width*.76,r.top+r.height*.57]})()") as? [Double]
-    let anchor = try #require(brim)
-    #expect(abs(game.releasePin.frame.midX - game.display.minX - anchor[0]) <= 2)
-    #expect(abs(game.display.maxY - game.releasePin.frame.midY - anchor[1]) <= 2)
-    let pos = CGPoint(x: game.releasePin.frame.width/2, y: game.releasePin.frame.height/2)
-    for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-      let event = try #require(NSEvent.mouseEvent(with:type, location:pos, modifierFlags:[],
-        timestamp:ProcessInfo.processInfo.systemUptime, windowNumber:game.releasePin.windowNumber,
-        context:nil, eventNumber:1, clickCount:1, pressure:type == .leftMouseDown ? 1 : 0))
-      game.releasePin.sendEvent(event)
-    }
-    try await waitFor("only the release pin dismissed", game:game) { !game.releasePin.isVisible }
-    #expect(reminders.badge == nil && pet.fetchGame === game && !pet.model.showPanel && !game.playing)
-  }
-
   @Test func desktopThrowUsesTheScreenAndReturnsToTheSamePet() async throws {
     _ = NSApplication.shared
     let model = PetModel(preferences: nil)

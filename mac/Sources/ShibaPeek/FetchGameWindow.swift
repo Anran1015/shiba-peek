@@ -5,7 +5,8 @@ import WebKit
 
 enum FetchSessionMode: String { case fetch, manualSolo, automaticSolo }
 
-/// The display-sized panel passes input through. Only the ball, dog hotspot and visible badges accept input.
+/// The display-sized panel is *always* transparent to input. Only three small input windows exist:
+/// the available ball, a hotspot over painted dog pixels under the pointer, and the task badge.
 @MainActor
 final class FetchDesktopPanel: NSPanel {
   init(rect: NSRect = .zero) {
@@ -81,8 +82,6 @@ final class FetchGameWindow: NSWindowController, WKNavigationDelegate, WKScriptM
   let webView: WKWebView
   let scene: FetchDesktopPanel
   let ball = FetchDesktopPanel(), dog = FetchDesktopPanel(), badge = FetchDesktopPanel()
-  let releasePin = FetchDesktopPanel()
-  private var pinSubscription: AnyCancellable?
   let display: CGRect
   private(set) var artScale: CGFloat
   private var renderedCoat: PetCoat
@@ -186,13 +185,6 @@ final class FetchGameWindow: NSWindowController, WKNavigationDelegate, WKScriptM
       panel.contentView = input
       panel.ignoresMouseEvents = false
     }
-    if let reminders = model.window?.releaseReminders {
-      releasePin.ignoresMouseEvents = false
-      releasePin.contentView = NSHostingView(rootView: BeretReleasePin(reminders: reminders) { $0 })
-      pinSubscription = reminders.$badge.receive(on: DispatchQueue.main).sink { [weak self] _ in
-        self?.syncReleasePin()
-      }
-    }
     webView.configuration.userContentController.add(self, name: "desktopFetch")
     webView.navigationDelegate = self
     subscription = model.objectWillChange.receive(on: DispatchQueue.main).sink { [weak self] _ in
@@ -252,17 +244,6 @@ final class FetchGameWindow: NSWindowController, WKNavigationDelegate, WKScriptM
       }
       return
     }
-    if let object = message.body as? [String: [Double]], let pin = object["releasePin"],
-       pin.count == 2, pin.allSatisfy({ $0.isFinite }) {
-      if ready && model.window?.releaseReminders.badge != nil {
-        let p = screenPoint(x: pin[0], y: pin[1]), r = ReleaseStar.target / 2
-        let center = CGPoint(x: min(max(display.minX + r, p.x), display.maxX - r),
-                             y: min(max(display.minY + r, p.y), display.maxY - r))
-        position(releasePin, center: center, size: CGSize(width: 2*r, height: 2*r))
-        show(releasePin)
-      }
-      return
-    }
     if let object = message.body as? [String: [Double]],
       let position = object["home"], position.count == 2, position.allSatisfy({ $0.isFinite })
     {
@@ -282,7 +263,6 @@ final class FetchGameWindow: NSWindowController, WKNavigationDelegate, WKScriptM
     }
     if !ready {
       ready = true
-      syncReleasePin()
       updateAppearance()
       if mode == .manualSolo { keepPlayingSolo() }
       onReady?()
@@ -312,12 +292,6 @@ final class FetchGameWindow: NSWindowController, WKNavigationDelegate, WKScriptM
     }
   }
 
-  private func syncReleasePin() {
-    guard ready, !closed else { return }
-    let visible = model.window?.releaseReminders.badge != nil
-    if !visible { releasePin.orderOut(nil) }
-    webView.evaluateJavaScript("window.shibaDesktop.setReleasePin(" + (visible ? "true" : "false") + ")", completionHandler: nil)
-  }
   private func updateControls() {
     guard ready, wantsPresentation, !closed else { return }
     if mode != .fetch || !playing || draggingBall { show(ball) } else { ball.orderOut(nil) }
@@ -366,7 +340,6 @@ final class FetchGameWindow: NSWindowController, WKNavigationDelegate, WKScriptM
       x: foot.x - 130 * artScale, y: foot.y - 24 * artScale, width: 260 * artScale,
       height: 180 * artScale)
     guard ready, !closed, !draggingBall, near.contains(p),
-      !(releasePin.isVisible && releasePin.frame.contains(p)),
       !(ball.isVisible && ball.frame.contains(p)), !(badge.isVisible && badge.frame.contains(p))
     else {
       lastHitRequest += 1
@@ -491,7 +464,6 @@ final class FetchGameWindow: NSWindowController, WKNavigationDelegate, WKScriptM
     draggingBall = false
     holdingDog = false
     tracker?.invalidate()
-    pinSubscription?.cancel()
     subscription?.cancel()
     if let first = observers.first { NotificationCenter.default.removeObserver(first) }
     if observers.count > 1 { NSWorkspace.shared.notificationCenter.removeObserver(observers[1]) }
@@ -500,7 +472,7 @@ final class FetchGameWindow: NSWindowController, WKNavigationDelegate, WKScriptM
     webView.configuration.userContentController.removeScriptMessageHandler(forName: "desktopFetch")
     webView.stopLoading()
     webView.navigationDelegate = nil
-    for panel in [dog, ball, badge, releasePin, scene] {
+    for panel in [dog, ball, badge, scene] {
       panel.orderOut(nil)
       panel.close()
     }

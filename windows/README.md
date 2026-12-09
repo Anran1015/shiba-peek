@@ -13,7 +13,7 @@ Right-click the Shiba or open its paw icon in the system tray. Choose a black an
 | 自己玩球 | Taps the ball back and forth for one or two rounds, then lies down. Grab the rolling ball to start a throw in the same gesture. |
 | 打个盹 | Settles down to sleep. Click the dog or choose 趴下休息 to wake it. |
 
-Choose **任务来源 → Codex** or **GitHub Copilot** to see local task activity. Select **关闭** for a standalone pet. The Copilot source reads local sessions indexed by the GitHub Copilot desktop app, including running work, paired approvals and questions, and confirmed completions. Clicking a chat opens it in the selected app. Click the bubble to open the task list. A reply, approval or failure takes priority. The green check stays above running work until the pet’s task list shows the completed chat. The row stays clickable for that visit. Reopening the list or restarting the pet does not repeat it, and each new completion can alert again. To include Codex command approval events, follow the [optional hook instructions](APPROVAL-HOOKS.md). Turn on **提醒我有新版本** to hear about new releases. Both settings start off.
+Choose **任务来源 → Codex** or **GitHub Copilot** to see local task activity. Select **关闭** for a standalone pet. The Copilot source reads local sessions indexed by the GitHub Copilot desktop app, including running work, paired approvals and questions, and confirmed completions. Clicking a chat opens it in the selected app. Click the bubble to open the task list. A reply, approval or failure takes priority. The green check stays above running work until the pet’s task list shows the completed chat. The row stays clickable for that visit. Reopening the list or restarting the pet does not repeat it, and each new completion can alert again. To include Codex command approval events, follow the [optional hook instructions](APPROVAL-HOOKS.md). The pet checks for releases automatically. A red dot beside **查看新版** in the pet menu marks an unread update.
 
 ## 中文
 
@@ -23,6 +23,6 @@ Choose **任务来源 → Codex** or **GitHub Copilot** to see local task activi
 
 选「接球」，按住前爪旁的球拖动，松手即可扔出。选「自己玩球」，狗会用前爪把球拨出去，绕回来再拨，玩一两个来回后趴下。抓住滚动中的球就可以接手投掷。安静趴着时也可能自己玩球或打盹。点睡着的狗可以叫醒它。
 
-「任务来源」和「提醒我有新版本」默认关闭。在「任务来源」选择 Codex 或 GitHub Copilot 后，点气泡可以查看任务，点聊天可在对应的桌面应用中打开。GitHub Copilot 显示桌面应用索引的本机会话。Codex 命令审批提醒请见[可选钩子说明](APPROVAL-HOOKS.md)。
+「任务来源」默认关闭。桌宠会自动检查新版；有更新时，菜单里的「查看新版」旁会出现红点。在「任务来源」选择 Codex 或 GitHub Copilot 后，点气泡可以查看任务，点聊天可在对应的桌面应用中打开。GitHub Copilot 显示桌面应用索引的本机会话。Codex 命令审批提醒请见[可选钩子说明](APPROVAL-HOOKS.md)。
 
 绿色完成提醒按聊天合并。等待回复、批准或查看异常时优先显示数字；有完成提醒时优先显示绿勾。打开任务卡看到「已完成」时，桌宠会自动收起对应的绿勾。该聊天在这次打开的列表中仍可点击；关卡或重启后不会重复提示，下一轮成功还会提醒。

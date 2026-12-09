@@ -67,8 +67,7 @@ namespace ShibaPeek {
         readonly AwakeBlink awakeBlink = new AwakeBlink();
         readonly Nap nap = new Nap();
         readonly AwakeTail awakeTail = new AwakeTail();
-        internal readonly ReleaseReminder releases;
-        readonly ReleaseStar releaseStar;
+        readonly ReleaseReminder releases;
         bool tasksActive, resumeWander;
         TaskSource taskSource;
         bool taskStatusEnabled { get { return taskSource != TaskSource.Off; } }
@@ -146,8 +145,6 @@ namespace ShibaPeek {
                 LoadCompletions();
             }
             releases = new ReleaseReminder(this, Prefs);
-            releaseStar = new ReleaseStar(releases);
-            scene.Children.Add(releaseStar);
             BuildMenu();LayoutPet();RenderDog();RefreshBadge();
             animation.Interval=TimeSpan.FromMilliseconds(40);animation.Tick+=(s,e)=>RenderDog();
             poll.Interval=TimeSpan.FromSeconds(4);poll.Tick+=(s,e)=>Refresh();
@@ -191,14 +188,7 @@ namespace ShibaPeek {
             Canvas.SetLeft(dog,!desktop&&left?Width-dog.Width:0);Canvas.SetTop(dog,BadgeHeight);
             bubble.Measure(new Size(double.PositiveInfinity,BadgeHeight));double bw=bubble.DesiredSize.Width;
             double anchor=desktop?Width*(left?.785:.215):Width*.5; Canvas.SetLeft(bubble,Clamp(anchor-bw/2,0,Width-bw));Canvas.SetTop(bubble,2);
-            PlaceReleaseStar(desktop ? Width * (left ? .70 : .30) : (left ? ReleaseStar.Target/2 : Width-ReleaseStar.Target/2),
-                BadgeHeight + (desktop ? dog.Height*.14 : ReleaseStar.Target/2));
             if(card!=null)PlaceCard();
-        }
-        void PlaceReleaseStar(double xCenter,double yCenter) {
-            if (releaseStar == null) return;
-            Canvas.SetLeft(releaseStar, Clamp(xCenter-ReleaseStar.Target/2,0,Width-ReleaseStar.Target));
-            Canvas.SetTop(releaseStar, Clamp(yCenter-ReleaseStar.Target/2,0,Height-ReleaseStar.Target));
         }
         void RenderDog() {
             if(closed)return;
@@ -226,10 +216,6 @@ namespace ShibaPeek {
             string pose=Pose;
             fur.Source = tailFrame > 0 ? art.Tile("wag-atlas",tailFrame%12,tailFrame/12,12,13) : art.Image(pose);
             SetCuriousAngle(curious.Angle(elapsed));
-            if(desktop && releases.Badge!=null) {
-                var pin = curiousRotation.Transform(new Point(dog.Width*99/330,dog.Height*26/189));
-                PlaceReleaseStar(left ? Width-pin.X : pin.X,BadgeHeight+pin.Y);
-            }
             var p=Mouse.GetPosition(dog);
             if (curiousRotation.Angle != 0) p=curiousRotation.Inverse.Transform(p);
             double dx=p.X-dog.Width*.215,dy=p.Y-dog.Height*.457;
@@ -489,7 +475,7 @@ namespace ShibaPeek {
             if(!ReferenceEquals(card,opened))return;
             if(closed || !opened.IsVisible || opened.WindowState==WindowState.Minimized) {StopOutsideCardListener();return;}
             if(outsideCard==null && new System.Windows.Interop.WindowInteropHelper(opened).Handle!=IntPtr.Zero)
-                outsideCard=new TaskCardOutsideClick(this,opened,e=>releaseStar.IsMouseOver || bubble.IsMouseOver || (dog.IsMouseOver && (!RoamingActive || HitWanderingDog(e.GetPosition(this)))),()=>{if(ReferenceEquals(card,opened))opened.Close();});
+                outsideCard=new TaskCardOutsideClick(this,opened,e=>bubble.IsMouseOver || (dog.IsMouseOver && (!RoamingActive || HitWanderingDog(e.GetPosition(this)))),()=>{if(ReferenceEquals(card,opened))opened.Close();});
         }
         void ShowRows(){
             var view=CompletionLedger.ForOpenCard(activity,completionsShownInCard.Values);

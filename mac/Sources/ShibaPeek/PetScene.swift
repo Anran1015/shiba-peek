@@ -56,14 +56,6 @@ struct PetScene: View {
                 .position(x: model.petRect.midX, y: model.size.height - model.petRect.midY)
                 .help(model.statusLabel + " · " + model.faceAction + (model.canPatHead ? " · 双击脑袋轻拍" : ""))
 
-            if let reminders = model.window?.releaseReminders {
-                BeretReleasePin(reminders: reminders) { star in
-                    TimelineView(.animation(minimumInterval: 1 / 60, paused: model.headPatStartedAt == nil || model.reduceMotion)) { _ in
-                        let rect = model.releaseStarRect
-                        star.position(x: rect.midX, y: model.size.height - rect.midY)
-                    }
-                }
-            }
             if model.mood != .idle {
                 StatusBubble(mood: model.mood, number: model.badgeNumber, belowPet: model.roaming && model.badgeBelow)
                     .frame(width: model.badgeRect.width, height: model.badgeRect.height)

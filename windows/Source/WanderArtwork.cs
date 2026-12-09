@@ -41,24 +41,6 @@ namespace ShibaPeek {
         });
         static readonly Lazy<int[][]> SharedPatches=new Lazy<int[][]>(()=>ReadTable("tail-twitch.json",154,6));
         public WanderArtwork(Art art,string coat) {this.art=art;this.coat=coat;Geometry=SharedGeometry.Value;patches=SharedPatches.Value;}
-        static readonly Lazy<int[][]> BeretPins = new Lazy<int[][]>(() => ReadTable("beret-pins.json",154,2));
-        public Point BeretPin(WanderPose pose, double zoom) {
-            Func<int,bool,bool,bool,bool,double,Point> point = (frame,ledge,mirror,inverted,alignRight,offset) => {
-                var pin = BeretPins.Value[ledge ? 25+frame : 1+frame];
-                var size = ledge ? Geometry.LedgeSize(frame,zoom) : WanderGeometry.WalkSize(zoom);
-                double unit = zoom * (ledge ? WanderGeometry.LedgePixel : WanderGeometry.WalkPixel);
-                double x = alignRight ? pose.Bounds.Width-size.Width : 0;
-                return new Point(x + (mirror ? size.Width-pin[0]*unit : pin[0]*unit),
-                                 offset + (inverted ? size.Height-pin[1]*unit : pin[1]*unit));
-            };
-            if(pose.Blend>=0) {
-                var walk=point(-1,false,pose.BlendWalkRight,pose.BlendCeiling,pose.BlendWallRight,pose.BlendWalkY*zoom*WanderGeometry.WalkPixel);
-                var grip=point(105,true,pose.BlendWallRight,false,pose.BlendWallRight,pose.Bounds.Height-Geometry.LedgeSize(105,zoom).Height);
-                return walk + (grip-walk)*(pose.Blend/8.0);
-            }
-            bool climbing=pose.LedgeFrame>=0;
-            return point(climbing?pose.LedgeFrame:pose.WalkFrame,climbing,pose.Mirror,pose.Inverted,false,0);
-        }
         static readonly Lazy<int[][]> BlinkOffsets = new Lazy<int[][]>(() => ReadTable("walk-blink-offsets.json",25,2));
         public BitmapSource Eyelids(int walkFrame, int phase, out Point offset) {
             int row = walkFrame + 1; // stand, then walk-00 through walk-23

@@ -41,7 +41,7 @@ namespace ShibaPeek {
         }
         void TrackDockedTasks(double now) {
             bool eligible = taskStatusEnabled && !desktop && !RoamingActive && !GameOpen && !held &&
-                            !releaseStar.IsMouseOver && !manuallyHidden && IsVisible && WindowState!=WindowState.Minimized && !ContextMenu.IsOpen &&
+                            !manuallyHidden && IsVisible && WindowState!=WindowState.Minimized && !ContextMenu.IsOpen &&
                             Mouse.LeftButton==MouseButtonState.Released && Mouse.RightButton==MouseButtonState.Released;
             if (dockedTaskHover.Sample(now,eligible,eligible && OnVisibleDockPixels(),card!=null)) ShowTaskCard(true);
         }

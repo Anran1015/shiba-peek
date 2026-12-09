@@ -82,16 +82,15 @@ namespace ShibaPeek {
         readonly Action<Version> notify;
         CancellationTokenSource request;
         bool disposed;
-        internal bool Enabled { get; private set; }
         internal Version LastNotified { get; private set; }
         internal Version LastDismissed { get; private set; }
         internal Version Badge { get { return HasNewer && (LastDismissed == null || LastNotified > LastDismissed) ? LastNotified : null; } }
         internal DateTime LastCheckUtc { get; private set; }
-        internal bool HasNewer { get { return Enabled && installed != null && LastNotified != null && LastNotified > installed; } }
+        internal bool HasNewer { get { return installed != null && LastNotified != null && LastNotified > installed; } }
 
-        internal ReleaseChecks(Version installed, bool enabled, DateTime lastCheckUtc, Version lastNotified,
+        internal ReleaseChecks(Version installed, DateTime lastCheckUtc, Version lastNotified,
                                Func<CancellationToken,Task<Version>> query, Func<ReleaseChecks,bool> save, Action<Version> notify, Version lastDismissed = null) {
-            this.installed = installed; Enabled = installed != null && enabled; LastCheckUtc = lastCheckUtc; LastNotified = lastNotified;
+            this.installed = installed; LastCheckUtc = lastCheckUtc; LastNotified = lastNotified;
             LastDismissed = lastDismissed;
             this.query = query; this.save = save; this.notify = notify;
         }
@@ -99,22 +98,15 @@ namespace ShibaPeek {
             var age = utc - LastCheckUtc;
             return age < TimeSpan.Zero || age >= Interval ? TimeSpan.Zero : Interval - age;
         }
-        internal Task SetEnabled(bool value, DateTime utc) {
-            if (disposed || Enabled == value || (value && installed == null)) return Task.CompletedTask;
-            Enabled = value;
-            CancelPending();
-            if (!save(this) && value) Enabled = false;
-            return Enabled ? Check(utc, true) : Task.CompletedTask;
-        }
-        internal async Task Check(DateTime utc, bool immediate = false) {
-            if (disposed || !Enabled || installed == null || request != null || (!immediate && UntilNext(utc) > TimeSpan.Zero)) return;
+        internal async Task Check(DateTime utc) {
+            if (disposed || installed == null || request != null || UntilNext(utc) > TimeSpan.Zero) return;
             using (var current = new CancellationTokenSource()) {
                 request = current;
                 try {
                     LastCheckUtc = utc;
                     save(this);
                     var latest = await query(current.Token);
-                    if (disposed || !Enabled || !ReferenceEquals(current, request) || latest == null || latest <= installed ||
+                    if (disposed || !ReferenceEquals(current, request) || latest == null || latest <= installed ||
                         (LastNotified != null && latest <= LastNotified)) return;
                     var previous = LastNotified;
                     LastNotified = latest;

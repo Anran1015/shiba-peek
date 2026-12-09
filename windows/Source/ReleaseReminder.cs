@@ -8,11 +8,13 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
 using Microsoft.Win32;
+using System.Windows.Automation;
+using System.Windows.Media;
+using System.Windows.Shapes;
 
 namespace ShibaPeek {
     internal sealed class ReleaseReminder : IDisposable {
-        internal event Action Changed;
-        internal Version Badge { get { return checks.Badge; } }
+        MenuItem row;
         readonly string keyPath;
         readonly ReleaseChecks checks;
         readonly DispatcherTimer timer = new DispatcherTimer();
@@ -20,13 +22,11 @@ namespace ShibaPeek {
 
         internal ReleaseReminder(Window owner, string keyPath) {
             this.keyPath = keyPath;
-            bool enabled = false;
             DateTime last = DateTime.MinValue;
             Version seen = null, dismissed = null;
             try {
                 using (var key = Registry.CurrentUser.OpenSubKey(keyPath)) {
                     if (key != null) {
-                        enabled = Equals(key.GetValue("releaseReminders", 0), 1);
                         DateTime.TryParseExact(key.GetValue("releaseLastCheckUtc") as string, "O", CultureInfo.InvariantCulture,
                             DateTimeStyles.RoundtripKind, out last);
                         dismissed = ReleaseFeed.ParseVersion(key.GetValue("releaseLastDismissed") as string);
@@ -34,7 +34,7 @@ namespace ShibaPeek {
                     }
                 }
             } catch (Exception e) when (RegistryError(e)) { }
-            checks = new ReleaseChecks(ReleaseFeed.InstalledProductVersion, enabled, last, seen, ReleaseFeed.Latest, Save, v => Changed?.Invoke(), dismissed);
+            checks = new ReleaseChecks(ReleaseFeed.InstalledProductVersion, last, seen, ReleaseFeed.Latest, Save, v => RefreshRow(), dismissed);
             timer.Tick += async (s,e) => { timer.Stop(); await checks.Check(DateTime.UtcNow); Schedule(); };
             owner.Loaded += (s,e) => Schedule();
             owner.Closed += (s,e) => Dispose();
@@ -43,7 +43,6 @@ namespace ShibaPeek {
         bool Save(ReleaseChecks value) {
             try {
                 using (var key = Registry.CurrentUser.CreateSubKey(keyPath)) {
-                    key.SetValue("releaseReminders", value.Enabled ? 1 : 0);
                     key.SetValue("releaseLastCheckUtc", value.LastCheckUtc.ToString("O", CultureInfo.InvariantCulture));
                     if (value.LastDismissed != null) key.SetValue("releaseLastDismissed", value.LastDismissed.ToString(3));
                     if (value.LastNotified != null) key.SetValue("releaseLastNotified", value.LastNotified.ToString(3));
@@ -53,36 +52,33 @@ namespace ShibaPeek {
         }
         void Schedule() {
             timer.Stop();
-            if (disposed || !checks.Enabled) return;
+            if (disposed || ReleaseFeed.InstalledProductVersion == null) return;
             var delay = checks.UntilNext(DateTime.UtcNow);
             timer.Interval = delay > TimeSpan.Zero ? delay : TimeSpan.FromMilliseconds(1);
             timer.Start();
         }
         internal void AddTo(ContextMenu menu) {
-            var toggle = new MenuItem { Header = "提醒我有新版本", IsCheckable = true, IsChecked = checks.Enabled };
-            toggle.Click += async (s,e) => {
-                timer.Stop();
-                var pending = checks.SetEnabled(!checks.Enabled, DateTime.UtcNow);
-                toggle.IsChecked = checks.Enabled;
-                Changed?.Invoke();
-                await pending; Schedule();
+            row = new MenuItem();
+            row.Click += (sender, e) => {
+                var version = checks.HasNewer ? checks.LastNotified : null;
+                var page = version == null ? new Uri("https://github.com/Anran1015/shiba-peek/releases") : ReleaseFeed.Page(version);
+                try {
+                    Process.Start(new ProcessStartInfo(page.AbsoluteUri) { UseShellExecute = true });
+                    if (version != null) checks.Dismiss(version);
+                    RefreshRow();
+                } catch (Win32Exception) { }
+                catch (InvalidOperationException) { }
             };
-            menu.Items.Add(toggle);
-            if (checks.HasNewer) {
-                var version = checks.LastNotified;
-                var link = new MenuItem { Header = "查看新版本 " + version.ToString(3) };
-                link.Click += (s,e) => Open(version);
-                menu.Items.Add(link);
-            }
+            RefreshRow();
+            menu.Items.Add(row);
         }
-        internal void Dismiss(Version version) {
-            checks.Dismiss(version);
-            Changed?.Invoke();
-        }
-        static void Open(Version version) {
-            try { Process.Start(new ProcessStartInfo(ReleaseFeed.Page(version).AbsoluteUri) { UseShellExecute = true }); }
-            catch (Win32Exception) { }
-            catch (InvalidOperationException) { }
+        void RefreshRow() {
+            if (row == null) return;
+            string title = checks.HasNewer ? "查看新版 v" + checks.LastNotified.ToString(3) : "版本更新";
+            bool unread = checks.Badge != null;
+            row.Header = title;
+            row.Icon = unread ? new Ellipse { Width = 7, Height = 7, Fill = Brushes.Crimson } : null;
+            AutomationProperties.SetName(row, unread ? title + "，未读" : title);
         }
         public void Dispose() {
             disposed = true; timer.Stop(); checks.Dispose();

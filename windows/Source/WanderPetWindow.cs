@@ -108,10 +108,6 @@ namespace ShibaPeek {
             bubble.Measure(new Size(double.PositiveInfinity,BadgeHeight));double bw=bubble.DesiredSize.Width;
             double anchor=Width*(pose.LedgeFrame>=0||pose.Blend>=0?.5:(pose.Mirror?.74:.26));
             Canvas.SetLeft(bubble,WanderGeometry.Clamp(anchor-bw/2,0,Width-bw));Canvas.SetTop(bubble,below?rect.Height+2:2);
-            if(releases.Badge!=null) {
-                var pin=wanderArt.BeretPin(pose,zoom);
-                PlaceReleaseStar(pin.X,header+pin.Y);
-            }
             if(card!=null)PlaceCard();
         }
 
