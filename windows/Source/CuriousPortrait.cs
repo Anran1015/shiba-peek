@@ -60,7 +60,9 @@ namespace ShibaPeek {
         }
         void ObserveCurious(Point p,double now) {
             if (!CanTilt || !InPortrait(p)) { curious.Leave(); return; }
+            bool animating=curious.Animating(now);
             curious.Observe(p.X*CuriousWidth/dog.Width,p.Y*CuriousHeight/dog.Height,now,ContainsCuriousPixel(p));
+            if (!animating && curious.Animating(now)) usage?.Record(UsageAction.Tilt);
         }
         void SetCuriousAngle(double screenDegrees) {
             if (screenDegrees <= 0) {

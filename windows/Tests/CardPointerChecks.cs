@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -23,15 +24,32 @@ internal static class CardPointerChecks {
         for(int i=0;i<6;i++){host.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle,new Action(()=>{}));Thread.Sleep(8);}
     }
     static void PointAt(Window host,Window target,UIElement element,double x,double y) {
+        PointAt(host, new WindowInteropHelper(target).Handle, element, x, y);
+    }
+    static void PointAt(Window host,IntPtr target,UIElement element,double x,double y) {
         var pos=element.PointToScreen(new Point(x,y));var p=new Cursor{X=(int)Math.Round(pos.X),Y=(int)Math.Round(pos.Y)};
         Check(SetCursorPos(p.X,p.Y),"Could not move the test pointer");Pump(host);
-        Check(GetAncestor(WindowFromPoint(p),2)==new WindowInteropHelper(target).Handle,"Test pointer is not over the expected test window");
+        Check(GetAncestor(WindowFromPoint(p),2)==target,"Test pointer is not over the expected test window");
+    }
+    internal static void WithSavedPointer(Action test) {
+        Cursor previous; bool restore=GetCursorPos(out previous);
+        try { test(); } finally { if (restore) SetCursorPos(previous.X,previous.Y); }
+    }
+    internal static void ClickNative(Window host,FrameworkElement element,Point local,bool right=false,int count=1) {
+        var source=(HwndSource)PresentationSource.FromVisual(element);
+        Check(source!=null,"Test target has no native window");
+        PointAt(host,source.Handle,element,local.X,local.Y);
+        for(int i=0;i<count;i++) {
+            mouse_event(right?8u:2u,0,0,0,UIntPtr.Zero);
+            mouse_event(right?16u:4u,0,0,0,UIntPtr.Zero);
+            if (i+1<count) host.Dispatcher.Invoke(DispatcherPriority.Input,new Action(()=>{}));
+        }
     }
     static void ClickAt(Window host,Window target,FrameworkElement control) {
         PointAt(host,target,control,control.ActualWidth/2,control.ActualHeight/2);
         mouse_event(2,0,0,0,UIntPtr.Zero);mouse_event(4,0,0,0,UIntPtr.Zero);Pump(host);
     }
-    static void WaitFor(Window pet,Func<bool> until,string detail) {
+    internal static void WaitFor(Window pet,Func<bool> until,string detail) {
         var watch=System.Diagnostics.Stopwatch.StartNew();
         while(!until() && watch.ElapsedMilliseconds<2500)Pump(pet);
         Check(until(),detail);
@@ -89,7 +107,7 @@ internal static class CardPointerChecks {
             var panel=(DockPanel)opened.Content;var header=(DockPanel)panel.Children[0];var caption=(TextBlock)header.Children[1];
             ClickAt(pet,opened,caption);Check(card()==opened,"Card header click must stay inside");
             CheckShakeWithCardOpen(pet,opened);
-            var list=(ScrollViewer)panel.Children[1];PointAt(pet,opened,list,5,5);
+            var list=panel.Children.OfType<ScrollViewer>().Single();PointAt(pet,opened,list,5,5);
             mouse_event(0x800,0,0,unchecked((uint)-120),UIntPtr.Zero);Pump(pet);Check(card()==opened,"Card scrolling must stay inside");
             ClickAt(pet,opened,(Button)header.Children[0]);Check(card()==null&&Field(pet,"outsideCard")==null,"Minus closes and unhooks");
             toggle();Pump(pet);other.Activate();other.UpdateLayout();Pump(pet);

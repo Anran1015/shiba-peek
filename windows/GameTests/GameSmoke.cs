@@ -27,9 +27,12 @@ internal static class GameSmoke {
         var timer=Stopwatch.StartNew();while(!done()&&timer.Elapsed.TotalSeconds<seconds)await Task.Delay(35);
         Check(done(),name);
     }
+    static RadioButton[] Modes(ContextMenu menu){
+        return menu.Items.OfType<MenuItem>().Select(item=>item.Header).OfType<UniformGrid>().Single().Children.OfType<RadioButton>().ToArray();
+    }
     static void Click(Window pet,string title){
         var menu=pet.ContextMenu;menu.PlacementTarget=pet;menu.IsOpen=true;
-        try{var item=menu.Items.OfType<MenuItem>().Single(i=>Equals(i.Header,title));item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent,item));}
+        try{var mode=Modes(menu).Single(i=>Equals(i.Content,title));mode.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent,mode));}
         finally{menu.IsOpen=false;}
     }
     static IEnumerable<DependencyObject> Children(DependencyObject root){
@@ -63,9 +66,21 @@ internal static class GameSmoke {
             return orange>=8;
         }
     }
+    static async Task CheckDockedFetch(Window pet) {
+        foreach(bool left in new[]{true,false}) {
+            Call(pet,"Dock",left,SystemParameters.WorkArea);
+            var x=Field(pet,"x");var y=Field(pet,"y");
+            await Started(pet,"接球");
+            Check(!(bool)Field(pet,"desktop"),"Manual fetch keeps docked placement while playing");
+            Call(pet,"StopDesktopGame");
+            Check(pet.IsVisible && !(bool)Field(pet,"desktop") && (bool)Field(pet,"left")==left &&
+                Equals(x,Field(pet,"x")) && Equals(y,Field(pet,"y")),"Returning without a dog drag restores the original dock and coordinates");
+        }
+    }
     static async Task Run(Window pet){
-        pet.Show();
-        Click(pet,"匿名使用统计");
+        pet.Show();await CheckDockedFetch(pet);
+        var stats = pet.ContextMenu.Items.OfType<MenuItem>().Single(i=>Equals(i.Header,"匿名使用统计"));
+        stats.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent,stats));
         Click(pet,"找自由"); Click(pet,"找自由");
         Click(pet,"打个盹"); Click(pet,"打个盹");
         Click(pet,"趴下休息");
@@ -86,14 +101,23 @@ internal static class GameSmoke {
         try{
             var menu=pet.ContextMenu;Check(menu.IsOpen,"game right-click menu did not open");
             foreach(string title in new[]{"一边儿去","趴下休息","找自由","接球","自己玩球","打个盹"})
-                Check(menu.Items.OfType<MenuItem>().Any(i=>Equals(i.Header,title)),"missing game menu mode: "+title);
+                Check(Modes(menu).Any(i=>Equals(i.Content,title)),"missing game menu mode: "+title);
+            var language = menu.Items.OfType<MenuItem>().Single(i=>Equals(i.Header,"Language / 语言"));
+            var english = language.Items.OfType<MenuItem>().Single(i=>Equals(i.Tag,"en"));
+            english.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent,english));
+            Check(ReferenceEquals(Field(pet,"game"),game) && Modes(menu).Any(i=>Equals(i.Content,"Solo play") && i.IsChecked==true),"Language change preserves the current game and mode");
             var elements=menu.Items.OfType<MenuItem>().Select(i=>i.Header).OfType<DependencyObject>().SelectMany(Children).ToList();
-            var coats=elements.OfType<ListBox>().Single();
-            coats.SelectedItem=coats.Items.OfType<ListBoxItem>().Single(b=>Equals(b.Content,"白柴"));
+            var selectors=elements.OfType<ListBox>().ToList();
+            var coats=selectors.Single(item=>System.Windows.Automation.AutomationProperties.GetAutomationId(item)=="Coat");
+            var sources=selectors.Single(item=>System.Windows.Automation.AutomationProperties.GetAutomationId(item)=="TaskSource");
+            Check(sources.Items.OfType<ListBoxItem>().Any(item=>Equals(item.Content,"GHCP") && Equals(item.ToolTip,"GitHub Copilot")),"Game menu uses abbreviated provider control");
+            coats.SelectedItem=coats.Items.OfType<ListBoxItem>().Single(b=>Equals(b.Content,"White"));
             var size=elements.OfType<Slider>().Single();Check(size.Minimum==100 && size.Maximum==200,"wrong slider range");
             size.Value=175;
             await Task.Delay(100);
             Check(await JS(game,"selected==='white' && Math.abs(Math.abs(world.getScreenCTM().a)-44.8*2.1875/86)<.002 && playing==='solo'")=="true","live game skin or scale not applied");
+            var chinese = menu.Items.OfType<MenuItem>().Single(i=>Equals(i.Header,"Language / 语言")).Items.OfType<MenuItem>().Single(i=>Equals(i.Tag,"zh"));
+            chinese.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent,chinese));
         }finally{pet.ContextMenu.IsOpen=false;}
         // WebView2 must produce both transparent desktop and painted dog/ball pixels.
         var view=Field(game,"view");var core=view.GetType().GetProperty("CoreWebView2").GetValue(view);
@@ -139,6 +163,7 @@ internal static class GameSmoke {
         app.Startup+=async (s,e)=>{try{
             var a=SystemParameters.WorkArea;
             backdrop=new Window{Left=a.Left,Top=a.Top,Width=a.Width,Height=a.Height,ShowActivated=false,ShowInTaskbar=false,WindowStyle=WindowStyle.None,Background=Brushes.SlateGray};backdrop.Show();
+            using (var k=Registry.CurrentUser.CreateSubKey(prefs)) k.SetValue("petLanguage", "zh");
             var asm=Assembly.LoadFrom(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"ShibaPeek.exe"));
             var usage=Activator.CreateInstance(asm.GetType("ShibaPeek.UsageTelemetry"), Members, null, new object[]{store,null,null}, null);
             pet=(Window)Activator.CreateInstance(asm.GetType("ShibaPeek.PetWindow"), Members, null, new object[]{prefs,usage}, null);
@@ -153,6 +178,8 @@ internal static class GameSmoke {
             }
             Check(totals["wander"]==1 && totals["nap"]==1 && totals["solo"]==3 && totals["throw"]==1,
                 "Each completed native action must be counted once despite repeated selections and game frames");
+            Check(totals["language_en"]==1 && totals["language_zh"]==1 && totals["coat_white"]==1 && totals["size_175"]==1,
+                "Changing the game menu language and appearance is recorded once per selection");
             code=0;
         }catch(Exception ex){Console.Error.WriteLine(ex);}finally{if(pet!=null)pet.Close();if(backdrop!=null)backdrop.Close();File.Delete(store);Registry.CurrentUser.DeleteSubKeyTree(prefs,false);app.Shutdown(code);}};
         return app.Run();

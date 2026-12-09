@@ -56,7 +56,7 @@ namespace ShibaPeek {
             if(e.PropertyName=="WorkArea")scene.Dispatcher.BeginInvoke(new Action(()=>{if(!disposed)pet.GameFinished(this);}));
         }
         public async Task Start() {
-            if(!File.Exists(url.LocalPath)) throw new FileNotFoundException("找不到游戏文件",url.LocalPath);
+            if(!File.Exists(url.LocalPath)) throw new FileNotFoundException(PetLanguage.Text("Game file not found", "找不到游戏文件"),url.LocalPath);
             var install=File.ReadAllText(adapter);scene.Show();
             if(environment==null || environment.IsFaulted || environment.IsCanceled) {
                 var cache=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Shiba Peek","WebView2");
@@ -71,7 +71,7 @@ namespace ShibaPeek {
             core.PermissionRequested+=(s,e)=>e.State=CoreWebView2PermissionState.Deny;
             core.NewWindowRequested+=(s,e)=>e.Handled=true; core.DownloadStarting+=(s,e)=>e.Cancel=true;
             core.NavigationStarting+=(s,e)=>{if(!MatchesPage(e.Uri))e.Cancel=true;};
-            core.ProcessFailed+=(s,e)=>{if(!disposed)pet.GameFailed(this,new InvalidOperationException("游戏渲染进程已退出"));};
+            core.ProcessFailed+=(s,e)=>{if(!disposed)pet.GameFailed(this,new InvalidOperationException(PetLanguage.Text("The game renderer stopped.", "游戏渲染进程已退出")));};
             core.WebMessageReceived+=Message;
             core.NavigationCompleted+=async(s,e)=>{
                 if(disposed)return;
@@ -79,7 +79,7 @@ namespace ShibaPeek {
                     if(!e.IsSuccess) throw new IOException(e.WebErrorStatus.ToString());
                     // Both platforms run the same adapter. Only its native message transport differs.
                     var reply=await core.ExecuteScriptAsync("(()=>{try{"+install+";return typeof shibaDesktop==='object' ? 'ok' : 'missing adapter';}catch(e){return String(e)}})()");
-                    if(!disposed && reply!="\"ok\"")throw new InvalidOperationException("游戏初始化失败: "+reply);
+                    if(!disposed && reply!="\"ok\"")throw new InvalidOperationException(PetLanguage.Text("Could not start the game: ", "游戏初始化失败: ")+reply);
                 } catch(Exception ex){if(!disposed)pet.GameFailed(this,ex);}
             };
             await core.AddScriptToExecuteOnDocumentCreatedAsync("window.shibaDesktopConfig="+initialOptions+@";
@@ -91,6 +91,7 @@ namespace ShibaPeek {
         bool MatchesPage(string value) { Uri uri; return Uri.TryCreate(value,UriKind.Absolute,out uri) && url.Equals(uri); }
         public void MakeManual() {
             if(!Solo)return;
+            if (Automatic && Ready) pet.GameAction(this,UsageAction.KeepSolo);
             Automatic=false;if(Ready)Command("keepPlayingSolo");
         }
         static bool Number(object value,out double result) {
@@ -109,7 +110,9 @@ namespace ShibaPeek {
             if(data is string) {
                 if((string)data=="throwSucceeded")pet.GameAction(this,UsageAction.Throw);
                 if((string)data=="automaticNap")pet.GameAction(this,UsageAction.AutomaticNap);
-                if((string)data=="soloTaken") { Solo=false;Automatic=false; }
+                if((string)data=="dogDragged")pet.GameAction(this,UsageAction.Drag);
+                if((string)data=="tilted")pet.GameAction(this,UsageAction.Tilt);
+                if((string)data=="soloTaken" && Solo) { pet.GameAction(this,UsageAction.TakeBall); Solo=false;Automatic=false; }
                 if((string)data=="soloEnded" && Solo)pet.GameFinished(this);
                 return;
             }

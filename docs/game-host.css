@@ -1,0 +1,19 @@
+/* The ball game borrows the page pet only while its frame is mounted. */
+.arena-stage-wrap {display:grid;place-items:center;isolation:isolate}
+.arena-stage-wrap .arena-iframe {position:absolute;inset:0}
+.arena-stage-wrap.in-play #arena-invite {display:none}
+#pet-menu {max-height:calc(100dvh - 20px);max-width:calc(100vw - 20px);overflow:auto;overscroll-behavior:contain}
+#task-card {max-height:calc(100dvh - 26px);max-width:calc(100vw - 24px);overflow:auto}
+#pet-actor:focus-visible,#pet-bubble:focus-visible {outline:2px solid var(--charcoal);outline-offset:3px;border-radius:12px}
+#desktop-fetch-frame {display:block;touch-action:none}
+.fetch-overlay-pill {max-width:calc(100vw - 24px);width:max-content}
+.fetch-overlay-pill button {flex:none}
+@media (max-width:600px) {
+  .arena-stage-wrap {min-height:180px}
+  .fetch-overlay-pill {top:65px;font-size:12px;line-height:1.35}
+  .req-pill {white-space:normal}
+  .pet-dock {width:max-content}
+}
+.download-card .mac-opening-note {font-size:13px;line-height:1.55;color:var(--ink-soft);max-width:48ch}
+.mac-opening-note a {text-decoration:underline;text-underline-offset:.15em;color:var(--charcoal)}
+.version-pill:empty {display:none}

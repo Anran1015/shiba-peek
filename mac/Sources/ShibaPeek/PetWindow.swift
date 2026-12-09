@@ -8,6 +8,19 @@ enum PetMode: String, CaseIterable {
     case fetch = "接球"
     case solo = "自己玩球"
     case nap = "打个盹"
+
+    static var groupTitle: String { L10n.text("活动模式", "Activities") }
+
+    var title: String {
+        switch self {
+        case .edge: return L10n.text(rawValue, "Dock to edge")
+        case .rest: return L10n.text(rawValue, "Rest here")
+        case .wander: return L10n.text(rawValue, "Wandering")
+        case .fetch: return L10n.text(rawValue, "Play fetch")
+        case .solo: return L10n.text(rawValue, "Solo play")
+        case .nap: return L10n.text(rawValue, "Take a nap")
+        }
+    }
 }
 
 /// Transparent all-Spaces panel with pixel hit-testing, adapted from
@@ -32,6 +45,10 @@ final class PetWindow: NSPanel {
     private var dockHoverStart: TimeInterval?
     private var dockHoverConsumed = false
     private var petMouseDown = false
+    private var headPressOrigin: CGPoint?
+    private var secondHeadPress = false
+    private var pendingHeadTap: Task<Void, Never>?
+    private var patCursorHidden = false
     private var outsideLocal: Any?
     private var outsideGlobal: Any?
 
@@ -46,7 +63,7 @@ final class PetWindow: NSPanel {
         }
         outsideGlobal = NSEvent.addGlobalMonitorForEvents(matching: buttons) { [weak self] _ in
             // This click was delivered to another app, including through the transparent panel.
-            MainActor.assumeIsolated { self?.model.closeTasks() }
+            MainActor.assumeIsolated { self?.model.dismissTasks() }
         }
     }
 
@@ -59,7 +76,7 @@ final class PetWindow: NSPanel {
             if type == .leftMouseDown && (hitsPet(at:point,pose:model.pose) ||
                    (model.mood != .idle && model.badgeRect.contains(point))) { return }
         }
-        model.closeTasks()
+        model.dismissTasks()
     }
 
     private func removeTaskCardMonitors() {
@@ -78,18 +95,19 @@ final class PetWindow: NSPanel {
     init(model: PetModel, releaseReminders: ReleaseReminders? = nil) {
         self.model = model
         self.releaseReminders = releaseReminders ?? ReleaseReminders()
+        self.releaseReminders.recordUsage = { [weak model] in model?.usage?.record($0) }
         super.init(contentRect: CGRect(origin: .zero, size: model.size),
                    styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         isOpaque = false; backgroundColor = .clear; hasShadow = false
         isReleasedWhenClosed = false; level = .floating
         collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
         hidesOnDeactivate = false; ignoresMouseEvents = true
+        model.window = self
         let host = NSHostingView(rootView: PetScene(model: model))
         host.frame = CGRect(origin: .zero, size: model.size)
         acceptsMouseMovedEvents = true
         host.addTrackingArea(NSTrackingArea(rect:.zero, options:[.activeAlways, .inVisibleRect, .mouseMoved], owner:self, userInfo:nil))
         contentView = host
-        model.window = self
         restorePlacement()
         resetWalk()
         screenObserver = NotificationCenter.default.addObserver(
@@ -107,6 +125,7 @@ final class PetWindow: NSPanel {
     }
 
     override func close() {
+        resetHeadInput()
         removeTaskCardMonitors()
         fetchGame?.close()
         tracking?.invalidate()
@@ -124,6 +143,7 @@ final class PetWindow: NSPanel {
     }
 
     override func orderOut(_ sender: Any?) {
+        resetHeadInput()
         if model.presentation == .dockedTasks { model.closeTasks() }
         dockHoverStart = nil; dockHoverConsumed = false
         removeTaskCardMonitors()
@@ -148,6 +168,7 @@ final class PetWindow: NSPanel {
             petMouseDown = hitsPet(at: p, pose: model.pose) || (model.mood != .idle && model.badgeRect.contains(p))
         } else if event.type == .leftMouseUp { petMouseDown = false }
         if requestsPetMenu(event), let host = contentView {
+            resetHeadInput()
             model.closeTasks()
             model.cancelCuriosity()
             model.soloIdle.interrupt()
@@ -156,7 +177,78 @@ final class PetWindow: NSPanel {
             NSMenu.popUpContextMenu(makePetMenu(), with: event, for: host)
             return
         }
+        if handleHeadPress(event) { return }
         super.sendEvent(event)
+    }
+
+    private func acceptsHeadPat(at point: CGPoint) -> Bool {
+        model.canPatHead && !(model.showPanel && model.cardRect.contains(point)) &&
+            !(model.mood != .idle && model.badgeRect.contains(point)) && hitsPet(at: point, pose: .full, faceOnly: true)
+    }
+
+    // Only the resting head needs single/double arbitration. Keep its original drag threshold
+    // and let the task card, badge and body continue to receive their own clicks.
+    private func handleHeadPress(_ event: NSEvent) -> Bool {
+        let point = event.locationInWindow
+        switch event.type {
+        case .leftMouseDown:
+            let isSecond = pendingHeadTap != nil && event.clickCount > 1
+            cancelPendingHeadTap()
+            guard acceptsHeadPat(at: point) else { return false }
+            headPressOrigin = convertPoint(toScreen: point)
+            secondHeadPress = isSecond
+            return true
+        case .leftMouseDragged:
+            guard let start = headPressOrigin else { return false }
+            let mouse = convertPoint(toScreen: point)
+            let delta = CGSize(width: mouse.x - start.x, height: start.y - mouse.y)
+            if model.dragging || hypot(delta.width, delta.height) >= 5 {
+                drag(to: mouse, translation: delta)
+            }
+            return true
+        case .leftMouseUp:
+            guard headPressOrigin != nil else { return false }
+            headPressOrigin = nil
+            if model.dragging { finishDrag(at: convertPoint(toScreen: point)); return true }
+            guard acceptsHeadPat(at: point) else { return true }
+            if secondHeadPress {
+                model.startHeadPat(showHand: true)
+                updatePatCursor(at: point)
+            } else {
+                pendingHeadTap = Task { @MainActor [weak self] in
+                    do { try await Task.sleep(for: .seconds(NSEvent.doubleClickInterval)) } catch { return }
+                    guard let self else { return }
+                    self.pendingHeadTap = nil
+                    if self.isVisible && self.model.canPatHead { self.model.tap() }
+                }
+            }
+            return true
+        default: return false
+        }
+    }
+
+    func restorePatCursor() {
+        if patCursorHidden { NSCursor.unhide(); patCursorHidden = false }
+    }
+
+    private func updatePatCursor(at point: CGPoint, time: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        guard let start = model.headPatStartedAt else { restorePatCursor(); return }
+        let show = acceptsHeadPat(at: point) && HeadPatArtwork.handIsVisible(at: time - start, reducedMotion: model.reduceMotion)
+        model.trackPatHand(show)
+        if show && !patCursorHidden { NSCursor.hide(); patCursorHidden = true }
+        else if !show { restorePatCursor() }
+    }
+
+    func cancelPendingHeadTap() {
+        pendingHeadTap?.cancel()
+        pendingHeadTap = nil
+    }
+
+    private func resetHeadInput() {
+        cancelPendingHeadTap()
+        headPressOrigin = nil
+        petMouseDown = false
+        model.cancelHeadPat()
     }
 
     func requestsPetMenu(_ event: NSEvent) -> Bool {
@@ -167,6 +259,7 @@ final class PetWindow: NSPanel {
 
     func showPetMenu() {
         guard let host = contentView else { return }
+        resetHeadInput()
         model.closeTasks()
         model.cancelCuriosity()
         model.soloIdle.interrupt()
@@ -177,21 +270,51 @@ final class PetWindow: NSPanel {
         makePetMenu().popUp(positioning: nil, at: point, in: host)
     }
 
-    func makePetMenu() -> NSMenu {
+    func makePetMenu(includeLanguage: Bool = true) -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
-        menu.addItem(makeTaskSetting())
-        menu.addItem(.separator())
+        let source = NSMenuItem(title: TaskSource.menuTitle, action: nil, keyEquivalent: "")
+        source.view = PetTaskSourceControl(model: model)
+        menu.addItem(source)
         addAppearance(to: menu)
         menu.addItem(.separator())
-        addModes(to: menu)
+        let modes = NSMenuItem(title: PetMode.groupTitle, action: nil, keyEquivalent: "")
+        modes.view = PetModeControl(selected: currentMode) { [weak self] mode in self?.chooseMode(mode) }
+        menu.addItem(modes)
         menu.addItem(.separator())
         releaseReminders.addItems(to: menu)
         menu.addItem(makeUsageSetting())
+        if includeLanguage {
+            menu.addItem(.separator())
+            addLanguage(to: menu)
+        }
         return menu
     }
 
-    func addAppearance(to menu: NSMenu) {
+    func addLanguage(to menu: NSMenu) {
+        let language = NSMenuItem(title: "Language / 语言", action: nil, keyEquivalent: "")
+        let choices = NSMenu(title: language.title)
+        let names: [(LanguagePreference, String)] = [
+            (.system, L10n.text("跟随系统", "Use System Language")), (.english, "English"), (.chinese, "简体中文"),
+        ]
+        for (preference, name) in names {
+            let item = choices.addItem(withTitle: name, action: #selector(selectLanguage(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = preference
+            item.state = preference == AppLanguage.preference ? .on : .off
+        }
+        language.submenu = choices
+        menu.addItem(language)
+    }
+
+    @objc private func selectLanguage(_ sender: NSMenuItem) {
+        guard let preference = sender.representedObject as? LanguagePreference else { return }
+        let changed = preference != AppLanguage.preference
+        AppLanguage.select(preference)
+        if changed { model.usage?.recordLanguage(preference) }
+    }
+
+    private func addAppearance(to menu: NSMenu) {
         let coat = NSMenuItem()
         coat.view = PetCoatControl(model: model)
         menu.addItem(coat)
@@ -200,23 +323,7 @@ final class PetWindow: NSPanel {
         menu.addItem(scale)
     }
 
-    func addModes(to menu: NSMenu) {
-        for mode in PetMode.allCases {
-            let item = menu.addItem(withTitle: mode.rawValue, action: #selector(chooseMode(_:)), keyEquivalent: "")
-            item.representedObject = mode.rawValue
-            item.target = self
-            item.state = mode == currentMode ? .on : .off
-        }
-    }
-
-    func refreshModes(in menu: NSMenu) {
-        for item in menu.items where item.action == #selector(chooseMode(_:)) {
-            item.state = (item.representedObject as? String) == currentMode.rawValue ? .on : .off
-        }
-    }
-
-    @objc private func chooseMode(_ sender: NSMenuItem) {
-        guard let value = sender.representedObject as? String, let mode = PetMode(rawValue: value) else { return }
+    private func chooseMode(_ mode: PetMode) {
         model.soloIdle.interrupt()
         if mode == .solo { fetchGame?.keepPlayingSolo() }
         if mode != currentMode {
@@ -230,10 +337,12 @@ final class PetWindow: NSPanel {
                 let targetScreen = screenContaining(position)
                 let edge = targetScreen.map { position.x < $0.frame.midX ? PetModel.Edge.left : .right }
                 model.dock(edge, on: targetScreen)
+                model.usage?.record(.dock)
             case .rest:
                 if model.roaming { model.restFromRoaming() }
                 else if model.isDocked { model.stayOnDesktop() }
                 else { model.touchPet() }
+                model.usage?.record(.rest)
             case .wander:
                 if !model.roaming { model.toggleRoaming() }
             case .fetch, .solo:
@@ -244,14 +353,13 @@ final class PetWindow: NSPanel {
             }
         }
         if let game = fetchGame { game.present() } else { orderFrontRegardless() }
-        if let menu = sender.menu { refreshModes(in: menu) }
     }
 
     func makeUsageSetting() -> NSMenuItem {
-        let item = NSMenuItem(title: "匿名使用统计", action: #selector(toggleUsage(_:)), keyEquivalent: "")
+        let item = NSMenuItem(title: L10n.text("匿名使用统计", "Anonymous usage statistics"), action: #selector(toggleUsage(_:)), keyEquivalent: "")
         item.target = self
         item.state = model.usage?.enabled == true ? .on : .off
-        item.toolTip = "按天统计桌宠运行和动作次数，配置接收服务后发送。关闭会清空待发送计数。"
+        item.toolTip = L10n.text("按天汇总动作、毛色和大小。关闭会清空待发送统计。", "Share daily activity, coat and size totals. Turning this off clears pending statistics.")
         return item
     }
 
@@ -265,13 +373,6 @@ final class PetWindow: NSPanel {
         item.state = usage.enabled ? .on : .off
     }
 
-    func makeTaskSetting() -> NSMenuItem {
-        let item = NSMenuItem(title: "显示 Codex 任务状态", action: #selector(toggleTaskStatus), keyEquivalent: "")
-        item.target = self
-        item.state = model.taskStatusEnabled ? .on : .off
-        return item
-    }
-    @objc private func toggleTaskStatus() { model.setTaskStatusEnabled(!model.taskStatusEnabled) }
     private func startFetch(_ mode: FetchSessionMode) {
         model.touchPet()
         guard let screen = self.screen ?? NSScreen.main else { return }
@@ -313,8 +414,8 @@ final class PetWindow: NSPanel {
         }) else {
             guard mode != .automaticSolo else { model.soloIdle.restAfterPlay(); return }
             let alert = NSAlert()
-            alert.messageText = "找不到接球游戏资源"
-            alert.informativeText = "请重新安装完整的 Shiba Peek 应用。"
+            alert.messageText = L10n.text("找不到接球游戏资源", "The fetch game files are missing")
+            alert.informativeText = L10n.text("请重新安装完整的 Shiba Peek 应用。", "Reinstall Shiba Peek to restore the game files.")
             alert.runModal()
             return
         }
@@ -488,6 +589,7 @@ final class PetWindow: NSPanel {
 
     /// Use the same input path for timer tracking and native interaction tests.
     func updatePointer(at point: CGPoint, time: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        updatePatCursor(at: point, time: time)
         model.updateGaze(at: point, time: time)
         let insideWindow = CGRect(origin: .zero, size: model.size).contains(point)
         let onCard = model.showPanel && model.cardRect.contains(point)
@@ -502,7 +604,7 @@ final class PetWindow: NSPanel {
         let onFace = pose == .full ? (onPet && hitsPet(at: point, pose: pose, faceOnly: true))
                                    : (onPet || (model.pointerOnFace && onRestingPet))
         model.updateFaceHover(!model.roaming && insideWindow && !onCard && !onBubble && onFace)
-        let active = insideWindow && (onPet || onBubble || onRestingPet || onRestingBubble || onCard)
+        let active = headPressOrigin != nil || (insideWindow && (onPet || onBubble || onRestingPet || onRestingBubble || onCard))
         ignoresMouseEvents = !active
         if active != lastActive {
             lastActive = active
@@ -583,6 +685,7 @@ final class PetWindow: NSPanel {
     func finishDrag(at mouse: CGPoint) {
         defer { model.dragging = false; grabOffset = nil }
         guard let offset = grabOffset, let screen = screenContaining(mouse) else { return }
+        model.usage?.record(.drag)
         if model.roaming {
             let held = model.petRect.size
             model.displayWalk(frame: nil, facingRight: walk.facingRight)

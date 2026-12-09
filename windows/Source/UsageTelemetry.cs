@@ -11,13 +11,17 @@ using System.Threading.Tasks;
 
 namespace ShibaPeek {
     // All entry points and upload continuations run on the pet's dispatcher.
-    internal enum UsageAction { Wander, Fetch, Throw, Solo, Nap, Card, AutomaticSolo, AutomaticNap, HoverCard }
+    internal enum UsageAction { Wander, Fetch, Throw, Solo, Nap, Card, AutomaticSolo, AutomaticNap, HoverCard,
+        Dock, Rest, Wake, Pet, Tilt, Drag, Hide, Show, Quit, HeadPat, Collapse, TakeBall, KeepSolo,
+        OpenCodex, OpenCopilot, Check, AutoCheck, Update }
 
     internal sealed class UsageTelemetry : IDisposable {
         [DataContract] sealed class Day {
             [DataMember] public string Key = Guid.NewGuid().ToString("D");
             [DataMember] public int Part;
             [DataMember] public Dictionary<string,int> Counts;
+            [DataMember] public string Coat;
+            [DataMember] public int Size, Revision;
             [DataMember] public bool Dirty;
         }
         [DataContract] sealed class Store {
@@ -27,6 +31,8 @@ namespace ShibaPeek {
         [DataContract] sealed class Snapshot {
             [DataMember] public string day, key, platform = "windows";
             [DataMember] public int part;
+            [DataMember(EmitDefaultValue=false)] public string coat;
+            [DataMember(EmitDefaultValue=false)] public int size, revision;
             [DataMember] public Dictionary<string,int> counts;
         }
         static string Name(UsageAction action) {
@@ -34,6 +40,15 @@ namespace ShibaPeek {
                 case UsageAction.AutomaticSolo: return "solo_auto";
                 case UsageAction.AutomaticNap: return "nap_auto";
                 case UsageAction.HoverCard: return "card_hover";
+                case UsageAction.HeadPat: return "head_pat";
+                case UsageAction.Collapse: return "card_close";
+                case UsageAction.TakeBall: return "take_ball";
+                case UsageAction.KeepSolo: return "keep_solo";
+                case UsageAction.OpenCodex: return "open_codex";
+                case UsageAction.OpenCopilot: return "open_copilot";
+                case UsageAction.Check: return "update_check";
+                case UsageAction.AutoCheck: return "update_check_auto";
+                case UsageAction.Update: return "update_handoff";
                 default: return action.ToString().ToLowerInvariant();
             }
         }
@@ -46,6 +61,7 @@ namespace ShibaPeek {
         readonly HttpClient http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }) {
             MaxResponseContentBufferSize = 4096, Timeout = TimeSpan.FromSeconds(10)
         };
+        internal Func<Tuple<string,int>> Appearance;
         Store state;
         CancellationTokenSource sending;
         bool unsaved;
@@ -96,7 +112,7 @@ namespace ShibaPeek {
             state.Enabled = value;
             if (!value) {
                 foreach (var day in state.Days.Values.Where(d => d.Counts != null)) {
-                    day.Counts = null;
+                    day.Counts = null; day.Coat = null; day.Size = day.Revision = 0;
                     day.Dirty = false;
                     day.Part++;
                 }
@@ -110,7 +126,7 @@ namespace ShibaPeek {
             if (value) Observe(null);
         }
         static string DateKey(DateTime date) { return date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture); }
-        void Observe(UsageAction? action) {
+        void Observe(string name) {
             if (!Enabled) return;
             var now = utcNow();
             string today = DateKey(now), oldest = DateKey(now.AddDays(-29));
@@ -121,8 +137,12 @@ namespace ShibaPeek {
             Day day;
             if (!state.Days.TryGetValue(today, out day)) state.Days[today] = day = new Day();
             if (day.Counts == null) { day.Counts = new Dictionary<string,int>(); day.Dirty = unsaved = true; }
-            if (action.HasValue) {
-                var name = Name(action.Value);
+            var current = Appearance?.Invoke();
+            if (current != null && (day.Coat != current.Item1 || day.Size != current.Item2)) {
+                day.Coat = current.Item1; day.Size = current.Item2; day.Revision++;
+                day.Dirty = unsaved = true;
+            }
+            if (name != null) {
                 int count;
                 day.Counts.TryGetValue(name, out count);
                 day.Counts[name] = count + 1;
@@ -130,7 +150,14 @@ namespace ShibaPeek {
             }
             TrySave();
         }
-        public void Record(UsageAction action) { Observe(action); }
+        public void Record(UsageAction action) { Observe(Name(action)); }
+        internal void RecordCoat(string value) { if (value=="black" || value=="golden" || value=="white") Observe("coat_"+value); }
+        internal void RecordSize(int value) { if (value>=100 && value<=200) Observe("size_"+value.ToString(CultureInfo.InvariantCulture)); }
+        internal void RecordSource(string value) { if (value=="off" || value=="codex" || value=="copilot") Observe("source_"+value); }
+        internal void RecordLanguage(string value) { if (value=="system" || value=="en" || value=="zh") Observe("language_"+value); }
+        internal void RecordPreview(string value) {
+            if (new[]{"live","idle","working","attention","complete"}.Contains(value)) Observe("preview_"+value);
+        }
         public async Task Heartbeat() {
             if (!Enabled) return;
             Observe(null);
@@ -144,7 +171,7 @@ namespace ShibaPeek {
                     foreach (var pair in pending) {
                         if (sending != flight || !Enabled) return;
                         var day = pair.Value;
-                        var snapshot = new Snapshot { day = pair.Key, key = day.Key, part = day.Part,
+                        var snapshot = new Snapshot { day = pair.Key, key = day.Key, part = day.Part, coat = day.Coat, size = day.Size, revision = day.Revision,
                             counts = new Dictionary<string,int>(day.Counts) };
                         using (var stream = new MemoryStream()) {
                             Json(typeof(Snapshot)).WriteObject(stream, snapshot);
@@ -155,7 +182,7 @@ namespace ShibaPeek {
                                 }
                             }
                         }
-                        if (day.Counts.Count == snapshot.counts.Count && snapshot.counts.All(x => day.Counts[x.Key] == x.Value)) {
+                        if (day.Revision == snapshot.revision && day.Counts.Count == snapshot.counts.Count && snapshot.counts.All(x => day.Counts[x.Key] == x.Value)) {
                             day.Dirty = false; unsaved = true; TrySave();
                         }
                     }

@@ -2,9 +2,26 @@ import Combine
 import Foundation
 import AppKit
 
+enum CodexConnectionStatus {
+    case notConnected, disconnected, connecting, initializing, connected, resynchronizing, waiting, unavailable
+
+    var title: String {
+        switch self {
+        case .notConnected: return L10n.text("未连接", "Not connected")
+        case .disconnected: return L10n.text("已断开", "Disconnected")
+        case .connecting: return L10n.text("正在连接 Desktop IPC…", "Connecting to Codex…")
+        case .initializing: return L10n.text("已连接，正在初始化…", "Connected, getting ready…")
+        case .connected: return L10n.text("已连接", "Connected")
+        case .resynchronizing: return L10n.text("正在重新同步…", "Syncing again…")
+        case .waiting: return L10n.text("等待 Codex", "Waiting for Codex")
+        case .unavailable: return L10n.text("状态同步不可用", "Status sync unavailable")
+        }
+    }
+}
+
 @MainActor
 final class CodexDesktopIPCClient: ObservableObject {
-    @Published private(set) var status = "未连接"
+    @Published private(set) var status: CodexConnectionStatus = .notConnected
     @Published private(set) var isConnected = false
     @Published private(set) var activeThreads: [CodexThreadActivity] = []
     @Published private(set) var attentionAvailable = false
@@ -86,24 +103,24 @@ final class CodexDesktopIPCClient: ObservableObject {
             projection.retainUnreadActivities()
             activeThreads = []
             isConnected = false
-            status = "已断开"
+            status = .disconnected
             publishNative()
 
         case .connecting:
             if nativeSnapshot != nil { publishNative(); return }
             isConnected = false
-            status = "正在连接 Desktop IPC…"
+            status = .connecting
 
         case .initializing:
             if nativeSnapshot != nil { publishNative(); return }
             isConnected = false
-            status = "已连接，正在初始化…"
+            status = .initializing
 
         case .connected(let clientID):
             ipcConnected = true
             attentionAvailable = true
             isConnected = true
-            status = "已连接"
+            status = .connected
             subscriptions.connect(clientID: clientID).forEach(session.send)
             publishActivities()
 
@@ -112,7 +129,7 @@ final class CodexDesktopIPCClient: ObservableObject {
             subscriptions.disconnect()
             projection.retainUnreadActivities()
             isConnected = false
-            status = "正在重新同步…"
+            status = .resynchronizing
             publishNative()
         }
     }
@@ -153,7 +170,7 @@ final class CodexDesktopIPCClient: ObservableObject {
         guard running else {
             nativeSnapshot = nil
             if ipcConnected { return }
-            isConnected = false; activeThreads = []; status = "等待 Codex"; return
+            isConnected = false; activeThreads = []; status = .waiting; return
         }
         polling = true
         nativeRead = Task { [weak self, nativeReader, completedSince] in
@@ -168,7 +185,7 @@ final class CodexDesktopIPCClient: ObservableObject {
                 self.isConnected = false
                 self.activeThreads = []
                 self.attentionAvailable = false
-                self.status = "状态同步不可用"
+                self.status = .unavailable
             } else {
                 self.publishNative()
             }
@@ -179,6 +196,6 @@ final class CodexDesktopIPCClient: ObservableObject {
         activeThreads = nativeSnapshot.threads
         isConnected = true
         attentionAvailable = nativeSnapshot.hooksObserved
-        status = "已连接"
+        status = .connected
     }
 }

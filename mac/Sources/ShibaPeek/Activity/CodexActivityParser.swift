@@ -41,7 +41,7 @@ nonisolated enum CodexActivityParser {
 
         return CodexThreadActivity(
             id: conversationID,
-            title: CodexThreadActivity.displayTitle(name: state["name"] as? String, title: state["title"] as? String),
+            title: CodexThreadActivity.sourceTitle(name: state["name"] as? String, title: state["title"] as? String),
             cwd: state["cwd"] as? String,
             status: status,
             work: workDescription(

@@ -2,21 +2,25 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
-A little Shiba Inu in a painter’s beret lives at the edge of your screen. Hover and it peeks out. Click and it settles on your desktop.
+A Shiba Inu lives at the edge of your screen. Hover and it peeks out. Click and it settles on your desktop.
 
-[Try fetch in your browser](https://anran1015.github.io/shiba-peek/) · [Download for Mac](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Mac.zip) · [Download for Windows](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Windows.zip)
+[Meet the Shiba in your browser](https://anran1015.github.io/shiba-peek/) · [Play fetch directly](https://anran1015.github.io/shiba-peek/games/fetch.html) · [Download for Mac](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Mac.zip) · [Download for Windows](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Windows.zip)
 
-Release **v0.7.12** includes **Mac 0.7.12** and **Windows 0.1.8**. [Release notes and checksums](https://github.com/Anran1015/shiba-peek/releases/tag/v0.7.12)
+Release **v0.7.12** includes **Mac 0.7.12** and **Windows 0.1.8**. [Release notes and checksums](https://github.com/Anran1015/shiba-peek/releases/tag/v0.7.12) <!-- published-release -->
 
 ## Optional usage statistics
 
-Mac and Windows users can opt in from the pet menu. Daily reports show running installations, interacting installations and action counts by platform. [Collector and report instructions](telemetry/README.md)
+Mac and Windows users can opt in from the pet menu. The local dashboard shows daily running and interacting installations, feature use, and coat and size preferences by platform. [Open the dashboard and configure the collector](telemetry/README.md)
 
 ## Pick your Shiba
 
 Choose **black and tan, red, or white**. Right-click your Shiba to switch coats or adjust its size. Move the pointer back and forth over a resting Shiba and it tilts its head to the right, holds for two seconds, then straightens up.
 
-![Black and tan, red, and white Shibas lying down in their painter’s berets](assets/readme/resting-coats.png)
+In local Mac and Windows builds, double-click the head or beret while your Shiba is lying awake. It closes its eyes, folds its ears, shakes its head, then wags its tail. With reduced motion enabled, it briefly closes its eyes.
+
+![Black and tan, red, and white Shibas lying down](assets/readme/resting-coats.png)
+
+In local Mac and Windows builds, menus follow your system language. Right-click the Shiba and open **Language / 语言** to choose **English**, **简体中文**, or the system language. Your choice is saved. To override it for one launch, quit the pet and start the executable with `--lang en` or `--lang zh`.
 
 ## Play with the ball
 
@@ -47,21 +51,21 @@ These six animations show the Mac pet on an illustrated desktop.
 
 Click any animation to view it full size. The Wandering clip is sped up. The task list uses sample data.
 
-On Mac or Windows, choose **一边儿去** to dock at the nearer edge of the screen, left or right. With Codex task status on, hover over the docked Shiba to peek at your task card. Click outside to close it.
+On Mac or Windows, choose **一边儿去** to dock at the nearer edge of the screen, left or right. With task status on, hover over the docked Shiba to peek at your task card. Click outside to close it.
 
 ## Get release updates
 
-Choose **Watch → Custom → Releases** on GitHub, or subscribe to [commits on main](https://github.com/Anran1015/shiba-peek/commits/main.atom) in a feed reader. On Mac and Windows, **提醒我有新版本** turns on in-app release alerts. It is off by default. Turn it on to check now and daily while the pet is running. A new version gets one reminder. Click it to open the download page.
+Choose **Watch → Custom → Releases** on GitHub, or subscribe to [commits on main](https://github.com/Anran1015/shiba-peek/commits/main.atom) in a feed reader. In builds with in-app updates, the pet checks daily. Choose **检查更新** (Check for updates) at any time. When a release is available, a red dot appears beside **更新到 v…** (Update to v…). Click it to download, verify and install the update. The pet restarts with your settings.
 
-## Optional Codex status
+## Optional task status
 
-Both apps start as standalone pets. To see work updates, right-click your Shiba or open the paw menu and turn on Codex task status.
+Both apps start as standalone pets. To see work updates, right-click your Shiba or open the paw menu and choose **Codex** or **GHCP** (GitHub Copilot) in the **Source** row. Copilot tracks **This computer** sessions in the standalone GitHub Copilot desktop app. Each source keeps its own unread completions.
 
 - A number bubble shows how many chats need a reply, approval, or review.
 - A green check means a chat finished, even while others are running. Opening the task card clears the check and keeps the result visible for that visit. Three dots return if other work is still in progress.
-- Click the bubble to see the task list. Select a chat to open it in Codex, or click outside the card to close it.
+- Click the bubble to see the task list. Select a chat to open it in the chosen app, or click outside the card to close it.
 
-Task status is read on your computer. Optional command approval alerts are described in the [Mac guide](mac/README.md) and [Windows guide](windows/README.md).
+Task status is read on your computer. Optional Codex command approval alerts are described in the [Mac guide](mac/README.md) and [Windows guide](windows/README.md).
 
 ## Install or build
 
@@ -86,3 +90,7 @@ open "mac/.build/app/Shiba Peek.app"
 ```
 
 On Windows, open the [Visual Studio project](windows/Source/ShibaPeek.csproj) with the .NET desktop development workload and .NET Framework 4.8 targeting pack installed, then build and run it. The [Mac guide](mac/README.md) and [Windows guide](windows/README.md) cover optional task integration. Third-party licenses are in the [Mac notices](mac/Notices) and [Windows notices](windows/Notices).
+
+### Sync the browser showcase
+
+Run `python tools/sync_site.py` from the repository root with Pillow 11.3.0 installed. The script exports the pet artwork and copies the native fetch game and its desktop adapter into `docs/games/`. It reads the published versions from this README. After a release, use `python tools/sync_site.py --release-tag TAG` with the release tag available locally.

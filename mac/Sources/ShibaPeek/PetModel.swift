@@ -78,7 +78,7 @@ final class PetModel: ObservableObject {
     private var awakeTail = AwakeTail()
     @Published private(set) var tailMotion = TailMotion.still
     func updateTail(at now: TimeInterval, visible: Bool) {
-        let moving = visible && pose == .full && !reduceMotion && !isNapping && napFrame == 0
+        let moving = headPatStartedAt == nil && visible && pose == .full && !reduceMotion && !isNapping && napFrame == 0
         let next = awakeTail.sample(at:now,enabled:moving)
         if next != tailMotion { tailMotion = next }
     }
@@ -93,7 +93,8 @@ final class PetModel: ObservableObject {
     func placeBadge(below: Bool) { if badgeBelow != below { badgeBelow = below } }
     var walkMirrored: Bool { roaming ? walkFacesRight : edge == .left }
     @Published var connected = false
-    @Published var connectionText = "连接 Codex…"
+    @Published var connectionStatus: CodexConnectionStatus?
+    var connectionText: String { connectionStatus?.title ?? taskSource.waitingText }
     @Published var attentionAvailable = false
     enum Presentation { case docked, dockedTasks, desktop, tasks }
     @Published private(set) var presentation: Presentation {
@@ -108,14 +109,48 @@ final class PetModel: ObservableObject {
     @Published private(set) var gaze: PetGaze = .center
     private var lastGazeSample: TimeInterval?
     private(set) var pointerOnFace = false
+    @Published private(set) var headPatStartedAt: TimeInterval?
+    @Published private(set) var showPatHand = false
+    private var endHeadPat: Task<Void, Never>?
+
+    var canPatHead: Bool { isOnDesktop && !roaming && !dragging && !isNapping && napFrame == 0 && window?.fetchGame == nil }
+
+    func startHeadPat(showHand: Bool) {
+        guard canPatHead else { return }
+        touchPet()
+        stopBlink()
+        centerGaze()
+        self.showPatHand = showHand
+        usage?.record(.headPat)
+        headPatStartedAt = ProcessInfo.processInfo.systemUptime
+        let duration = HeadPatArtwork.duration(reducedMotion: reduceMotion)
+        endHeadPat = Task { @MainActor [weak self] in
+            do { try await Task.sleep(for: .seconds(duration)) } catch { return }
+            self?.cancelHeadPat()
+        }
+    }
+
+    func trackPatHand(_ visible: Bool) {
+        if headPatStartedAt != nil && showPatHand != visible { showPatHand = visible }
+    }
+
+    func cancelHeadPat() {
+        endHeadPat?.cancel()
+        endHeadPat = nil
+        if headPatStartedAt != nil { headPatStartedAt = nil }
+        if showPatHand { showPatHand = false }
+        window?.restorePatCursor()
+    }
     private var curiousGesture = CuriousHeadTilt()
     @Published private(set) var curiousTilt: CGFloat = 0
     var artworkTilt: CGFloat { walkMirrored ? -curiousTilt : curiousTilt }
 
     func trackCuriosity(_ point: CGPoint?, at time: TimeInterval, nearDog: Bool = false) {
-        guard isOnDesktop, !roaming, !dragging, !isNapping, napFrame == 0,
+        guard headPatStartedAt == nil, isOnDesktop, !roaming, !dragging, !isNapping, napFrame == 0,
               !reduceMotion, window?.fetchGame == nil else { cancelCuriosity(); return }
+        let lastStart = curiousGesture.started
         let next = curiousGesture.sample(point, at: time, nearDog: nearDog)
+        if let start = curiousGesture.started, start != lastStart { usage?.record(.tilt) }
         if next != curiousTilt { curiousTilt = next }
     }
 
@@ -130,15 +165,37 @@ final class PetModel: ObservableObject {
     static let defaultScale: CGFloat = 1.5
     @Published var demo: PetMood?
     @Published var reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-        didSet { if reduceMotion { cancelCuriosity(); stopBlink(); updateTail(at:ProcessInfo.processInfo.systemUptime,visible:false) } }
+        didSet {
+            if reduceMotion != oldValue { cancelHeadPat() }
+            if reduceMotion {
+                cancelCuriosity()
+                stopBlink()
+                updateTail(at: ProcessInfo.processInfo.systemUptime, visible: false)
+            }
+        }
     }
-    var usage: UsageTelemetry?
+    private(set) lazy var committedSize = Int((scale / Self.scaleRange.lowerBound * 100).rounded())
+    var usage: UsageTelemetry? {
+        didSet {
+            usage?.appearance = { [weak self] in
+                guard let self else { return nil }
+                return (self.coat.rawValue, self.committedSize)
+            }
+        }
+    }
+    func commitSize() {
+        let percent = Int((scale / Self.scaleRange.lowerBound * 100).rounded())
+        guard committedSize != percent else { return }
+        committedSize = percent
+        usage?.recordSize(percent)
+    }
     weak var window: PetWindow?
     let preferences: UserDefaults?
     private var hideTask: Task<Void, Never>?
     private var blinkTask: Task<Void, Never>?
     private var awakeBlinkSchedule = AwakeBlinkSchedule()
-    @Published private(set) var taskStatusEnabled: Bool
+    @Published private(set) var taskSource: TaskSource
+    var taskStatusEnabled: Bool { taskSource != .off }
     @Published private(set) var napFrame = 0
     private var touched = ProcessInfo.processInfo.systemUptime
     var soloIdle = SoloIdleClock()
@@ -154,6 +211,7 @@ final class PetModel: ObservableObject {
     private var marksStarted: TimeInterval?
     private var napLevel: Double = 0
     private var motionSubscription: AnyCancellable?
+    private var languageSubscription: AnyCancellable?
 
     enum Edge: String { case left, right }
     // Room for the largest full-body sprite beside the 300-point task card.
@@ -162,9 +220,10 @@ final class PetModel: ObservableObject {
 
     init(preferences: UserDefaults? = .standard, taskStatusEnabled: Bool? = nil) {
         self.preferences = preferences
-        self.taskStatusEnabled = taskStatusEnabled ?? (preferences?.bool(forKey: "showCodexTaskStatus") == true)
-        self.completionInbox = CompletionInbox.load(from: preferences)
-        self.completionTrackingSince = (preferences?.object(forKey: "petCompletionTrackingSince") as? Date) ?? Date()
+        let source = taskStatusEnabled.map { $0 ? TaskSource.codex : .off } ?? TaskSource.saved(in: preferences)
+        self.taskSource = source
+        self.completionInbox = CompletionInbox.load(from: preferences, source: source)
+        self.completionTrackingSince = (preferences?.object(forKey: source.key("petCompletionTrackingSince")) as? Date) ?? Date()
         self.coat = PetCoat(rawValue: preferences?.string(forKey: "petCoat") ?? "") ?? .black
         let savedScale = preferences?.object(forKey: "petScale") as? Double ?? Self.defaultScale
         self.scale = Self.boundedScale(savedScale)
@@ -172,12 +231,14 @@ final class PetModel: ObservableObject {
         self.roaming = self.presentation == .desktop && preferences?.bool(forKey: "petRoaming") == true
         if let saved = preferences?.string(forKey: "edge"), let e = Edge(rawValue: saved) { edge = e }
         if self.taskStatusEnabled {
-            preferences?.set(completionTrackingSince, forKey: "petCompletionTrackingSince")
+            preferences?.set(completionTrackingSince, forKey: source.key("petCompletionTrackingSince"))
             threads = completionInbox.rows(with: [])
         }
         if roaming {
             walkFacesRight = preferences?.object(forKey: "petRoamingHeadingRight") as? Bool ?? (edge == .left)
         }
+        languageSubscription = NotificationCenter.default.publisher(for: .shibaLanguageDidChange)
+            .sink { [weak self] _ in self?.objectWillChange.send() }
         motionSubscription = NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification)
             .receive(on: DispatchQueue.main)
             .map { _ in NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
@@ -185,23 +246,25 @@ final class PetModel: ObservableObject {
     }
 
     func setTaskStatusEnabled(_ enabled: Bool) {
-        guard enabled != taskStatusEnabled else { return }
-        if !enabled {
-            closeTasks()
-            demo = nil
-            liveThreads = []
-            threads = []
-            connected = false
-            attentionAvailable = false
-            connectionText = "连接 Codex…"
-        }
-        if enabled {
-            completionTrackingSince = Date()
-            preferences?.set(completionTrackingSince, forKey: "petCompletionTrackingSince")
-            threads = completionInbox.rows(with: [])
-        }
-        preferences?.set(enabled, forKey: "showCodexTaskStatus")
-        taskStatusEnabled = enabled
+        if enabled != taskStatusEnabled { selectTaskSource(enabled ? .codex : .off) }
+    }
+
+    func selectTaskSource(_ source: TaskSource) {
+        guard source != taskSource else { return }
+        closeTasks()
+        demo = nil
+        liveThreads = []
+        connected = false
+        attentionAvailable = false
+        connectionStatus = nil
+        completionInbox = CompletionInbox.load(from: preferences, source: source)
+        threads = completionInbox.rows(with: [])
+        completionTrackingSince = Date()
+        if source != .off { preferences?.set(completionTrackingSince, forKey: source.key("petCompletionTrackingSince")) }
+        preferences?.set(source.rawValue, forKey: "petTaskSource")
+        preferences?.set(source == .codex, forKey: "showCodexTaskStatus")
+        taskSource = source
+        usage?.recordSource(source)
     }
 
     func receiveTaskSnapshot(_ activities: [CodexThreadActivity]) {
@@ -212,7 +275,7 @@ final class PetModel: ObservableObject {
         }
         liveThreads = activities.filter { $0.status != .awaitingReview }
         if showPanel, window?.isVisible != false, rememberVisibleCompletions() { changed = true }
-        if changed { completionInbox.save(to: preferences) }
+        if changed { completionInbox.save(to: preferences, source: taskSource) }
         let rows = completionInbox.rows(with: liveThreads)
         if threads != rows { threads = rows }
     }
@@ -228,6 +291,8 @@ final class PetModel: ObservableObject {
     }
 
     func touchPet(at now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        window?.cancelPendingHeadTap()
+        cancelHeadPat()
         cancelCuriosity()
         soloIdle.interrupt()
         touched = now
@@ -287,7 +352,9 @@ final class PetModel: ObservableObject {
     var petRect: CGRect { headRect(for: pose) }
 
     func selectCoat(_ value: PetCoat) {
+        guard coat != value else { return }
         coat = value
+        usage?.recordCoat(value)
         window?.fetchGame?.updateAppearance()
         preferences?.set(value.rawValue, forKey: "petCoat")
     }
@@ -300,6 +367,7 @@ final class PetModel: ObservableObject {
     func resize(to value: CGFloat) {
         let next = Self.boundedScale(value)
         guard scale != next else { return }
+        _ = committedSize
         let previousRect = petRect
         scale = next
         window?.resizePet(from: previousRect)
@@ -357,13 +425,15 @@ final class PetModel: ObservableObject {
     }
     var badgeRect: CGRect { bubbleRect(for: pose) }
     var statusLabel: String {
-        if !taskStatusEnabled { return napFrame > 0 ? "正在打盹" : coat.title + "桌宠" }
+        if !taskStatusEnabled {
+            return napFrame > 0 ? L10n.text("正在打盹", "Napping") : L10n.text(coat.title + "桌宠", coat.title + " Shiba")
+        }
         switch mood {
-        case .idle: return "Codex 空闲"
-        case .working: return "Codex 正在忙"
-        case .attention: return "有 \(badgeNumber) 个任务需要你"
-        case .complete: return "任务完成，等你查看"
-        case .disconnected: return "等待连接 Codex"
+        case .idle: return L10n.text(taskSource.title + " 空闲", taskSource.title + " is idle")
+        case .working: return L10n.text(taskSource.title + " 正在忙", taskSource.title + " is working")
+        case .attention: return L10n.text("有 \(badgeNumber) 个任务需要你", badgeNumber == 1 ? "1 task needs you" : "\(badgeNumber) tasks need you")
+        case .complete: return L10n.text("任务完成，等你查看", "A completed task is ready to review")
+        case .disconnected: return taskSource.waitingText
         }
     }
     func updateFaceHover(_ inside: Bool) {
@@ -372,13 +442,14 @@ final class PetModel: ObservableObject {
         guard inside, napFrame == 0 else { return }
         petBlink()
     }
-    private func petBlink() {
-        guard !reduceMotion, !isNapping, napFrame == 0, blink == nil else { return }
+    private func petBlink(manual: Bool = false) {
+        guard headPatStartedAt == nil, !reduceMotion, !isNapping, napFrame == 0, blink == nil else { return }
         awakeBlinkSchedule = AwakeBlinkSchedule()
         blinkTask?.cancel()
         let clock = ContinuousClock()
         let current = HoverBlink(start: clock.now)
         blink = current
+        if manual { usage?.record(.pet) }
         blinkTask = Task { @MainActor [weak self] in
             do { try await clock.sleep(until: current.end) }
             catch { return }
@@ -389,7 +460,7 @@ final class PetModel: ObservableObject {
     }
 
     func updateGaze(at point: CGPoint, time: TimeInterval = ProcessInfo.processInfo.systemUptime) {
-        guard isOnDesktop, !roaming, !dragging, napFrame == 0 else { return }
+        guard headPatStartedAt == nil, isOnDesktop, !roaming, !dragging, napFrame == 0 else { return }
         let target = PetGaze.direction(to: point, in: petRect, mirrored: edge == .left)
         let elapsed = lastGazeSample.map { time - $0 } ?? 0.05
         lastGazeSample = time
@@ -431,20 +502,22 @@ final class PetModel: ObservableObject {
     }
     var faceAction: String {
         switch presentation {
-        case .docked, .dockedTasks: return "停在桌面"
-        case .desktop: return napFrame > 0 ? "叫醒柴犬" : (taskStatusEnabled ? "查看任务" : "摸摸柴犬")
-        case .tasks: return "收起任务卡片"
+        case .docked, .dockedTasks: return L10n.text("停在桌面", "Rest on the desktop")
+        case .desktop:
+            if napFrame > 0 { return L10n.text("叫醒柴犬", "Wake up Shiba") }
+            return taskStatusEnabled ? L10n.text("查看任务", "View tasks") : L10n.text("摸摸柴犬", "Pet Shiba")
+        case .tasks: return L10n.text("收起任务卡片", "Collapse task card")
         }
     }
 
     func tap() {
         let wasAsleep = napFrame > 0 || napRequested
         touchPet()
-        if wasAsleep { return }
+        if wasAsleep { usage?.record(.wake); return }
         switch presentation {
-        case .docked, .dockedTasks: stayOnDesktop()
-        case .desktop: if taskStatusEnabled { openTasks() } else { petBlink() }
-        case .tasks: closeTasks()
+        case .docked, .dockedTasks: stayOnDesktop(); usage?.record(.rest)
+        case .desktop: if taskStatusEnabled { openTasks() } else { petBlink(manual: true) }
+        case .tasks: dismissTasks()
         }
     }
 
@@ -538,7 +611,7 @@ final class PetModel: ObservableObject {
 
     func acknowledgeOpenCardIfVisible() {
         guard showPanel, window?.isVisible != false, rememberVisibleCompletions() else { return }
-        completionInbox.save(to: preferences)
+        completionInbox.save(to: preferences, source: taskSource)
         threads = completionInbox.rows(with: liveThreads)
     }
 
@@ -551,8 +624,14 @@ final class PetModel: ObservableObject {
         completionsInOpenCard = []
     }
 
+    func dismissTasks() {
+        guard showPanel else { return }
+        closeTasks()
+        usage?.record(.collapse)
+    }
+
     func toggleTaskCard() {
-        if showPanel { closeTasks() } else { openTasks() }
+        if showPanel { dismissTasks() } else { openTasks() }
     }
 
     var savedDesktopPosition: CGPoint? {
@@ -580,18 +659,26 @@ final class PetModel: ObservableObject {
         window?.placeAtEdge(on: screen)
     }
     func openThread(_ thread: CodexThreadActivity) {
-        guard taskStatusEnabled, UUID(uuidString: thread.id) != nil,
-              let url = URL(string: "codex://threads/" + thread.id) else { return }
-        NSWorkspace.shared.open(url)
+        guard demo == nil, let url = taskSource.sessionURL(thread.id) else { return }
+        if taskSource == .copilot {
+            guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.github.githubapp") else { return }
+            NSWorkspace.shared.open([url], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration()) { [weak usage] app, error in
+                if app != nil && error == nil { Task { @MainActor in usage?.record(.openCopilot) } }
+            }
+        } else {
+            if NSWorkspace.shared.open(url) { usage?.record(.openCodex) }
+        }
     }
     func demonstrate(_ mood: PetMood?) {
+        guard demo != mood else { return }
         demo = mood
+        usage?.recordPreview(mood)
     }
     var displayThreads: [CodexThreadActivity] {
         if let mood = demo {
             if mood == .idle || mood == .disconnected { return [] }
             return [CodexThreadActivity(
-                id: "00000000-0000-0000-0000-000000000001", title: "示例任务 · 仅预览",
+                id: "00000000-0000-0000-0000-000000000001", title: L10n.text("示例任务 · 仅预览", "Sample task · Preview"),
                 cwd: nil,
                 status: mood == .attention ? .awaitingFeedback : (mood == .complete ? .awaitingReview : .running),
                 work: nil, turnStartedAt: Date(), turnCompletedAt: nil, updatedAt: nil

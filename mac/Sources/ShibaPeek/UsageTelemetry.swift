@@ -2,6 +2,10 @@ import Foundation
 
 enum UsageAction: String {
     case wander, fetch, toss = "throw", solo, nap, card
+    case dock, rest, wake, pet, tilt, drag, hide, show, quit
+    case headPat = "head_pat", collapse = "card_close", takeBall = "take_ball", keepSolo = "keep_solo"
+    case openCodex = "open_codex", openCopilot = "open_copilot"
+    case check = "update_check", autoCheck = "update_check_auto", update = "update_handoff"
     case automaticSolo = "solo_auto", automaticNap = "nap_auto", hoverCard = "card_hover"
 }
 
@@ -18,6 +22,9 @@ final class UsageTelemetry {
         var key = UUID().uuidString.lowercased()
         var part = 0
         var counts: [String: Int]?
+        var coat: String?
+        var size: Int?
+        var revision: Int?
         var dirty = false
     }
     private struct Store: Codable, Equatable {
@@ -28,6 +35,7 @@ final class UsageTelemetry {
         let day, key: String
         let part: Int
         let counts: [String: Int]
+        let coat: String?, size: Int?, revision: Int?
         let platform = "mac"
     }
 
@@ -37,6 +45,7 @@ final class UsageTelemetry {
     private var state: Store
     private var upload: Task<Void, Never>?
     private var generation = 0
+    var appearance: (() -> (coat: String, size: Int)?)?
     var enabled: Bool { state.enabled }
 
     static func installed() -> UsageTelemetry {
@@ -83,6 +92,9 @@ final class UsageTelemetry {
         if !value {
             for key in Array(next.days.keys) where next.days[key]?.counts != nil {
                 next.days[key]?.counts = nil
+                next.days[key]?.coat = nil
+                next.days[key]?.size = nil
+                next.days[key]?.revision = nil
                 next.days[key]?.dirty = false
                 next.days[key]?.part += 1
             }
@@ -93,7 +105,7 @@ final class UsageTelemetry {
         if value { heartbeat() }
     }
 
-    private func observe(_ action: UsageAction?) {
+    private func observe(_ action: String?) {
         guard enabled else { return }
         let time = now(), today = dates.string(from: time)
         let oldest = dates.string(from: time.addingTimeInterval(-29 * 86400))
@@ -101,8 +113,14 @@ final class UsageTelemetry {
         next.days = next.days.filter { $0.key >= oldest }
         var day = next.days[today] ?? Day()
         if day.counts == nil { day.counts = [:]; day.dirty = true }
+        if let current = appearance?(), day.coat != current.coat || day.size != current.size {
+            day.coat = current.coat
+            day.size = current.size
+            day.revision = (day.revision ?? 0) + 1
+            day.dirty = true
+        }
         if let action {
-            day.counts?[action.rawValue, default: 0] += 1
+            day.counts?[action, default: 0] += 1
             day.dirty = true
         }
         next.days[today] = day
@@ -111,7 +129,12 @@ final class UsageTelemetry {
 
     func noteRunning() { observe(nil) }
 
-    func record(_ action: UsageAction) { observe(action) }
+    func record(_ action: UsageAction) { observe(action.rawValue) }
+    func recordCoat(_ coat: PetCoat) { observe("coat_" + coat.rawValue) }
+    func recordSize(_ percent: Int) { if (100...200).contains(percent) { observe("size_" + String(percent)) } }
+    func recordSource(_ source: TaskSource) { observe("source_" + source.rawValue) }
+    func recordLanguage(_ preference: LanguagePreference) { observe("language_" + preference.rawValue) }
+    func recordPreview(_ mood: PetMood?) { observe("preview_" + (mood?.rawValue ?? "live")) }
 
     func heartbeat() {
         guard enabled else { return }
@@ -132,7 +155,8 @@ final class UsageTelemetry {
             request.setValue("Shiba-Peek-Usage", forHTTPHeaderField: "User-Agent")
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             do {
-                request.httpBody = try JSONEncoder().encode(Snapshot(day: date, key: day.key, part: day.part, counts: counts))
+                request.httpBody = try JSONEncoder().encode(Snapshot(day: date, key: day.key, part: day.part, counts: counts,
+                    coat: day.coat, size: day.size, revision: day.revision))
                 let (_, response) = try await session.data(for: request)
                 guard (response as? HTTPURLResponse)?.statusCode == 204, generation == epoch else { return }
                 if state.days[date] == day {

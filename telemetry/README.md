@@ -24,6 +24,16 @@ $env:SHIBA_TELEMETRY_URL = 'http://127.0.0.1:8765/v1/daily'
 .\ShibaPeek.exe
 ```
 
+### 打开交互看板
+
+在数据库所在的机器运行以下命令，在浏览器打开终端打印的本机地址。默认端口为 8766。选择日期和平台，可查看两项活跃指标、近七天趋势、平台分布、每种毛色和大小的安装数，以及手动和自动行为次数。点击「刷新」读取最新汇总。
+
+```shell
+python3 telemetry/usage.py dashboard --db usage.sqlite
+```
+
+生成可离线打开的单文件看板时加上 `--output dashboard.html`。查看合成测试库时可加 `--synthetic` 显示「合成验证数据」。导出文件只包含日期和平台级汇总，无每日安装标识。
+
 开启时和每分钟检查是否有新汇总。数据库所在机器上的终端可以打印 CSV，也可以把输出重定向到文件。将示例日期换成要查询的 UTC 日期。
 
 ```shell
@@ -47,17 +57,28 @@ python3 telemetry/usage.py report --db usage.sqlite > usage.csv
 | nap | 用户让桌宠进入打盹状态。 |
 | card | 用户主动打开任务卡。 |
 | solo_auto / nap_auto | 桌宠因空闲自动开始的一场玩球或一次打盹。 |
+| dock / rest | 通过用户操作贴边或停驻桌面。拖动贴边计入拖动。 |
+| head_pat / pet / tilt / wake / drag | 成功开始拍头（含无障碍入口）、单击抚摸眨眼、识别到歪头手势、点醒或完成拖动。 |
+| take_ball / keep_solo | 接管自己玩球的球、手动选择继续自动发起的玩球。 |
+| card_close / open_codex / open_copilot | 主动收卡、系统接受打开对应任务的请求。 |
+| source_off / source_codex / source_copilot | 切换到指定任务来源。 |
+| preview_idle / preview_working / preview_attention / preview_complete / preview_live | 选择状态预览或返回实时。预览使用模拟状态。 |
+| language_system / language_en / language_zh | 用户切换语言选项。 |
+| coat_black / coat_golden / coat_white | 成功改为黑、赤、白柴。 |
+| size_100 … size_200 | 用户提交最终大小的整数百分比。同一拖动的中间值、拖回原值均不计。 |
+| hide / show / quit | 用户通过桌宠菜单隐藏、显示或退出。 |
+| update_check / update_check_auto / update_handoff | 成功完成手动或自动版本查询，或成功把更新交给安装器。失败重试和安装过程内部的重新确认不计。 |
 | card_hover | 停驻屏幕边缘时，悬停达到阈值并实际打开一次任务卡。 |
 
-自动动作和悬停开卡各自有单独列，均不增加 interacting。重复选择当前模式、失败的启动、鼠标移动、菜单开合及动画帧均不增加动作次数。
+自动动作和悬停开卡各自有单独列，均不增加 interacting。重复选择当前设置、失败的启动、鼠标移动、菜单开合及动画帧均不增加动作次数。授权开关本身、被动注视、渲染、任务状态轮询和自动眨眼均不计为用户使用功能。
 
 ## 发送与存储
 
-客户端按 UTC 日先在本地累加。网络负载只含日期、平台、当天随机生成的 UUID、同日授权段序号及固定动作的计数。每天使用独立随机数，服务没有跨日安装标识。计数与任务数据分开存储，负载不含聊天、任务内容、标题、目录、账号、坐标或时间戳。Mac 本地文件位于 `~/Library/Application Support/Shiba Peek/usage.json`，Windows 位于 `%LOCALAPPDATA%\Shiba Peek\usage.json`。
+客户端按 UTC 日先在本地累加。网络负载包括日期、平台、当天随机 UUID、同日授权段序号、有限枚举动作的累计次数，以及当前毛色、最终大小和外观修订号。外观分布包含保留默认值的安装，按同日最新授权段和修订号取最后已送达的外观。外观观测不增加互动安装数。旧客户端仍计入活跃数，其外观未知。每天使用独立随机数，服务没有跨日安装标识。计数与任务数据分开存储，负载不含聊天、任务内容、标题、目录、账号、坐标或时间戳。Mac 本地文件位于 `~/Library/Application Support/Shiba Peek/usage.json`，Windows 位于 `%LOCALAPPDATA%\Shiba Peek\usage.json`。
 
 同一日、安装和授权段的累计快照按各动作的最大值原子合并。发送中新增的动作留到下次发送。网络中断、进程重启、丢失确认或旧快照晚到均可重试。客户端保留最近 30 个 UTC 日的队列。关闭开关会取消在途请求，清除所有待发计数并立即停止新采集。已送达的汇总保留。同日重新开启沿用当天的随机标识并开始新的计数段，以免恢复已丢弃的动作或重复计算安装。
 
-接收服务仅提供 `POST /v1/daily`。报表通过本机的只读 SQLite 查询生成。应用不写 HTTP 访问日志。数据库保留每日汇总供历史查询。
+接收服务仅提供 `POST /v1/daily`。报表通过本机的只读 SQLite 查询生成。独立的看板端口只监听本机回环地址。应用不写 HTTP 访问日志。数据库保留每日汇总供历史查询。
 
 ## 重跑合成验证
 

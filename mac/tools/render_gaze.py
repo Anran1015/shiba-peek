@@ -1,7 +1,8 @@
 """Bake aperture, pupil and eyelid layers for the reclining pose, using its existing Retina alignment."""
 from copy import deepcopy
 import xml.etree.ElementTree as ET
-from PIL import Image, ImageChops, ImageFilter
+from PIL import Image, ImageChops
+from render_head_master import render_portrait
 from render_blink import OPENNESS, eye_layer, raster
 from render_wag import ASSETS, COAT_HEADS, CROP, ROOT, SVG, RESAMPLE, SAMPLE_SCALE, asset_prefix, frame_size, place_head
 
@@ -21,9 +22,7 @@ def generate(coat, drawing, master):
     face = next(g for g in svg.findall(SVG+'g') if g.get('transform','').startswith('translate(48.5'))
     eyes = ET.Element(face.tag,face.attrib)
     eyes.extend(deepcopy(face.findall(SVG+'g')))
-    erase = eye_layer(svg,outline,eyes,coat,1).crop(crop).getchannel('A').point(lambda a:255 if a else 0).filter(ImageFilter.MaxFilter(5))
-    bare = head.copy()
-    bare.paste(svg.find(SVG+'path').get('fill'),(0,0,*head.size),erase)
+    bare = render_portrait(svg, crop, bare=True)
     w,h = frame_size()
     opened = full_layer(head)
     left,top,right,bottom = ImageChops.difference(full_layer(bare).convert('RGB'),opened.convert('RGB')).getbbox()

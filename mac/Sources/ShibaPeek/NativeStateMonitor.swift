@@ -119,7 +119,7 @@ enum NativeStateMonitor {
             // A completed turn may still hold an unanswered form. Publish only its
             // actionable state until the form resolves, even if its read flag changes.
             latestHandled[id] = key
-            result.append(.init(id: id, title: CodexThreadActivity.displayTitle(name: row[4], title: row[1]), cwd: row[2], status: status,
+            result.append(.init(id: id, title: CodexThreadActivity.sourceTitle(name: row[4], title: row[1]), cwd: row[2], status: status,
                                 work: nil, turnStartedAt: started, turnCompletedAt: completed, updatedAt: completed ?? started,
                                 completionTurnID: status == .awaitingReview ? key : nil))
         }
@@ -176,7 +176,7 @@ enum NativeStateMonitor {
                     guard let info = HistoryQuestions.read(thread:id,turn:actualID,from:history), info.pending.isEmpty else { continue }
                 }
                 let end = date(turn[3])
-                result.append(.init(id:id, title:CodexThreadActivity.displayTitle(name:row[4], title:row[1]), cwd:row[2],
+                result.append(.init(id:id, title:CodexThreadActivity.sourceTitle(name:row[4], title:row[1]), cwd:row[2],
                                     status:.awaitingReview, work:nil, turnStartedAt:date(turn[2]), turnCompletedAt:end,
                                     updatedAt:end, completionTurnID:key))
             }

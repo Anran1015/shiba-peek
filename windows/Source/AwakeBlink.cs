@@ -15,12 +15,14 @@ namespace ShibaPeek {
 
         public void Reset() { next = start = last = null; spontaneous = false; }
 
-        public void Trigger(double now) {
+        public bool Trigger(double now) {
             // An interaction during an existing blink must not close the eyes twice.
-            if (!start.HasValue || now < start.Value || now - start.Value >= DurationMs) start = now;
+            bool started = !start.HasValue || now < start.Value || now - start.Value >= DurationMs;
+            if (started) start = now;
             next = null;
             last = now;
             spontaneous = false;
+            return started;
         }
 
         public int Sample(double now, bool enabled, bool automatic) {

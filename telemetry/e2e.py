@@ -7,6 +7,8 @@ import os
 import socket
 import subprocess
 import sys
+import sqlite3
+import uuid
 import tempfile
 import threading
 import time as clock
@@ -43,7 +45,30 @@ def post(port, body):
         con.close()
 
 
+def check_upgrade(db):
+    day = str(usage.utc_today())
+    key = str(uuid.uuid4())
+    identity = (day, 'mac', key, 0)
+    with sqlite3.connect(db) as con:
+        legacy = ','.join(a + ' INTEGER NOT NULL' for a in usage.LEGACY)
+        con.execute(f'CREATE TABLE usage(day TEXT,platform TEXT,key TEXT,part INTEGER,{legacy}, PRIMARY KEY(day,platform,key,part)) WITHOUT ROWID')
+        con.execute('INSERT INTO usage VALUES (?,?,?,?,1,0,0,0,0,0,0,0,0)', identity)
+    assert usage.report(db, action='wander')[1] == (day, 'mac', 1, 1, 1)
+    usage.initialize(db)
+    old = dict(day=day, platform='mac', key=key, part=0, counts={'wander': 1})
+    usage.ingest(db, dict(old, counts={'size_180': 1}, coat='white', size=180, revision=3))
+    usage.ingest(db, dict(old, counts={'size_155': 1}, coat='golden', size=155, revision=2))
+    usage.ingest(db, old)
+    assert usage.dashboard_data(db)['appearance'] == [(day, 'mac', 'white', 180, 1)]
+    assert usage.report(db, action='wander')[1] == (day, 'mac', 1, 1, 1)
+    usage.ingest(db, dict(old, part=1, counts={}, coat='black', size=120, revision=1))
+    usage.ingest(db, dict(old, counts={}, coat='white', size=180, revision=5))
+    assert usage.dashboard_data(db)['appearance'] == [(day, 'mac', 'black', 120, 1)]
+    assert usage.report(db, action='size_155')[1] == (day, 'mac', 1, 1, 1)
+
+
 def fixture(db, platforms, folder):
+    check_upgrade(folder / 'legacy.sqlite')
     midnight = datetime.combine(usage.utc_today(), time(), tzinfo=timezone.utc)
     deliveries = {p: [] for p in platforms}
     held = {p: 0 for p in platforms}
@@ -89,18 +114,26 @@ def fixture(db, platforms, folder):
             for r in reversed(records):  # replay all snapshots in reverse delivery order
                 assert post(collector, json.dumps(r)) == 204
             for invalid in [dict(records[0], title='private'), dict(records[0], counts={'path': 1}),
-                            dict(records[0], counts={'throw': -1}), dict(records[0], counts={'card': True})]:
+                            dict(records[0], counts={'throw': -1}), dict(records[0], counts={'card': True}),
+                            dict(records[0], coat='private', size=100, revision=1),
+                            dict(records[0], coat='white', size=201, revision=1), dict(records[0], counts={'size_99': 1})]:
                 assert post(collector, json.dumps(invalid)) == 400
 
     today = midnight.date()
     for platform in platforms:
-        expected = {a: 1 for a in usage.ACTIONS}
-        expected.update(wander=2, nap_auto=2)
+        expected = dict.fromkeys(usage.ACTIONS, 0)
+        expected.update(wander=2, fetch=1, throw=1, solo=1, nap=1, card=1, solo_auto=1, nap_auto=2,
+                        card_hover=1, head_pat=1, rest=2, dock=1, card_close=1, coat_white=1, coat_golden=1,
+                        size_150=1, source_copilot=1, source_codex=1, preview_attention=1, preview_live=1)
         yesterday = str(today - timedelta(days=1))
         rows = usage.report(db, platform=platform)
+        assert dict(zip(usage.ACTIONS, rows[1][4:])) == expected, {k:(got,expected[k]) for k,got in zip(usage.ACTIONS, rows[1][4:]) if got!=expected[k]}
         assert rows[1:] == [(yesterday, platform, 2, 1, *expected.values()),
                             (str(today), platform, 1, 0, *[0 for _ in expected])], rows
         assert usage.report(db, day=yesterday, platform=platform, action='throw')[1:] == [(yesterday, platform, 2, 1, 1)]
+        appearances = usage.dashboard_data(db)['appearance']
+        assert (yesterday, platform, 'golden', 150, 1) in appearances and (yesterday, platform, 'black', 120, 1) in appearances
+        assert (str(today), platform, 'golden', 150, 1) in appearances
     csv.writer(sys.stdout).writerows(usage.report(db))
 
 

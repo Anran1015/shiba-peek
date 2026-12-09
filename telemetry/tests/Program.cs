@@ -11,15 +11,25 @@ class Program {
         var midnight = DateTimeOffset.FromUnixTimeSeconds(long.Parse(Environment.GetEnvironmentVariable("SHIBA_USAGE_MIDNIGHT"))).UtcDateTime;
         var now = midnight.AddSeconds(-1);
         var file = Path.Combine(root, "windows.json");
+        string coat="black"; int size=120;
+        Func<Tuple<string,int>> appearance = () => Tuple.Create(coat,size);
         using (var usage = new UsageTelemetry(file, Environment.GetEnvironmentVariable("SHIBA_USAGE_OFFLINE"), () => now)) {
             usage.Record(UsageAction.Wander);
             await usage.Heartbeat();
             if (File.Exists(file)) throw new Exception("Collected without consent");
             usage.SetEnabled(true);
-            foreach (UsageAction action in Enum.GetValues(typeof(UsageAction))) usage.Record(action);
+            usage.Appearance=appearance;
+            foreach (var action in new[]{UsageAction.Wander, UsageAction.Fetch, UsageAction.Throw, UsageAction.Solo,
+                UsageAction.Nap, UsageAction.Card, UsageAction.AutomaticSolo, UsageAction.AutomaticNap, UsageAction.HoverCard,
+                UsageAction.HeadPat, UsageAction.Rest, UsageAction.Dock, UsageAction.Collapse}) usage.Record(action);
+            coat="white"; usage.RecordCoat(coat); coat="golden"; usage.RecordCoat(coat);
+            size=150; usage.RecordSize(size);
+            usage.RecordSource("copilot"); usage.RecordSource("codex");
+            usage.RecordPreview("attention"); usage.RecordPreview("live");
             await usage.Heartbeat();
         }
         using (var usage = new UsageTelemetry(file, address, () => now)) {
+            usage.Appearance=appearance;
             await usage.Heartbeat(); // The receiver commits, then the fixture loses the ACK.
             await usage.Heartbeat();
             usage.Record(UsageAction.Nap);
@@ -28,12 +38,14 @@ class Program {
             await usage.Heartbeat();
         }
         using (var usage = new UsageTelemetry(file, address, () => now)) {
+            usage.Appearance=appearance;
             if (usage.Enabled) throw new Exception("Withdrawal did not survive restart");
             usage.SetEnabled(true);
             await usage.Heartbeat();
-            usage.Record(UsageAction.Wander);
+            usage.Record(UsageAction.Rest); usage.Record(UsageAction.Wander);
             await usage.Heartbeat();
             using (var idle = new UsageTelemetry(Path.Combine(root, "windows-idle.json"), address, () => now)) {
+                idle.Appearance=() => Tuple.Create("black",120);
                 idle.SetEnabled(true);
                 idle.Record(UsageAction.AutomaticNap);
                 await idle.Heartbeat();

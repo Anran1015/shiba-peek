@@ -4,12 +4,13 @@ import io
 import xml.etree.ElementTree as ET
 
 import fitz
-from PIL import Image, ImageChops, ImageFilter
+from PIL import Image, ImageChops
+from render_head_master import render_portrait
 from render_wag import ASSETS, COAT_HEADS, CROP, RESAMPLE, ROOT, SAMPLE_SCALE, SVG, asset_prefix, edge_head, frame_size, place_head
 
 OPENNESS = (.64, .24, 0, .37, .75)
-CLOSED_LIDS = ('M66.9 106.5 C72.4 110.6 81.5 113.0 92.5 110.8',
-               'M129.8 110.4 C136.6 112.3 144.1 110.0 150.3 105.5')
+CLOSED_LIDS = ('M63.6 107.1 C69.9 111.1 81.6 112.9 91.4 110.1',
+               'M130.0 110.1 C137.3 112.8 148.0 110.3 153.7 106.9')
 
 
 def raster(svg):
@@ -56,11 +57,7 @@ def generate(coat, drawing, master):
     face = next(g for g in svg.findall(SVG+'g') if g.get('transform','').startswith('translate(48.5'))
     eyes = ET.Element(face.tag, face.attrib)
     eyes.extend(deepcopy(face.findall(SVG+'g')))
-    # Erase only the original eye ink, including its antialiased edge.
-    old_eyes = eye_layer(svg,outline,eyes,coat,1).crop(crop).getchannel('A')
-    erase = old_eyes.point(lambda a: 255 if a else 0).filter(ImageFilter.MaxFilter(5))
-    clean = source.copy()
-    clean.paste(svg.find(SVG+'path').get('fill'), (0,0,*source.size), erase)
+    clean = render_portrait(svg, crop, bare=True)
     opened = poses(source)
     sheets = {name:Image.new('RGBA',(im.width*len(OPENNESS),im.height)) for name,im in opened.items()}
     for i,openness in enumerate(OPENNESS):

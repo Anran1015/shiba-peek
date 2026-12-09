@@ -2,6 +2,7 @@
 """Build the native Apple Silicon app without downloading dependencies."""
 import argparse
 import os
+import platform
 from pathlib import Path
 import plistlib
 import shutil
@@ -24,6 +25,11 @@ macos = app / "Contents/MacOS"
 resources = app / "Contents/Resources"
 macos.mkdir(parents=True, exist_ok=True)
 resources.mkdir(parents=True, exist_ok=True)
+helper = app / "Contents/Helpers/ShibaReleaseInstaller"
+helper.parent.mkdir(parents=True, exist_ok=True)
+subprocess.run(["xcrun", "swiftc", "-O", "-target", platform.machine() + "-apple-macosx14.0",
+                str(root / "tools/ReleaseInstallHelper.swift"), "-o", str(helper)], check=True)
+subprocess.run(["codesign", "--force", "--sign", "-", str(helper)], check=True)
 shutil.copy2(binary_dir / "ShibaPeek", macos / "ShibaPeek")
 shutil.copy2(root / "tools/shiba_status_hook.py", resources)
 subprocess.run([sys.executable, "-B", str(root / "tools/pack_artwork.py"), str(root / "Sources/ShibaPeek/Heads"), str(resources / "Heads")], check=True)
@@ -38,7 +44,8 @@ with open(app / "Contents/Info.plist", "wb") as f:
     plistlib.dump({
         "CFBundleExecutable": "ShibaPeek", "CFBundleIdentifier": "local.anran.shibapeek",
         "CFBundleName": "Shiba Peek", "CFBundleDisplayName": "Shiba Peek",
-        "CFBundleVersion": "31", "CFBundleShortVersionString": "0.7.12",
+        "CFBundleDevelopmentRegion": "en", "CFBundleLocalizations": ["en", "zh-Hans"],
+        "CFBundleVersion": "40", "CFBundleShortVersionString": (root / "Sources/ShibaPeek/ProductVersion.txt").read_text().strip(),
         "CFBundlePackageType": "APPL", "LSMinimumSystemVersion": "14.0",
         "LSUIElement": True, "NSHighResolutionCapable": True, "CFBundleIconFile": "AppIcon",
     }, f)

@@ -4,12 +4,14 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 
 namespace ShibaPeek {
     internal sealed partial class PetWindow {
         enum PetMode { Edge, Rest, Wander, Fetch, Solo, Nap }
         const double ScaleAt100 = 1.25;
         bool manuallyHidden;
+        int committedSize;
 
         PetMode CurrentMode {
             get {
@@ -21,8 +23,10 @@ namespace ShibaPeek {
         }
 
         void SelectMode(PetMode mode) {
+            CancelHeadInput();
             ResetGameIdle();
             if (manuallyHidden) SetPetVisible(true);
+            if (mode == PetMode.Rest) FocusHeadPatAfterKeyboardSelection();
             if (mode == CurrentMode) {
                 // A manual selection takes over the current solo session without replaying it.
                 if (mode == PetMode.Solo) StartDesktopGame(true);
@@ -37,11 +41,14 @@ namespace ShibaPeek {
             if (mode == PetMode.Edge) {
                 var area = WanderSurfaces.WorkAreaAt(this, center);
                 Dock(center.X < area.Left + area.Width / 2, area);
+                usage?.Record(UsageAction.Dock);
                 return;
             }
-            if (!desktop) { desktop = true; x = Left; y = Top; }
+            // Fetch borrows the docked pet; only dragging the idle game dog moves its home.
+            if (!desktop && mode != PetMode.Fetch) { desktop = true; x = Left; y = Top; }
             LayoutPet();
             switch (mode) {
+                case PetMode.Rest: usage?.Record(UsageAction.Rest); break;
                 case PetMode.Wander:
                     StartWandering();
                     if (RoamingActive) usage?.Record(UsageAction.Wander);
@@ -72,91 +79,188 @@ namespace ShibaPeek {
             return item;
         }
 
-        void AddMode(ContextMenu menu, string title, PetMode mode) {
-            var item = Add(menu, title, () => {
-                SelectMode(mode);
-                foreach (var choice in menu.Items.OfType<MenuItem>().Where(i => i.Tag is PetMode))
-                    choice.IsChecked = (PetMode)choice.Tag == CurrentMode;
-            });
-            item.Tag = mode;
-            item.IsCheckable = true;
-            item.IsChecked = mode == CurrentMode;
+        const double MenuControlWidth = 224;
+
+        static readonly Lazy<ResourceDictionary> menuStyles = new Lazy<ResourceDictionary>(() => {
+            using (var stream=typeof(PetWindow).Assembly.GetManifestResourceStream("ShibaPeek.PetMenuStyles.xaml"))
+                return (ResourceDictionary)System.Windows.Markup.XamlReader.Load(stream);
+        });
+
+        static void SetMenuStyles(ContextMenu menu) {
+            if (!menu.Resources.MergedDictionaries.Contains(menuStyles.Value))
+                menu.Resources.MergedDictionaries.Add(menuStyles.Value);
+            foreach (var key in new[]{"Honey", "Gold", "Ink", "FocusGold"}) menu.Resources.Remove(key);
+            if (SystemParameters.HighContrast) {
+                menu.Resources["Honey"] = SystemColors.HighlightBrush;
+                menu.Resources["Gold"] = SystemColors.ControlTextBrush;
+                menu.Resources["Ink"] = SystemColors.HighlightTextBrush;
+                menu.Resources["FocusGold"] = SystemColors.ControlTextBrush;
+            }
         }
 
-        void BuildMenu() {
+        void AddModes(ContextMenu menu) {
+            var grid = new UniformGrid { Rows = 3, Columns = 2, Width = MenuControlWidth };
+            AutomationProperties.SetAutomationId(grid,"Modes");
+            AutomationProperties.SetName(grid, PetLanguage.Text("Activities", "活动模式"));
+            var style = (Style)menu.FindResource("ModeButton");
+            var modes = new[] { PetMode.Edge, PetMode.Wander, PetMode.Rest, PetMode.Nap, PetMode.Fetch, PetMode.Solo };
+            string[] titles = { PetLanguage.Text("Dock to edge", "一边儿去"), PetLanguage.Text("Wandering", "找自由"),
+                PetLanguage.Text("Rest here", "趴下休息"), PetLanguage.Text("Take a nap", "打个盹"),
+                PetLanguage.Text("Play fetch", "接球"), PetLanguage.Text("Solo play", "自己玩球") };
+            for (int i = 0; i < modes.Length; i++) {
+                var mode = modes[i];
+                var button = new RadioButton { Content=titles[i], Tag=mode, Style=style, IsChecked=mode==CurrentMode,
+                    Height=26, Margin=new Thickness(i%2==0?0:3,2,i%2==0?3:0,2) };
+                AutomationProperties.SetAutomationId(button,"Mode"+mode);
+                AutomationProperties.SetName(button,titles[i]);
+                button.Click += (sender,e) => { menu.IsOpen=false; SelectMode(mode); };
+                button.PreviewKeyDown += (sender,e) => {
+                    int offset;
+                    switch (e.Key) {
+                        case Key.Left: offset=-1; break;
+                        case Key.Right: offset=1; break;
+                        case Key.Up: offset=-2; break;
+                        case Key.Down: offset=2; break;
+                        case Key.Enter: menu.IsOpen=false; SelectMode(mode); e.Handled=true; return;
+                        default: return;
+                    }
+                    int dest=grid.Children.IndexOf(button)+offset;
+                    if (dest>=0 && dest<grid.Children.Count) grid.Children[dest].Focus();
+                    e.Handled=true;
+                };
+                grid.Children.Add(button);
+            }
+            menu.Items.Add(new MenuItem { Header=grid, StaysOpenOnClick=true });
+        }
+
+        void BuildMenu() { PopulateMenu(false); }
+
+        void PopulateMenu(bool languageChange) {
             var menu = ContextMenu;
             menu.Items.Clear();
-            var status = Add(menu, "显示 Codex 任务状态", () => SetTaskStatus(!taskStatusEnabled));
-            status.IsCheckable = true;
-            status.IsChecked = taskStatusEnabled;
+            SetMenuStyles(menu);
+            AddSelectors(menu);
             menu.Items.Add(new Separator());
-            AddAppearance(menu);
+            AddModes(menu);
             menu.Items.Add(new Separator());
-            AddMode(menu, "一边儿去", PetMode.Edge);
-            AddMode(menu, "趴下休息", PetMode.Rest);
-            AddMode(menu, "找自由", PetMode.Wander);
-            AddMode(menu, "接球", PetMode.Fetch);
-            AddMode(menu, "自己玩球", PetMode.Solo);
-            AddMode(menu, "打个盹", PetMode.Nap);
-            menu.Items.Add(new Separator());
-            var visible = Add(menu, "显示桌宠", () => SetPetVisible(manuallyHidden));
+            var visible = Add(menu, PetLanguage.Text("Show pet", "显示桌宠"), () => { SetPetVisible(manuallyHidden); usage?.Record(manuallyHidden ? UsageAction.Hide : UsageAction.Show); });
             visible.IsCheckable = true;
             visible.IsChecked = !manuallyHidden;
-            releases.AddTo(menu);
-            var stats = new MenuItem { Header = "匿名使用统计", IsCheckable = true, IsChecked = usage?.Enabled == true,
-                ToolTip = "按天统计桌宠运行和动作次数，配置接收服务后发送。关闭会清空待发送计数。" };
+            AddTaskPreviewMenu(menu);
+            if (languageChange) releases.RefreshLanguage(menu); else releases.AddTo(menu);
+            var stats = new MenuItem { Header = PetLanguage.Text("Anonymous usage statistics", "匿名使用统计"), IsCheckable = true, IsChecked = usage?.Enabled == true,
+                ToolTip = PetLanguage.Text("Share daily activity, coat and size totals. Turning this off clears pending statistics.", "按天汇总动作、毛色和大小。关闭会清空待发送统计。") };
             stats.Click += async (s,e) => {
                 if (usage == null) return;
                 try { usage.SetEnabled(!usage.Enabled); }
-                catch (System.IO.IOException) { MessageBox.Show("无法保存统计设置，请检查本地目录的写入权限。"); }
-                catch (UnauthorizedAccessException) { MessageBox.Show("无法保存统计设置，请检查本地目录的写入权限。"); }
+                catch (System.IO.IOException) { MessageBox.Show(PetLanguage.Text("Could not save your usage preference.", "无法保存统计设置，请检查本地目录的写入权限。")); }
+                catch (UnauthorizedAccessException) { MessageBox.Show(PetLanguage.Text("Could not save your usage preference.", "无法保存统计设置，请检查本地目录的写入权限。")); }
                 stats.IsChecked = usage.Enabled;
                 await usage.Heartbeat();
             };
             menu.Items.Add(stats);
             menu.Items.Add(new Separator());
-            Add(menu, "退出柴犬", Close);
+            Add(menu, PetLanguage.Text("Quit Shiba Peek", "退出柴犬"), () => { usage?.Record(UsageAction.Quit); Close(); });
+            menu.Items.Add(new Separator());
+            var languages = new MenuItem { Header = "Language / 语言" };
+            foreach (var choice in new[] { PetLanguage.SystemChoice, "en", "zh" }) {
+                var item = new MenuItem { Header = choice == "en" ? "English" : choice == "zh" ? "简体中文" : PetLanguage.Text("Use System Language", "跟随系统"),
+                    Tag = choice, IsCheckable = true, IsChecked = PetLanguage.Choice == choice };
+                item.Click += (sender, e) => ChooseLanguage(choice);
+                languages.Items.Add(item);
+            }
+            menu.Items.Add(languages);
         }
 
-        void AddAppearance(ContextMenu menu) {
-            const double width = 168;
-            var panel = new StackPanel { Width = width };
-            var coats = new ListBox { BorderThickness = new Thickness(1), Padding = new Thickness(0),
-                SelectionMode = SelectionMode.Single, HorizontalContentAlignment = HorizontalAlignment.Stretch };
-            AutomationProperties.SetName(coats, "柴犬颜色");
+        static TextBlock SettingLabel(string title) {
+            return new TextBlock { Text=title, Width=60, VerticalAlignment=VerticalAlignment.Center };
+        }
+
+        static void AddChoiceRow<T>(StackPanel panel, string title, string id, T selected, T[] values,
+            Func<T,string> displayName, Func<T,string> fullName, Action<T> select) {
+            var label = SettingLabel(title);
+            var selector = new ListBox { Height=27, BorderThickness=new Thickness(1), Padding=new Thickness(0),
+                SelectionMode=SelectionMode.Single,
+                HorizontalContentAlignment=HorizontalAlignment.Stretch };
+            AutomationProperties.SetAutomationId(selector,id);
+            AutomationProperties.SetLabeledBy(selector,label);
+            ScrollViewer.SetVerticalScrollBarVisibility(selector,ScrollBarVisibility.Disabled);
+            ScrollViewer.SetHorizontalScrollBarVisibility(selector,ScrollBarVisibility.Disabled);
             var grid = new FrameworkElementFactory(typeof(UniformGrid));
-            grid.SetValue(UniformGrid.RowsProperty, 1);
-            coats.ItemsPanel = new ItemsPanelTemplate(grid);
-            foreach (var pair in new[] {new[]{"black","黑柴"}, new[]{"golden","赤柴"}, new[]{"white","白柴"}}) {
-                var choice = new ListBoxItem { Content = pair[1], Tag = pair[0], Padding = new Thickness(3),
-                    HorizontalContentAlignment = HorizontalAlignment.Center };
-                coats.Items.Add(choice);
-                if (pair[0] == coat) coats.SelectedItem = choice;
+            grid.SetValue(UniformGrid.RowsProperty,1);
+            grid.SetValue(UniformGrid.ColumnsProperty,values.Length);
+            selector.ItemsPanel=new ItemsPanelTemplate(grid);
+            foreach (var value in values) {
+                string full = fullName(value);
+                var item = new ListBoxItem { Content=displayName(value), Tag=value, ToolTip=full,
+                    Height=23, BorderThickness=new Thickness(1), Padding=new Thickness(2,0,2,0),
+                    HorizontalAlignment=HorizontalAlignment.Stretch, VerticalAlignment=VerticalAlignment.Center,
+                    HorizontalContentAlignment=HorizontalAlignment.Center,
+                    VerticalContentAlignment=VerticalAlignment.Center };
+                AutomationProperties.SetName(item,full);
+                selector.Items.Add(item);
+                if (Equals(value,selected)) selector.SelectedItem=item;
             }
-            coats.SelectionChanged += (sender, e) => {
-                var selection = coats.SelectedItem as ListBoxItem;
-                if (selection == null || coat == (string)selection.Tag) return;
-                coat = (string)selection.Tag;
-                art = new Art(coat);
-                AppearanceChanged();
+            selector.SelectionChanged += (sender,e) => {
+                var item=selector.SelectedItem as ListBoxItem;
+                if (item != null) select((T)item.Tag);
             };
-            var label = new TextBlock { Margin = new Thickness(0,7,0,1) };
+            var row = new DockPanel { Margin=new Thickness(0,0,0,5) };
+            row.Children.Add(label);
+            row.Children.Add(selector);
+            panel.Children.Add(row);
+        }
+
+        void AddSelectors(ContextMenu menu) {
+            var panel = new StackPanel { Width=MenuControlWidth };
+            AddChoiceRow(panel,PetLanguage.Text("Source", "任务来源"),"TaskSource",taskSource,
+                new[]{TaskSource.Off,TaskSource.Codex,TaskSource.Copilot},
+                source=>source==TaskSource.Copilot ? "GHCP" : source.Title(),source=>source.Title(),SetTaskSource);
+            Func<string,string> coatName = value => value=="black" ? PetLanguage.Text("Black","黑柴")
+                : value=="golden" ? PetLanguage.Text("Red","赤柴") : PetLanguage.Text("White","白柴");
+            AddChoiceRow(panel,PetLanguage.Text("Coat","毛色"),"Coat",coat,new[]{"black","golden","white"},coatName,coatName,value=>{
+                if (value==coat) return;
+                coat=value;
+                art=new Art(coat);
+                AppearanceChanged();
+                usage?.RecordCoat(coat);
+            });
+            var label = SettingLabel(PetLanguage.Text("Size", "大小"));
+            var percent = new TextBlock { Width=36, TextAlignment=TextAlignment.Right, VerticalAlignment=VerticalAlignment.Center };
             var slider = new Slider { Minimum = 100, Maximum = 200, Value = Math.Round(100 * zoom / ScaleAt100),
                 TickFrequency = 1, IsSnapToTickEnabled = true, SmallChange = 1, LargeChange = 10 };
-            AutomationProperties.SetName(slider, "桌宠大小（百分比）");
-            label.Text = "大小  " + slider.Value + "%";
+            if (!SystemParameters.HighContrast) slider.Style=(Style)menu.FindResource("SizeSlider");
+            AutomationProperties.SetName(slider, PetLanguage.Text("Pet size (percent)", "桌宠大小（百分比）"));
+            percent.Text=slider.Value+"%";
+            bool adjusting = false;
+            Action commit = () => {
+                int value = (int)Math.Round(slider.Value);
+                if (committedSize == value) return;
+                committedSize = value;
+                usage?.RecordSize(value);
+            };
+            slider.PreviewMouseLeftButtonDown += (sender,e) => adjusting=true;
+            MouseButtonEventHandler finish = (sender,e) => { adjusting=false; commit(); };
+            slider.AddHandler(Mouse.MouseUpEvent, finish, true);
+            slider.LostMouseCapture += (sender,e) => { adjusting=false; commit(); };
+            slider.Unloaded += (sender,e) => { if (adjusting) { adjusting=false; commit(); } };
             slider.ValueChanged += (sender,e) => {
                 zoom = e.NewValue * ScaleAt100 / 100;
-                label.Text = "大小  " + Math.Round(e.NewValue) + "%";
+                percent.Text=Math.Round(e.NewValue)+"%";
                 AppearanceChanged();
+                if (!adjusting) commit();
             };
-            panel.Children.Add(coats);
-            panel.Children.Add(label);
-            panel.Children.Add(slider);
+            var sizeRow = new DockPanel();
+            sizeRow.Children.Add(label);
+            DockPanel.SetDock(percent,System.Windows.Controls.Dock.Right);
+            sizeRow.Children.Add(percent);
+            sizeRow.Children.Add(slider);
+            panel.Children.Add(sizeRow);
             menu.Items.Add(new MenuItem { Header = panel, StaysOpenOnClick = true });
         }
 
         void AppearanceChanged() {
+            CancelHeadInput();
             LayoutPet();
             SyncDesktopGame();
             RenderDog();
@@ -165,6 +269,9 @@ namespace ShibaPeek {
 
         void OpenTrayMenu() {
             if (closed) return;
+            if (ContextMenu.IsOpen) ContextMenu.IsOpen=false;
+            menuFromTray=true;
+            ContextMenu.Closed+=TrayMenuClosed;
             ContextMenu.Placement = PlacementMode.MousePoint;
             ContextMenu.PlacementTarget = IsVisible ? this : null;
             ContextMenu.IsOpen = true;

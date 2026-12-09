@@ -16,13 +16,15 @@ struct CompanionModeTests {
         let window = PetWindow(model: pet)
         defer { window.close() }
         let menu = window.makePetMenu()
-        #expect(menu.item(withTitle: "查看任务") == nil)
-        #expect(menu.item(withTitle: "接球") != nil && menu.item(withTitle: "找自由") != nil)
-        let toggle = try #require(menu.item(withTitle: "显示 Codex 任务状态"))
-        #expect(toggle.state == .off)
-        menu.performActionForItem(at: menu.index(of: toggle))
+        #expect(menu.item(withTitle: L10n.text("查看任务", "View tasks")) == nil)
+        let modes = try menu.modeControl()
+        #expect(modes.button(for: .fetch).title == PetMode.fetch.title && modes.button(for: .wander).title == PetMode.wander.title)
+        let sources = try #require(menu.items.compactMap { $0.view as? PetTaskSourceControl }.first).control
+        #expect(sources.label(forSegment: sources.selectedSegment) == TaskSource.off.title)
+        sources.selectedSegment = try #require(TaskSource.allCases.firstIndex(of: .codex))
+        sources.sendAction(sources.action, to: sources.target)
         #expect(PetModel(preferences: preferences).taskStatusEnabled)
-        #expect(pet.mood == .disconnected && window.makePetMenu().item(withTitle: "查看任务") == nil)
+        #expect(pet.mood == .disconnected && window.makePetMenu().item(withTitle: L10n.text("查看任务", "View tasks")) == nil)
         pet.connected = true
         pet.threads = [TestFixtures.activity(id: "waiting", status: .awaitingApproval, startedAt: nil)]
         pet.tap(); #expect(pet.showPanel && pet.mood == .attention)
@@ -38,11 +40,11 @@ struct CompanionModeTests {
         try Data().write(to: file)
         defer { try? FileManager.default.removeItem(at: file) }
         var attempts: [FakeDesktopIPCTransport] = []
-        app.observeTaskStatus(for: pet) {
+        app.observeTaskStatus(for: pet, makeClient: {
             let transport = FakeDesktopIPCTransport()
             attempts.append(transport)
             return CodexDesktopIPCClient(socketPath: file.path, transport: transport, reconnectDelay: .milliseconds(5))
-        }
+        })
         #expect(attempts.isEmpty)
         pet.setTaskStatusEnabled(true)
         let first = try #require(attempts.first)
@@ -66,15 +68,13 @@ struct CompanionModeTests {
         defer { window.close() }
         let badge = pet.taskBadge
         let menu = window.makePetMenu()
-        let nap = try #require(menu.item(withTitle: "打个盹"))
-        menu.performActionForItem(at: menu.index(of: nap))
+        try menu.modeControl().button(for: .nap).performClick(nil)
         #expect(pet.napFrame > 0 && pet.presentation == .desktop)
         let start = ProcessInfo.processInfo.systemUptime
         for tick in 1...20 { pet.advanceNap(at: start + Double(tick) * 0.05) }
         #expect(pet.napFrame == 8 && pet.taskBadge == badge)
         let wakeMenu = window.makePetMenu()
-        let wake = try #require(wakeMenu.item(withTitle: "趴下休息"))
-        wakeMenu.performActionForItem(at: wakeMenu.index(of: wake))
+        try wakeMenu.modeControl().button(for: .rest).performClick(nil)
         for tick in 21...30 { pet.advanceNap(at: start + Double(tick) * 0.05) }
         pet.advanceNap(at: start + 300)
         #expect(pet.napFrame == 0 && pet.taskBadge == badge)
@@ -147,18 +147,45 @@ struct CompanionModeTests {
         #expect(pet.sleepMarksFrame == nil && pet.badgeNumber == 1)
     }
 
+    @Test func modeGridSupportsKeyboardSelectionInVisualOrder() throws {
+        var choices: [PetMode] = []
+        let grid = PetModeControl(selected: .rest) { choices.append($0) }
+        let host = NSWindow(contentRect: grid.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        host.isReleasedWhenClosed = false
+        defer { host.close() }
+        host.contentView = grid
+        grid.layoutSubtreeIfNeeded()
+        let wander = grid.button(for: .wander), nap = grid.button(for: .nap), rest = grid.button(for: .rest)
+        #expect(nap.frame.minY == wander.frame.maxY + 4 && nap.frame.minX == wander.frame.minX)
+        #expect(nap.frame.minX == rest.frame.maxX + 6 && nap.frame.minY == rest.frame.minY)
+        #expect(rest.frame.height == 26 && rest.frame.width == nap.frame.width)
+        #expect(grid.accessibilityRole() == .radioGroup)
+        #expect(rest.accessibilityRole() == .radioButton && rest.state == .on)
+        #expect(host.makeFirstResponder(wander))
+        func press(_ text: String, keyCode: UInt16) throws {
+            let event = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                timestamp: 0, windowNumber: host.windowNumber, context: nil, characters: text,
+                charactersIgnoringModifiers: text, isARepeat: false, keyCode: keyCode))
+            host.firstResponder?.keyDown(with: event)
+        }
+        try press("\u{F701}", keyCode: 125) // Down arrow
+        #expect(host.firstResponder === nap && choices.isEmpty)
+        try press(" ", keyCode: 49)
+        #expect(choices == [.nap] && nap.state == .on && rest.state == .off)
+        #expect(nap.accessibilityValue() as? NSNumber == 1)
+    }
+
     @Test func eachModeSelectsDirectlyAndReselectingKeepsItActive() throws {
         let pet = PetModel(preferences: nil)
         let window = PetWindow(model: pet)
         defer { window.close() }
         func choose(_ mode: PetMode) throws {
             let menu = window.fetchGame?.makeMenu() ?? window.makePetMenu()
-            let item = try #require(menu.item(withTitle: mode.rawValue))
-            menu.performActionForItem(at: menu.index(of: item))
-            let expected = PetMode.allCases.map(\.rawValue)
-            let modes = menu.items.filter { expected.contains($0.title) }
-            #expect(modes.map(\.title) == expected)
-            #expect(modes.filter { $0.state == .on }.map(\.title) == [mode.rawValue])
+            let grid = try menu.modeControl()
+            grid.button(for: mode).performClick(nil)
+            let modes = grid.subviews.compactMap { $0 as? NSButton }
+            #expect(modes.map(\.title) == [PetMode.edge, .wander, .rest, .nap, .fetch, .solo].map(\.title))
+            #expect(modes.filter { $0.state == .on }.map(\.title) == [mode.title])
             #expect(window.currentMode == mode)
         }
         let screen = try #require(window.screen ?? NSScreen.main)

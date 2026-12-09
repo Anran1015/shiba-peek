@@ -44,11 +44,28 @@ internal static class Fixture {
         var ledger=new CompletionLedger();
         var retained=new Dictionary<Guid,Entry>();
         var lastPresented=new Entry[0];bool cardVisible=false;
-        var cache=new Activity.QuestionCache();string command;
+        var cache=new Activity.QuestionCache();
+        var copilot=new CopilotActivityReader();
+        string command;
         while((command=Console.ReadLine())!=null) {
             using(var cancel=new CancellationTokenSource()) {
                 if(command=="cancel")cancel.Cancel();
                 try {
+                    if(command=="copilot" || command=="copilot-cancel") {
+                        if(command=="copilot-cancel")cancel.Cancel();
+                        var snapshot=copilot.Read(Path.Combine(Path.GetDirectoryName(args[0]),"copilot"),cancel.Token);
+                        Console.WriteLine(JsonSerializer.Serialize(new{snapshot.Connected,Entries=snapshot.Entries.Select(e=>new {
+                            Id=e.Id.ToString("D"),e.Title,State=e.State.ToString(),Link=TaskSource.Copilot.SessionLink(e.Id)})}));
+                        continue;
+                    }
+                    if(command=="sources") {
+                        var id=Guid.NewGuid();
+                        bool valid=TaskSources.Restore(null,1)==TaskSource.Codex && TaskSources.Restore(null,0)==TaskSource.Off &&
+                            TaskSources.Restore("off",1)==TaskSource.Off && TaskSources.Restore("bogus",1)==TaskSource.Off &&
+                            TaskSources.Restore("copilot",1)==TaskSource.Copilot && TaskSource.Copilot.SessionLink(id)=="ghapp://sessions/"+id &&
+                            TaskSource.Codex.SessionLink(id)=="codex://threads/"+id && TaskSource.Off.SessionLink(id)==null;
+                        Console.WriteLine(JsonSerializer.Serialize(new{valid}));continue;
+                    }
                     if(command=="cancel-during")CancelDuringQuery(args[0],cancel);
                     if(command=="restart" || command=="offline") {
                         ledger=CompletionLedger.Restore(File.Exists(saved)?File.ReadAllText(saved):null);

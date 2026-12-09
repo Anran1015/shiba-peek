@@ -18,7 +18,7 @@ struct CuriousHeadTilt {
     private var lastMovement: TimeInterval = 0
     private var lastSample: TimeInterval?
     private var gapSince: TimeInterval?
-    private var started: TimeInterval?
+    private(set) var started: TimeInterval?
     private var latched = false
 
     private mutating func leave() {

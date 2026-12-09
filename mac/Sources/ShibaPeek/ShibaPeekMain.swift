@@ -13,7 +13,7 @@ enum ShibaPeekMain {
             client.connect()
             DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
                 let statuses = Dictionary(grouping: client.activeThreads, by: { String(describing: $0.status) }).mapValues(\.count)
-                let result: [String: Any] = ["connected": client.isConnected, "status": client.status, "threadCount": client.activeThreads.count, "states": statuses, "attentionHooksObserved": client.attentionAvailable]
+                let result: [String: Any] = ["connected": client.isConnected, "status": client.status.title, "threadCount": client.activeThreads.count, "states": statuses, "attentionHooksObserved": client.attentionAvailable]
                 if let data = try? JSONSerialization.data(withJSONObject: result, options: [.sortedKeys]), let text = String(data: data, encoding: .utf8) { print(text) }
                 app.terminate(nil)
             }
@@ -67,11 +67,13 @@ enum ShibaPeekMain {
 
 @MainActor
 final class PetAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    private var copilotPoll: Task<Void, Never>?
     private var client: CodexDesktopIPCClient?
     private var taskSubscriptions = Set<AnyCancellable>()
     private var model: PetModel!
     private var petWindow: PetWindow!
     private var item: NSStatusItem!
+    private weak var previewItem: NSMenuItem?
     private var subscriptions = Set<AnyCancellable>()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -83,38 +85,63 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             MainActor.assumeIsolated { usage?.heartbeat() }
         }
         RunLoop.main.add(timer, forMode: .common)
-        petWindow = PetWindow(model: model)
+        let reminders = ReleaseReminders(preview: ReleaseReminders.localPreview(arguments: CommandLine.arguments))
+        petWindow = PetWindow(model: model, releaseReminders: reminders)
         petWindow.orderFrontRegardless()
         setupMenu()
         petWindow.releaseReminders.start()
+        if CommandLine.arguments.contains("--shiba-update-rolled-back") { reminders.showRecovery() }
         observeTaskStatus(for: model)
-        model.$threads.combineLatest(model.$connected, model.$taskStatusEnabled, model.$demo).sink { [weak self] threads, connected, enabled, demo in
-            guard let button = self?.item.button else { return }
-            button.title = PetTaskBadge(threads: threads, connected: connected, enabled: enabled, demo: demo).menuSuffix
-            button.toolTip = enabled ? (connected ? "Shiba Peek · 已连接 Codex" : "Shiba Peek · 正在连接 Codex") : "柴犬桌宠"
+        model.$threads.combineLatest(model.$connected, model.$taskSource, model.$demo).sink { [weak self] threads, connected, source, demo in
+            guard let self, let button = item.button else { return }
+            button.title = PetTaskBadge(threads: threads, connected: connected, enabled: source != .off, demo: demo).menuSuffix
+            button.toolTip = statusTip(for: source, connected: connected)
+            previewItem?.isHidden = source == .off
         }.store(in: &subscriptions)
     }
 
-    func observeTaskStatus(for pet: PetModel, makeClient: (@MainActor () -> CodexDesktopIPCClient)? = nil) {
-        pet.$taskStatusEnabled.removeDuplicates().sink { [weak self, weak pet] enabled in
+    func observeTaskStatus(for pet: PetModel, readCopilot: ((Date) async -> [CodexThreadActivity]?)? = nil,
+                           makeClient: (@MainActor () -> CodexDesktopIPCClient)? = nil) {
+        pet.$taskSource.removeDuplicates().sink { [weak self, weak pet] source in
             guard let self, let pet else { return }
-            self.configureMonitoring(enabled, pet: pet, makeClient: makeClient ?? {
+            self.configureMonitoring(source, pet: pet, readCopilot: readCopilot, makeClient: makeClient ?? {
                 CodexDesktopIPCClient(initialTargets: ThreadCatalog.recentTargets(), nativeFallback: true,
                                       completedSince: pet.completionTrackingSince)
             })
         }.store(in: &subscriptions)
     }
 
-    private func configureMonitoring(_ enabled: Bool, pet: PetModel, makeClient: @MainActor () -> CodexDesktopIPCClient) {
+    private func configureMonitoring(_ source: TaskSource, pet: PetModel,
+                                     readCopilot: ((Date) async -> [CodexThreadActivity]?)?,
+                                     makeClient: @MainActor () -> CodexDesktopIPCClient) {
         taskSubscriptions.removeAll()
         client?.stop()
         client = nil
-        guard enabled else { return }
+        copilotPoll?.cancel()
+        copilotPoll = nil
+        guard source != .off else { return }
+        if source == .copilot {
+            let reader = CopilotActivityReader()
+            let since = pet.completionTrackingSince
+            copilotPoll = Task { [weak pet] in
+                while !Task.isCancelled {
+                    let rows: [CodexThreadActivity]?
+                    if let readCopilot { rows = await readCopilot(since) }
+                    else { rows = await reader.snapshot(completedSince: since) }
+                    guard !Task.isCancelled, let pet, pet.taskSource == .copilot else { return }
+                    let available = rows != nil
+                    if pet.connected != available { pet.connected = available }
+                    pet.receiveTaskSnapshot(rows ?? [])
+                    try? await Task.sleep(for: .seconds(1))
+                }
+            }
+            return
+        }
         let monitor = makeClient()
         client = monitor
         monitor.$activeThreads.sink { [weak pet] in pet?.receiveTaskSnapshot($0) }.store(in: &taskSubscriptions)
         monitor.$isConnected.assign(to: \.connected, on: pet).store(in: &taskSubscriptions)
-        monitor.$status.assign(to: \.connectionText, on: pet).store(in: &taskSubscriptions)
+        monitor.$status.map(Optional.some).assign(to: \.connectionStatus, on: pet).store(in: &taskSubscriptions)
         monitor.$attentionAvailable.assign(to: \.attentionAvailable, on: pet).store(in: &taskSubscriptions)
         monitor.connect()
     }
@@ -127,35 +154,40 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func setupMenu() {
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         item.button?.image = PetMenuIcon.image()
-        let menu = NSMenu()
-        let setting = petWindow.makeTaskSetting()
-        menu.addItem(setting)
+        rebuildStatusMenu()
+        NotificationCenter.default.publisher(for: .shibaLanguageDidChange).sink { [weak self] _ in
+            self?.rebuildStatusMenu()
+        }.store(in: &subscriptions)
+    }
+
+    private func statusTip(for source: TaskSource, connected: Bool) -> String {
+        if source == .off { return L10n.text("柴犬桌宠", "Shiba Peek") }
+        return connected ? source.connectedText : source.waitingText
+    }
+
+    private func rebuildStatusMenu() {
+        let menu = petWindow.makePetMenu(includeLanguage: false)
         menu.addItem(.separator())
-        let title = menu.addItem(withTitle: "Shiba Peek", action: nil, keyEquivalent: "")
-        model.$coat.sink { title.title = "Shiba Peek · " + $0.title }.store(in: &subscriptions)
-        petWindow.addAppearance(to: menu)
-        menu.addItem(.separator())
-        petWindow.addModes(to: menu)
-        menu.addItem(.separator())
-        add("显示桌宠", #selector(toggleVisible), to: menu)
-        petWindow.releaseReminders.addItems(to: menu)
-        menu.addItem(petWindow.makeUsageSetting())
-        menu.addItem(.separator())
-        let demoItem = NSMenuItem(title: "预览动作", action: nil, keyEquivalent: "")
+        add(L10n.text("显示桌宠", "Show pet"), #selector(toggleVisible), to: menu)
+        let demoItem = NSMenuItem(title: L10n.text("预览动作", "Preview states"), action: nil, keyEquivalent: "")
         let demo = NSMenu()
-        for (title, state) in [("安静趴着", PetMood.idle), ("正在工作", .working), ("3 个任务需要你", .attention), ("完成 ✅", .complete)] {
+        let states: [(String, PetMood)] = [
+            (L10n.text("安静趴着", "Resting"), .idle), (L10n.text("正在工作", "Working"), .working),
+            (L10n.text("3 个任务需要你", "3 tasks need you"), .attention), (L10n.text("完成 ✅", "Done ✅"), .complete),
+        ]
+        for (title, state) in states {
             let i = NSMenuItem(title: title, action: #selector(startDemo(_:)), keyEquivalent: "")
             i.representedObject = state.rawValue; i.target = self; demo.addItem(i)
         }
-        add("实时状态", #selector(stopDemo), to: demo)
+        add(L10n.text("实时状态", "Live status"), #selector(stopDemo), to: demo)
         demo.delegate = self
         demoItem.submenu = demo; menu.addItem(demoItem)
         menu.addItem(.separator())
-        add("退出", #selector(quit), to: menu, key: "q")
-        model.$taskStatusEnabled.sink { enabled in
-            setting.state = enabled ? .on : .off
-            demoItem.isHidden = !enabled
-        }.store(in: &subscriptions)
+        petWindow.addLanguage(to: menu)
+        add(L10n.text("退出", "Quit Shiba Peek"), #selector(quit), to: menu, key: "q")
+        previewItem = demoItem
+        demoItem.isHidden = model.taskSource == .off
+        item.button?.toolTip = statusTip(for: model.taskSource, connected: model.connected)
         menu.delegate = self
         item.menu = menu
     }
@@ -164,12 +196,13 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         i.target = self; menu.addItem(i)
     }
     func menuWillOpen(_ menu: NSMenu) {
+        petWindow.cancelPendingHeadTap()
+        model.cancelHeadPat()
         model.soloIdle.interrupt()
-        petWindow.releaseReminders.refresh(in: menu)
-        petWindow.refreshModes(in: menu)
         petWindow.refreshUsage(in: menu)
         for item in menu.items {
-            (item.view as? PetCoatControl)?.refresh()
+            (item.view as? PetModeControl)?.refresh(selected: petWindow.currentMode)
+            (item.view as? PetChoiceControl)?.refresh()
             (item.view as? PetScaleControl)?.refresh()
             switch item.action {
             case #selector(toggleVisible): item.state = (petWindow.isVisible || petWindow.fetchGame != nil) ? .on : .off
@@ -183,17 +216,19 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if petWindow.isVisible || petWindow.fetchGame != nil {
             petWindow.fetchGame?.close()
             petWindow.orderOut(nil)
+            model.usage?.record(.hide)
         } else {
             petWindow.orderFrontRegardless()
+            model.usage?.record(.show)
         }
     }
     @objc private func startDemo(_ sender: NSMenuItem) {
         if let raw = sender.representedObject as? String { model.demonstrate(PetMood(rawValue: raw)) }
     }
     @objc private func stopDemo() {
-        model.demo = nil
+        model.demonstrate(nil)
     }
-    @objc private func quit() { NSApplication.shared.terminate(nil) }
+    @objc private func quit() { model.usage?.record(.quit); NSApplication.shared.terminate(nil) }
 }
 
 struct PreviewSheet: View {
@@ -208,10 +243,10 @@ struct PreviewSheet: View {
         sample.connected = true
         sample.attentionAvailable = true
         sample.threads = [
-            CodexThreadActivity(id: "preview-approval", title: "检查应用更新", cwd: nil,
+            CodexThreadActivity(id: "preview-approval", title: L10n.text("检查应用更新", "Check for app updates"), cwd: nil,
                                 status: .awaitingApproval, work: nil, turnStartedAt: nil,
                                 turnCompletedAt: nil, updatedAt: nil),
-            CodexThreadActivity(id: "preview-running", title: "整理设计稿", cwd: nil,
+            CodexThreadActivity(id: "preview-running", title: L10n.text("整理设计稿", "Organize design files"), cwd: nil,
                                 status: .running, work: nil, turnStartedAt: nil,
                                 turnCompletedAt: nil, updatedAt: nil)
         ]
@@ -221,10 +256,10 @@ struct PreviewSheet: View {
     var body: some View {
         HStack(spacing: 24) {
             VStack(alignment: .leading, spacing: 18) {
-                Text("画家小黑柴").font(.title2.bold())
+                Text(L10n.text("画家小黑柴", "The little Shiba artist")).font(.title2.bold())
                 ForEach(HeadPose.allCases, id: \.self) { pose in
                     HStack {
-                        Text(pose == .rest ? "平时" : (pose == .hover ? "悬停" : "桌面停驻"))
+                        Text(pose == .rest ? L10n.text("平时", "Resting") : (pose == .hover ? L10n.text("悬停", "On hover") : L10n.text("桌面停驻", "On the desktop")))
                         Spacer()
                         ShibaArt(pose: pose).frame(width: pose.size.width, height: pose.size.height)
                             .offset(x: pose.size.width - pose.exposedWidth - (pose == .full ? 7 : 0))

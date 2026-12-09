@@ -5,7 +5,10 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
+    <Reference Include="System.Net.Http" />
     <Reference Include="System.Runtime.Serialization" />
+    <Reference Include="UIAutomationProvider" />
+    <Reference Include="UIAutomationTypes" />
     <Compile Include="../WanderTests/WanderArtworkChecks.cs" Link="WanderArtworkChecks.cs" />
   </ItemGroup>
 </Project>

@@ -20,6 +20,7 @@ struct CardActionControl: NSViewRepresentable {
     }
 
     func updateNSView(_ button: CardActionButton, context: Context) {
+        button.setAccessibilityLabel(label)
         button.onPress = onPress
     }
 

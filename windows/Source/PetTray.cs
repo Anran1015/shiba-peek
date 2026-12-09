@@ -14,7 +14,7 @@ namespace ShibaPeek {
             tray.MouseUp += (s,e) => {
                 if (e.Button == Forms.MouseButtons.Left || e.Button == Forms.MouseButtons.Right) open();
             };
-            Update("", "柴犬桌宠");
+            Update("", PetLanguage.Text("Shiba Peek desktop pet", "柴犬桌宠"));
             tray.Visible = true;
         }
 

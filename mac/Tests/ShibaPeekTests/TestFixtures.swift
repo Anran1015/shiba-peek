@@ -1,4 +1,5 @@
-import Foundation
+import AppKit
+import Testing
 @testable import ShibaPeek
 
 enum TestFixtures {
@@ -38,5 +39,12 @@ enum TestFixtures {
                 ]
             ]
         ]
+    }
+}
+
+@MainActor
+extension NSMenu {
+    func modeControl() throws -> PetModeControl {
+        try #require(items.compactMap { $0.view as? PetModeControl }.first)
     }
 }

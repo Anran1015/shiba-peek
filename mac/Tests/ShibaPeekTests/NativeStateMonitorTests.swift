@@ -53,7 +53,7 @@ struct NativeStateMonitorTests {
         let named = try #require(NativeStateMonitor.read(home: home)?.threads.first { $0.id == active })
         #expect(named.title == "审批用的聊天" && named.status == .awaitingApproval)
         try create(home, "state_5.sqlite", "UPDATE threads SET name=NULL WHERE id='\(active)';")
-        #expect(NativeStateMonitor.read(home: home)?.threads.first { $0.id == active }?.title == "未命名任务")
+        #expect(NativeStateMonitor.read(home: home)?.threads.first { $0.id == active }?.displayTitle == L10n.text("未命名任务", "Untitled task"))
         // A missing database must fail without creating one as a side effect.
         #expect(NativeStateMonitor.read(home: home.appendingPathComponent("absent")) == nil)
         #expect(!FileManager.default.fileExists(atPath: home.appendingPathComponent("absent").path))

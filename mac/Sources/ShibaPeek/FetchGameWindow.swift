@@ -240,7 +240,9 @@ final class FetchGameWindow: NSWindowController, WKNavigationDelegate, WKScriptM
       switch event {
       case "throwSucceeded" where ready: model.usage?.record(.toss)
       case "automaticNap" where ready: model.usage?.record(.automaticNap)
-      case "soloTaken" where mode != .fetch: mode = .fetch
+      case "soloTaken" where mode != .fetch: mode = .fetch; model.usage?.record(.takeBall)
+      case "dogDragged" where ready: model.usage?.record(.drag)
+      case "tilted" where ready: model.usage?.record(.tilt)
       case "soloEnded" where mode != .fetch: close()
       default: break
       }
@@ -393,6 +395,7 @@ final class FetchGameWindow: NSWindowController, WKNavigationDelegate, WKScriptM
   }
   func keepPlayingSolo() {
     guard mode != .fetch else { return }
+    if ready && mode == .automaticSolo { model.usage?.record(.keepSolo) }
     mode = .manualSolo
     if ready { webView.evaluateJavaScript("window.shibaDesktop.keepPlayingSolo()", completionHandler: nil) }
   }

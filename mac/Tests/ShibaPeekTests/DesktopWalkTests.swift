@@ -48,11 +48,11 @@ struct DesktopWalkTests {
         defer { window.close() }
         window.visibleLedges = { _ in [] }
         let menu = window.makePetMenu()
-        let item = try #require(menu.item(withTitle: "找自由"))
+        let item = try menu.modeControl().button(for: .wander)
         #expect(item.state == .off)
-        menu.performActionForItem(at: menu.index(of: item))
+        item.performClick(nil)
         #expect(model.roaming && model.presentation == .desktop)
-        #expect(window.makePetMenu().item(withTitle: "找自由")?.state == .on)
+        #expect(try window.makePetMenu().modeControl().button(for: .wander).state == .on)
         #expect(model.attentionCount == 1)
         #expect(PetModel(preferences: prefs).roaming)
         func position() -> CGPoint { model.petRect.offsetBy(dx: window.frame.minX, dy: window.frame.minY).origin }
@@ -97,7 +97,7 @@ struct DesktopWalkTests {
         let scale = model.scale
         let window = PetWindow(model: model)
         defer { window.close() }
-        #expect(window.makePetMenu().item(withTitle: "趴下休息")?.state == .off)
+        #expect(try window.makePetMenu().modeControl().button(for: .rest).state == .off)
         model.toggleRoaming()
         window.setFrameOrigin(CGPoint(x: screen.visibleFrame.maxX - window.frame.width,
                                       y: screen.visibleFrame.maxY - window.frame.height))
@@ -108,14 +108,13 @@ struct DesktopWalkTests {
         default: model.displayWalk(frame: 5, facingRight: true)
         }
         let menu = window.makePetMenu()
-        let rest = try #require(menu.item(withTitle: "趴下休息"))
-        menu.performActionForItem(at: menu.index(of: rest))
+        try menu.modeControl().button(for: .rest).performClick(nil)
         #expect(!model.roaming && model.presentation == .desktop && model.pose == .full)
         #expect(model.walkFrame == nil && model.ledgeFrame == nil && model.rimBlend == nil && !model.walkInverted)
         #expect(!model.badgeBelow && model.napFrame == 0)
         #expect(model.coat == .white && model.scale == scale && model.taskStatusEnabled)
         #expect(!PetModel(preferences: prefs).roaming)
-        #expect(window.makePetMenu().item(withTitle: "趴下休息")?.state == .on)
+        #expect(try window.makePetMenu().modeControl().button(for: .rest).state == .on)
         let position = model.petRect.offsetBy(dx: window.frame.minX, dy: window.frame.minY)
         #expect(screen.visibleFrame.contains(position))
         if mode > 0 { #expect(abs(position.minY - screen.visibleFrame.minY - 2) < 0.01) }

@@ -1,0 +1,642 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  /><title>Shiba Peek · 使用看板</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #272c27;
+      --muted: #636c62;
+      --line: #dbe0d7;
+      --green: #356848;
+      --gold: #a75a21;
+      --cream: #f7f8f2;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      color: var(--ink);
+      font:
+        15px/1.55 Inter,
+        -apple-system,
+        BlinkMacSystemFont,
+        "Segoe UI",
+        sans-serif;
+      background: var(--cream);
+    }
+    header {
+      border-bottom: 1px solid var(--line);
+      background: #fff;
+    }
+    header > div,
+    main {
+      max-width: 1120px;
+      margin: auto;
+      padding: 16px 30px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-weight: 720;
+      font-size: 19px;
+    }
+    .brand img {
+      width: 46px;
+      height: 40px;
+      object-fit: contain;
+    }
+    .brand small {
+      margin-left: auto;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 500;
+    }
+    main {
+      padding-top: 30px;
+      padding-bottom: 50px;
+    }
+    h1 {
+      font-size: clamp(28px, 4vw, 41px);
+      letter-spacing: -0.04em;
+      margin: 0;
+    }
+    h2 {
+      font-size: 20px;
+      margin: 0;
+    }
+    p {
+      margin: 4px 0;
+      color: var(--muted);
+    }
+    .toolbar,
+    .filters,
+    .legend,
+    .sectionhead {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .toolbar,
+    .sectionhead {
+      justify-content: space-between;
+    }
+    .toolbar {
+      margin-bottom: 20px;
+    }
+    label {
+      font-size: 13px;
+      color: var(--muted);
+    }
+    select,
+    button {
+      font: inherit;
+      background: white;
+      color: var(--ink);
+      padding: 7px 10px;
+      border: 1px solid #b1b8ae;
+      border-radius: 6px;
+      max-width: 100%;
+    }
+    select:focus-visible,
+    button:focus-visible {
+      outline: 3px solid #468562;
+    }
+    label select {
+      display: block;
+      min-width: 100px;
+    }
+    button {
+      cursor: pointer;
+    }
+    .cards,
+    .pair {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+    }
+    .pair {
+      grid-template-columns: 1.15fr 1fr;
+    }
+    .card,
+    section {
+      background: white;
+      border: 1px solid var(--line);
+      border-radius: 13px;
+      padding: 20px 24px;
+    }
+    .card {
+      border-top: 4px solid var(--green);
+    }
+    .card:nth-child(2) {
+      border-top-color: var(--gold);
+    }
+    .card:nth-child(3) {
+      border-top-color: #777969;
+    }
+    .number {
+      font-size: clamp(30px, 5vw, 47px);
+      font-weight: 690;
+      line-height: 1.2;
+      font-variant-numeric: tabular-nums;
+      margin: 8px 0;
+    }
+    .card p,
+    small,
+    .legend {
+      font-size: 13px;
+    }
+    .pair,
+    main > section {
+      margin-top: 16px;
+    }
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      margin-top: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+    th,
+    td {
+      text-align: right;
+      border-bottom: 1px solid #e8ebe4;
+      padding: 8px 4px;
+    }
+    th {
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 550;
+    }
+    th:first-child,
+    td:first-child {
+      text-align: left;
+    }
+    tbody tr:last-child td {
+      border-bottom: 0;
+    }
+    .legend {
+      color: var(--muted);
+      gap: 16px;
+      margin: 7px 0;
+    }
+    .legend i {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      background: var(--green);
+      margin-right: 5px;
+      border-radius: 2px;
+    }
+    .legend span + span i {
+      background: var(--gold);
+    }
+    .trend {
+      display: flex;
+      align-items: stretch;
+      gap: 4px;
+      margin-top: 12px;
+    }
+    .point {
+      flex: 1;
+      min-width: 0;
+      text-align: center;
+    }
+    .bars {
+      height: 94px;
+      display: flex;
+      align-items: end;
+      justify-content: center;
+      gap: 3px;
+      border-bottom: 1px solid var(--line);
+    }
+    .bars b {
+      width: 28%;
+      max-width: 25px;
+      background: var(--green);
+      border-radius: 3px 3px 0 0;
+    }
+    .bars b + b {
+      background: var(--gold);
+    }
+    .point time {
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .appearance {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 36px;
+    }
+    .swatch {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      border: 1px solid #afa99a;
+      border-radius: 50%;
+      margin-right: 7px;
+    }
+    .tag {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--gold);
+    }
+    details {
+      margin-top: 9px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    summary {
+      cursor: pointer;
+    }
+    .empty {
+      padding: 16px 0;
+    }
+    .scroll {
+      overflow-x: auto;
+    }
+    .filter-inline {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    #features td:first-child {
+      width: 56%;
+    }
+    .meter {
+      height: 6px;
+      background: #d6e5d7;
+      border-radius: 4px;
+      display: block;
+    }
+    .note {
+      margin-top: 17px;
+      font-size: 13px;
+    }
+    .hide {
+      display: none !important;
+    }
+    @media (max-width: 720px) {
+      header > div,
+      main {
+        padding-inline: 15px;
+      }
+      .card,
+      section {
+        padding: 14px;
+      }
+      .cards {
+        gap: 7px;
+      }
+      .pair,
+      .appearance {
+        grid-template-columns: 1fr;
+      }
+      .appearance {
+        gap: 12px;
+      }
+      .card p {
+        display: none;
+      }
+      .card {
+        font-size: 13px;
+      }
+      .point time {
+        font-size: 10px;
+      }
+      .brand small {
+        font-size: 12px;
+      }
+      .toolbar {
+        align-items: flex-start;
+      }
+    }
+    @media (max-width: 400px) {
+      .cards {
+        grid-template-columns: 1fr;
+      }
+      .card {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      .number {
+        margin: 0;
+      }
+    }
+  </style>
+  <header>
+    <div class="brand">
+      <img alt="" src="data:image/png;base64,__PET_ICON__" />Shiba Peek
+      <small id="origin"></small>
+    </div>
+  </header>
+  <main>
+    <div class="toolbar">
+      <div>
+        <h1>桌宠使用看板</h1>
+        <p>按 UTC 日期查看已开启统计的安装。</p>
+      </div>
+      <div class="filters">
+        <label>日期<select id="day"></select></label
+        ><label
+          >平台<select id="platform">
+            <option value="all">全部平台</option>
+            <option value="mac">Mac</option>
+            <option value="windows">Windows</option>
+          </select></label
+        ><button id="refresh" hidden>刷新</button>
+      </div>
+    </div>
+    <div class="cards">
+      <div class="card">
+        运行安装数
+        <div id="running" class="number"></div>
+        <p>当天运行过桌宠</p>
+      </div>
+      <div class="card">
+        互动安装数
+        <div id="interacting" class="number"></div>
+        <p>当天至少完成一次主动操作</p>
+      </div>
+      <div class="card">
+        主动操作次数
+        <div id="manual" class="number"></div>
+        <p>已完成的手动操作合计</p>
+      </div>
+    </div>
+    <div class="pair">
+      <section>
+        <h2>最近 7 天</h2>
+        <div class="legend">
+          <span><i></i>运行安装</span><span><i></i>互动安装</span>
+        </div>
+        <div id="trend" class="trend"></div>
+        <details>
+          <summary>查看每日数值</summary>
+          <table id="trendTable"></table>
+        </details>
+      </section>
+      <section>
+        <h2>平台分布</h2>
+        <table id="platformTable"></table>
+      </section>
+    </div>
+    <section>
+      <h2>外观偏好</h2>
+      <p>安装数按当天最后一次上报的设置归类。选择次数按实际变更计。</p>
+      <div class="appearance">
+        <div><table id="coats"></table></div>
+        <div><table id="sizes"></table></div>
+      </div>
+    </section>
+    <section>
+      <div class="sectionhead">
+        <h2>功能使用</h2>
+        <label class="filter-inline"
+          >触发方式<select id="kind">
+            <option value="all">全部</option>
+            <option value="manual">主动</option>
+            <option value="automatic">自动与悬停</option>
+          </select></label
+        >
+      </div>
+      <table id="features"></table>
+      <details>
+        <summary>查看零次的功能</summary>
+        <p id="unused"></p>
+      </details>
+    </section>
+    <p class="note">
+      同一安装在同一天每项活跃指标最多计一次。每日标识独立，不能据此计算跨日去重人数。
+    </p>
+  </main>
+  <script type="application/json" id="aggregates">
+    __AGGREGATES__
+  </script>
+  <script>
+    "use strict";
+    const data = JSON.parse(document.getElementById("aggregates").textContent);
+    const el = (id) => document.getElementById(id),
+      auto = new Set(data.automatic),
+      platformName = { mac: "Mac", windows: "Windows" };
+    const coats = { black: "黑柴", golden: "赤柴", white: "白柴" },
+      colors = { black: "#393b35", golden: "#ce955e", white: "#faf7ed" };
+    const labels = {
+      wander: "找自由",
+      fetch: "进入接球",
+      throw: "投球",
+      solo: "开始自己玩球",
+      nap: "打盹",
+      card: "打开任务卡",
+      dock: "贴到屏幕边缘",
+      rest: "停驻桌面",
+      wake: "点醒桌宠",
+      pet: "单击抚摸",
+      head_pat: "拍脑袋",
+      tilt: "逗柴犬歪头",
+      drag: "拖动桌宠",
+      take_ball: "接管自己玩球",
+      keep_solo: "继续自动发起的玩球",
+      card_close: "收起任务卡",
+      open_codex: "打开 Codex 任务",
+      open_copilot: "打开 GitHub Copilot 任务",
+      hide: "隐藏桌宠",
+      show: "显示桌宠",
+      quit: "退出桌宠",
+      update_check: "检查更新",
+      update_handoff: "启动更新安装器",
+      source_off: "关闭任务来源",
+      source_codex: "切换到 Codex",
+      source_copilot: "切换到 GitHub Copilot",
+      language_system: "语言跟随系统",
+      language_en: "切换到英文",
+      language_zh: "切换到中文",
+      preview_idle: "预览安静趴着",
+      preview_working: "预览正在工作",
+      preview_attention: "预览等待处理",
+      preview_complete: "预览完成",
+      preview_live: "返回实时状态",
+      solo_auto: "自动开始玩球",
+      nap_auto: "自动打盹",
+      card_hover: "悬停打开任务卡",
+      update_check_auto: "自动检查更新",
+      size: "更改大小",
+      coat: "更改毛色",
+    };
+    const totals = (rows, key) => rows.reduce((n, r) => n + (r[key] || 0), 0);
+    function table(id, headers, rows) {
+      const t = el(id);
+      t.replaceChildren();
+      const head = t.createTHead().insertRow();
+      for (const title of headers) {
+        const th = document.createElement("th");
+        th.textContent = title;
+        head.append(th);
+      }
+      const body = t.createTBody();
+      for (const values of rows) {
+        const row = body.insertRow();
+        for (const v of values) {
+          const td = row.insertCell();
+          if (v instanceof Node) td.append(v);
+          else td.textContent = v;
+        }
+      }
+    }
+    function swatch(k) {
+      const s = document.createElement("span"),
+        i = document.createElement("i");
+      i.className = "swatch";
+      i.style.background = colors[k];
+      s.append(i, coats[k]);
+      return s;
+    }
+    const dates = [...new Set(data.days.map((r) => r.day))].sort().reverse();
+    for (const d of dates) el("day").add(new Option(d, d));
+    if (!dates.length) el("day").add(new Option("暂无数据", ""));
+    if (data.synthetic) {
+      const tested = dates.find((d) =>
+        data.days.some((r) => r.day === d && r.interacting > 0),
+      );
+      if (tested) el("day").value = tested;
+    }
+    el("origin").textContent = data.synthetic
+      ? "合成验证数据"
+      : data.live
+        ? "本机数据库"
+        : "数据库快照";
+    el("refresh").hidden = !data.live;
+    el("refresh").onclick = () => location.reload();
+    const params = new URLSearchParams(location.hash.slice(1));
+    for (const id of ["day", "platform", "kind"]) {
+      if ([...el(id).options].some((o) => o.value === params.get(id)))
+        el(id).value = params.get(id);
+      el(id).onchange = () => {
+        location.replace(
+          "#" +
+            new URLSearchParams(
+              ["day", "platform", "kind"].map((k) => [k, el(k).value]),
+            ),
+        );
+        draw();
+      };
+    }
+    function draw() {
+      const day = el("day").value,
+        p = el("platform").value,
+        match = (x) => p === "all" || p === x;
+      const rows = data.days.filter((r) => r.day === day && match(r.platform)),
+        counts = {};
+      for (const r of rows)
+        for (const [k, v] of Object.entries(r.counts))
+          counts[k] = (counts[k] || 0) + v;
+      el("running").textContent = totals(rows, "running");
+      el("interacting").textContent = totals(rows, "interacting");
+      el("manual").textContent = Object.entries(counts).reduce(
+        (n, [k, v]) => n + (auto.has(k) ? 0 : v),
+        0,
+      );
+      table(
+        "platformTable",
+        ["平台", "运行安装", "互动安装"],
+        Object.keys(platformName)
+          .filter(match)
+          .map((k) => {
+            const r = rows.filter((x) => x.platform === k);
+            return [
+              platformName[k],
+              totals(r, "running"),
+              totals(r, "interacting"),
+            ];
+          }),
+      );
+      const week = [];
+      if (day)
+        for (let i = 6; i >= 0; i--) {
+          const d = new Date(Date.parse(day + "T00:00:00Z") - i * 86400000)
+              .toISOString()
+              .slice(0, 10),
+            r = data.days.filter((x) => x.day === d && match(x.platform));
+          week.push([d, totals(r, "running"), totals(r, "interacting")]);
+        }
+      table("trendTable", ["日期", "运行安装", "互动安装"], week);
+      el("trend").replaceChildren();
+      const peak = Math.max(1, ...week.map((r) => r[1]));
+      for (const [d, a, b] of week) {
+        const point = document.createElement("div"),
+          bars = document.createElement("div"),
+          time = document.createElement("time");
+        point.className = "point";
+        point.title = d + " · 运行 " + a + " · 互动 " + b;
+        bars.className = "bars";
+        for (const v of [a, b]) {
+          const bar = document.createElement("b");
+          bar.style.height = (100 * v) / peak + "%";
+          bars.append(bar);
+        }
+        time.textContent = d.slice(5);
+        point.append(bars, time);
+        el("trend").append(point);
+      }
+      const looks = data.appearance.filter((r) => r[0] === day && match(r[1])),
+        sizeKeys = new Set(looks.map((r) => r[3]));
+      for (const k of Object.keys(counts))
+        if (k.startsWith("size_")) sizeKeys.add(Number(k.slice(5)));
+      table(
+        "coats",
+        ["毛色", "安装数", "选择次数"],
+        Object.keys(coats).map((k) => [
+          swatch(k),
+          looks.filter((r) => r[2] === k).reduce((n, r) => n + r[4], 0),
+          counts["coat_" + k] || 0,
+        ]),
+      );
+      table(
+        "sizes",
+        ["大小", "安装数", "选择次数"],
+        [...sizeKeys]
+          .sort((a, b) => a - b)
+          .map((k) => [
+            k + "%",
+            looks.filter((r) => r[3] === k).reduce((n, r) => n + r[4], 0),
+            counts["size_" + k] || 0,
+          ]),
+      );
+      for (const prefix of ["coat", "size"])
+        counts[prefix] = Object.entries(counts)
+          .filter(([k]) => k.startsWith(prefix + "_"))
+          .reduce((n, [, v]) => n + v, 0);
+      const kind = el("kind").value,
+        items = Object.keys(labels)
+          .filter(
+            (k) => kind === "all" || auto.has(k) === (kind === "automatic"),
+          )
+          .sort((a, b) => (counts[b] || 0) - (counts[a] || 0));
+      const max = Math.max(1, ...items.map((k) => counts[k] || 0));
+      const visible = items.filter((k) => counts[k]);
+      table(
+        "features",
+        ["功能", "次数", ""],
+        visible.length
+          ? visible.map((k) => {
+              const meter = document.createElement("span");
+              meter.className = "meter";
+              meter.style.width = (100 * counts[k]) / max + "%";
+              return [labels[k], counts[k], meter];
+            })
+          : [["暂无记录", "0", ""]],
+      );
+      el("unused").textContent =
+        items
+          .filter((k) => !counts[k])
+          .map((k) => labels[k])
+          .join("、") || "无";
+    }
+    draw();
+  </script>
+</html>

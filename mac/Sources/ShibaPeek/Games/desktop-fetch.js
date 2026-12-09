@@ -102,15 +102,19 @@
         grabDog(x,y){beginDogGrab(toArt(x,y));},
         moveDog(x,y){moveDogGrab(toArt(x,y),safeRoot,4/artScale);publish(performance.now(),true);},
         dropDog(x,y){
+            const grab=dogGrab;
             const movedHome=endDogGrab(toArt(x,y),safeRoot,4/artScale);
             if(playing && attention) reviewHeld=true;
+            if(grab?.moved)post('dogDragged');
             if(movedHome){const point=toScreen(home);post({home:[point.x,point.y]});}
             publish(performance.now(),true);
         },
         hitsDog: paintedDogAt, toScreen,
         hoverDog(x,y,buttons=false,now=performance.now()){
             const hit=paintedDogAt(x,y);
+            const previous=curiousSince;
             sampleCuriousPointer(x,y,hit,buttons,now);
+            if(curiousSince!==null && curiousSince!==previous)post('tilted');
             return hit;
         },
         hoverDogSamples(samples){

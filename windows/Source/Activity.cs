@@ -129,7 +129,7 @@ namespace ShibaPeek {
         static HashSet<string> Columns(Database database,string table) {
             return new HashSet<string>(database.Rows("PRAGMA table_info("+table+")").Select(row=>row[1]),StringComparer.OrdinalIgnoreCase);
         }
-        static string Title(string name,string title) {
+        internal static string Title(string name,string title) {
             foreach(string text in new[]{name,title}) {
                 if(String.IsNullOrEmpty(text))continue;
                 int start=0,end=text.Length;
@@ -137,7 +137,7 @@ namespace ShibaPeek {
                 while(end>start && Invisible(text[end-1]))end--;
                 if(end>start)return text.Substring(start,end-start);
             }
-            return "未命名任务";
+            return String.Empty; // Let each view localize the missing title, including saved completions.
         }
         static bool Invisible(char c) {
             return Char.IsWhiteSpace(c) || Char.IsControl(c) || Char.GetUnicodeCategory(c)==System.Globalization.UnicodeCategory.Format;

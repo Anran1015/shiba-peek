@@ -19,12 +19,16 @@
     <AssemblyName>ShibaPeek</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
+    <Page Remove="PetMenuStyles.xaml" />
+    <EmbeddedResource Include="PetMenuStyles.xaml" LogicalName="ShibaPeek.PetMenuStyles.xaml" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3537.50" />
     <Reference Include="System.Web.Extensions" />
     <Content Include="..\..\mac\Sources\ShibaPeek\Games\*"><Link>Games\%(Filename)%(Extension)</Link><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></Content>
     <Content Include="..\..\mac\Sources\ShibaPeek\Heads\*curious-*.png;..\..\mac\Sources\ShibaPeek\Heads\*-stand.png;..\..\mac\Sources\ShibaPeek\Heads\*-walk-*.png;..\..\mac\Sources\ShibaPeek\Heads\*-ledge-*.png;..\..\mac\Sources\ShibaPeek\Heads\*-tail-twitch.png;..\..\mac\Sources\ShibaPeek\Heads\ledge-bounds.json;..\..\mac\Sources\ShibaPeek\Heads\tail-twitch.json;..\..\mac\Sources\ShibaPeek\Heads\walk-blink-offsets.json"><Link>Heads\%(Filename)%(Extension)</Link><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></Content>
+    <Content Include="..\..\mac\Sources\ShibaPeek\Heads\head-pat-motion.json;..\..\mac\Sources\ShibaPeek\Heads\head-pat-mitten.png"><Link>Heads\%(Filename)%(Extension)</Link><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></Content>
     <Reference Include="System.Drawing" />
     <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.IO.Compression" />
     <Reference Include="System.Net.Http" />
     <Reference Include="System.Runtime.Serialization" />
     <Content Include="..\Heads\*.png"><Link>Heads\%(Filename)%(Extension)</Link><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></Content>
