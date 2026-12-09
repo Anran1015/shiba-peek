@@ -81,15 +81,15 @@ def patches(images, silhouette, root):
     return crop, [[im.crop(crop) for im in variants] for variants in out]
 
 
-def main(walk_path, climbs):
-    climb_bounds=json.loads((HEADS/'ledge-bounds.json').read_text()); records=[]; pages=[]; x=y=row_h=0
+def main(walk_path, climbs, heads=HEADS):
+    climb_bounds=json.loads((heads/'ledge-bounds.json').read_text()); records=[]; pages=[]; x=y=row_h=0
     sheets=[Image.new('RGBA',(1024,1800)) for _ in COATS]
     with zipfile.ZipFile(walk_path) as walk:
         for i in range(25+129):
             if i<25:
                 key='stand' if i==0 else f'walk-{i-1:02}'
                 drawing=ET.fromstring(walk.read('black/'+key+'.svg')); tail=drawing[9]
-                images=[Image.open(HEADS/(c+'-'+key+'.png')).convert('RGBA') for c in COATS]
+                images=[Image.open(heads/(c+'-'+key+'.png')).convert('RGBA') for c in COATS]
                 mask=guide(tail,(480,402),'0 0 240 201').crop((77,51,405,365))
                 px,py=transform((253.8,136),tail.get('transform'));pivot=(2*px-77,2*py-51)
             else:
@@ -100,7 +100,7 @@ def main(walk_path, climbs):
                 mask=guide(tail,(397,322),'-213 -181 397 322').crop((bx,by,bx+bw,by+bh))
                 px,py=transform(transform((253.8,136),tail[0].get('transform')),tail.get('transform'));pivot=(px+213-bx,py+181-by)
                 if tile==0:
-                    pages=[Image.open(HEADS/f'{c}-ledge-{frame//24}.png').convert('RGBA') for c in COATS]
+                    pages=[Image.open(heads/f'{c}-ledge-{frame//24}.png').convert('RGBA') for c in COATS]
                 images=[p.crop((offsetX+bx,offsetY+by,offsetX+bx+bw,offsetY+by+bh)) for p in pages]
             crop,variants=patches(images,mask,pivot);w,h=crop[2]-crop[0],crop[3]-crop[1]
             if x+4*w>1024: x=0;y+=row_h;row_h=0
@@ -112,8 +112,8 @@ def main(walk_path, climbs):
             for sheet,choices in zip(sheets,variants):
                 for k,patch in enumerate(choices): sheet.paste(patch,(x+k*w,y))
             x+=4*w
-    for coat,sheet in zip(COATS,sheets): sheet.crop((0,0,1024,y+row_h)).save(HEADS/f'{coat}-tail-twitch.png')
-    (HEADS/'tail-twitch.json').write_text(json.dumps(records,separators=(',',':'))+'\n')
+    for coat,sheet in zip(COATS,sheets): sheet.crop((0,0,1024,y+row_h)).save(heads/f'{coat}-tail-twitch.png')
+    (heads/'tail-twitch.json').write_text(json.dumps(records,separators=(',',':'))+'\n')
     print(len(records),'registered poses × 4 tail angles × 3 coats; body protection passed')
 
 if __name__=='__main__': main(Path(sys.argv[1]),Path(sys.argv[2]))
