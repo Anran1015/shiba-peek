@@ -137,7 +137,7 @@ namespace ShibaPeek {
                 while(end>start && Invisible(text[end-1]))end--;
                 if(end>start)return text.Substring(start,end-start);
             }
-            return "未命名任务";
+            return String.Empty; // Let each view localize the missing title, including saved completions.
         }
         static bool Invisible(char c) {
             return Char.IsWhiteSpace(c) || Char.IsControl(c) || Char.GetUnicodeCategory(c)==System.Globalization.UnicodeCategory.Format;

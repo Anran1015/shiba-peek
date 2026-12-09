@@ -18,20 +18,22 @@ namespace ShibaPeek {
         MenuItem row;
         readonly string keyPath;
         readonly ReleaseChecks checks;
-        readonly Func<Version,Action<string>,CancellationToken,Task> install;
+        readonly Func<Version,Action<Func<string>>,CancellationToken,Task> install;
         readonly Action quit;
         readonly DispatcherTimer timer = new DispatcherTimer();
         readonly CancellationTokenSource lifetime = new CancellationTokenSource();
         bool disposed, busy;
-        string feedback;
+        enum Feedback { Ready, Checking, Preparing, Current, CheckFailed, InstallFailed, Installing }
+        Feedback feedback;
+        Func<string> progressTitle;
 
         internal ReleaseReminder(Window owner, string keyPath) : this(owner, keyPath, ReleaseFeed.Latest,
             ReleaseInstaller.StageAndStart, () => Application.Current.Shutdown()) { }
         internal ReleaseReminder(Window owner, string keyPath, Func<CancellationToken,Task<Version>> query,
-            Func<Version,Action<string>,CancellationToken,Task> install, Action quit) {
+            Func<Version,Action<Func<string>>,CancellationToken,Task> install, Action quit) {
             this.keyPath = keyPath; this.install = install; this.quit = quit;
             var args = Environment.GetCommandLineArgs().Skip(1).ToArray();
-            if (ReleaseInstaller.IsRestart(args) && args[0] == "--update-failed") feedback = "更新失败，点击重试";
+            if (ReleaseInstaller.IsRestart(args) && args[0] == "--update-failed") feedback = Feedback.InstallFailed;
             DateTime last = DateTime.MinValue;
             Version seen = null, dismissed = null;
             try {
@@ -44,7 +46,7 @@ namespace ShibaPeek {
                     }
                 }
             } catch (Exception e) when (RegistryError(e)) { }
-            checks = new ReleaseChecks(ReleaseFeed.InstalledProductVersion, last, seen, query, Save, v => { if (!busy) feedback = null; RefreshRow(); }, dismissed);
+            checks = new ReleaseChecks(ReleaseFeed.InstalledProductVersion, last, seen, query, Save, v => { if (!busy) feedback = Feedback.Ready; RefreshRow(); }, dismissed);
             timer.Tick += async (s,e) => { timer.Stop(); await checks.Check(DateTime.UtcNow); RefreshRow(); Schedule(); };
             owner.Loaded += (s,e) => Schedule();
             owner.Closed += (s,e) => Dispose();
@@ -69,42 +71,59 @@ namespace ShibaPeek {
             timer.Start();
         }
         internal void AddTo(ContextMenu menu) {
-            if (!busy && feedback == "已是最新版本") feedback = null;
+            if (!busy && feedback == Feedback.Current) feedback = Feedback.Ready;
+            RefreshLanguage(menu);
+        }
+        internal void RefreshLanguage(ContextMenu menu) {
             row = new MenuItem { StaysOpenOnClick = true };
             row.Click += async (sender, e) => await Activate(((MenuItem)sender).Tag as Version);
             RefreshRow();
             menu.Items.Add(row);
         }
-        void Status(string text) { feedback = text; RefreshRow(); }
+        void Status(Feedback state) { feedback = state; RefreshRow(); }
         async Task Activate(Version selected) {
             if (disposed || busy) return;
             busy = true;
             timer.Stop();
             try {
-                Status(selected == null ? "正在检查更新…" : "正在准备更新…");
+                Status(selected == null ? Feedback.Checking : Feedback.Preparing);
                 var result = await checks.Check(DateTime.UtcNow, true);
                 if (disposed) return;
-                if (result == CheckResult.Failed) { Status("检查失败，点击重试"); return; }
-                if (!checks.HasNewer) { Status("已是最新版本"); return; }
+                if (result == CheckResult.Failed) { Status(Feedback.CheckFailed); return; }
+                if (!checks.HasNewer) { Status(Feedback.Current); return; }
                 // Checking never installs. A click on an existing update installs the latest stable build.
-                if (selected == null || checks.LastNotified < selected) { Status(null); return; }
-                await install(checks.LastNotified, Status, lifetime.Token);
+                if (selected == null || checks.LastNotified < selected) { Status(Feedback.Ready); return; }
+                await install(checks.LastNotified, title => {
+                    progressTitle = title;
+                    Status(Feedback.Installing);
+                }, lifetime.Token);
                 if (!disposed) quit();
             } catch (Exception) {
-                if (!disposed) Status("更新失败，点击重试");
+                if (!disposed) Status(Feedback.InstallFailed);
             } finally { busy = false; if (!disposed) { RefreshRow(); Schedule(); } }
         }
         void RefreshRow() {
             if (row == null) return;
             bool update = checks.HasNewer;
-            string title = feedback;
-            if (title == null || (!busy && update && title == "已是最新版本"))
-                title = update ? "更新到 v" + checks.LastNotified.ToString(3) : "检查更新";
+            var state = update && !busy && feedback == Feedback.Current ? Feedback.Ready : feedback;
+            string title;
+            switch (state) {
+                case Feedback.Checking: title = PetLanguage.Text("Checking for updates…", "正在检查更新…"); break;
+                case Feedback.Preparing: title = PetLanguage.Text("Preparing update…", "正在准备更新…"); break;
+                case Feedback.Current: title = PetLanguage.Text("Up to date", "已是最新版本"); break;
+                case Feedback.CheckFailed: title = PetLanguage.Text("Check failed. Click to retry", "检查失败，点击重试"); break;
+                case Feedback.InstallFailed: title = PetLanguage.Text("Update failed. Click to retry", "更新失败，点击重试"); break;
+                case Feedback.Installing: title = progressTitle(); break;
+                default:
+                    title = update ? PetLanguage.Text("Update to v", "更新到 v") + checks.LastNotified.ToString(3)
+                                   : PetLanguage.Text("Check for updates", "检查更新");
+                    break;
+            }
             row.Header = title;
-            row.Tag = update && !busy && (title.StartsWith("更新到 v", StringComparison.Ordinal) || title == "更新失败，点击重试") ? checks.LastNotified : null;
+            row.Tag = update && !busy && (state == Feedback.Ready || state == Feedback.InstallFailed) ? checks.LastNotified : null;
             row.IsEnabled = !busy;
             row.Icon = update && !busy ? new Ellipse { Width = 7, Height = 7, Fill = Brushes.Crimson } : null;
-            AutomationProperties.SetName(row, row.Icon != null ? title + "，有可用更新" : title);
+            AutomationProperties.SetName(row, row.Icon != null ? title + PetLanguage.Text(", update available", "，有可用更新") : title);
         }
         public void Dispose() {
             if (disposed) return;

@@ -14,6 +14,8 @@ Choose **black and tan, red, or white**. Right-click your Shiba to switch coats 
 
 ![Black and tan, red, and white Shibas lying down](assets/readme/resting-coats.png)
 
+In local Mac and Windows builds, menus follow your system language. Right-click the Shiba and open **Language / 语言** to choose **English**, **简体中文**, or the system language. Your choice is saved. To override it for one launch, quit the pet and start the executable with `--lang en` or `--lang zh`.
+
 ## Play with the ball
 
 **Fetch · Mac, Windows and browser.** Drag the ball from beside the Shiba’s front paws and release to throw. Its head follows your aim. It follows at a brisk walk, picks it up, turns and carries it back to its paws. On either desktop, choose **接球** to play right on your desktop.
@@ -51,7 +53,7 @@ Choose **Watch → Custom → Releases** on GitHub, or subscribe to [commits on 
 
 ## Optional task status
 
-Both apps start as standalone pets. To see work updates, right-click your Shiba or open the paw menu and choose **任务来源** (task source), then **Codex** or **GitHub Copilot**. Copilot tracks **This computer** sessions in the standalone GitHub Copilot desktop app. Each source keeps its own unread completions.
+Both apps start as standalone pets. To see work updates, right-click your Shiba or open the paw menu and choose **Codex** or **GHCP** (GitHub Copilot) in the **Source** row. Copilot tracks **This computer** sessions in the standalone GitHub Copilot desktop app. Each source keeps its own unread completions.
 
 - A number bubble shows how many chats need a reply, approval, or review.
 - A green check means a chat finished, even while others are running. Opening the task card clears the check and keeps the result visible for that visit. Three dots return if other work is still in progress.

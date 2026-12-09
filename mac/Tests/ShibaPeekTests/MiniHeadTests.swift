@@ -5,6 +5,40 @@ import Testing
 
 @MainActor
 struct MiniHeadTests {
+    @Test func openTaskCardRefreshesLanguageWithoutChangingChatTitles() async throws {
+        let saved = AppLanguage.preference
+        defer { AppLanguage.select(saved) }
+        AppLanguage.select(.english)
+        let model = PetModel(preferences: nil, taskStatusEnabled: true)
+        model.connectionStatus = .resynchronizing
+        model.reduceMotion = true
+        model.threads = [TestFixtures.activity(id: "未命名任务", status: .running, startedAt: nil),
+                         TestFixtures.activity(id: "", status: .running, startedAt: nil)]
+        model.openTasks()
+        let window = PetWindow(model: model)
+        defer { window.close() }
+        let host = try #require(window.contentView)
+        func collapseButton(in view: NSView) -> CardActionButton? {
+            if let button = view as? CardActionButton { return button }
+            return view.subviews.lazy.compactMap { collapseButton(in: $0) }.first
+        }
+        func waitForLabel(_ label: String) async throws {
+            for _ in 0..<30 {
+                host.layoutSubtreeIfNeeded()
+                if collapseButton(in: host)?.accessibilityLabel() == label { return }
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            #expect(collapseButton(in: host)?.accessibilityLabel() == label)
+        }
+        try await waitForLabel("Collapse task card")
+        #expect(model.connectionText == "Syncing again…")
+        #expect(model.displayThreads.map(\.displayTitle) == ["未命名任务", "Untitled task"])
+        AppLanguage.select(.chinese)
+        try await waitForLabel("收起任务卡片")
+        #expect(model.connectionText == "正在重新同步…" && model.showPanel)
+        #expect(model.displayThreads.map(\.displayTitle) == ["未命名任务", "未命名任务"])
+    }
+
     @Test(arguments: [PetModel.Edge.left, .right])
     func minusAcceptsFirstClickWhileBusyAndCanReopen(_ edge: PetModel.Edge) async throws {
         _ = NSApplication.shared
@@ -23,7 +57,7 @@ struct MiniHeadTests {
         host.layoutSubtreeIfNeeded()
 
         func button(in view: NSView) -> CardActionButton? {
-            if let match = view as? CardActionButton, match.accessibilityLabel() == "收起任务卡片" { return match }
+            if let match = view as? CardActionButton, match.accessibilityLabel() == L10n.text("收起任务卡片", "Collapse task card") { return match }
             return view.subviews.lazy.compactMap { button(in: $0) }.first
         }
         let minus = try #require(button(in: host))

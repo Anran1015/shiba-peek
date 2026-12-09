@@ -104,9 +104,9 @@ struct ReleaseInstallerTests {
         let sums = directory.appendingPathComponent(ReleaseInstaller.sumsName)
         let installedPlist = installed.appendingPathComponent("Contents/Info.plist")
         let before = try Data(contentsOf: installedPlist)
-        for (manifest, pinned, expectedError) in [(hash, String(repeating: "0", count: 64), "本地预览校验值"),
+        for (manifest, pinned, expectedError) in [(hash, String(repeating: "0", count: 64), L10n.text("本地预览校验值", "local preview checksum")),
                                                 (String(repeating: "0", count: 64), String(repeating: "0", count: 64), "SHA-256"),
-                                                (hash, hash, "签名校验失败")] {
+                                                (hash, hash, L10n.text("签名校验失败", "signature verification"))] {
             try Data("\(manifest)  \(ReleaseInstaller.zipName)\n".utf8).write(to: sums)
             do {
                 try await ReleaseInstaller(runningBundle: installed).install(version: "v0.7.12", preview: .init(directory: directory, expectedSHA256: pinned)) { _ in }

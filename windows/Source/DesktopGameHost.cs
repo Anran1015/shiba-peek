@@ -64,7 +64,8 @@ namespace ShibaPeek {
             Console.Error.WriteLine(ex);
             var message = new System.Windows.Controls.TextBlock {
                 Margin=new Thickness(16), TextWrapping=TextWrapping.Wrap,
-                Text="无法打开玩球窗口。请确认 Microsoft Edge WebView2 Runtime 已安装，并保留完整 ZIP 的内容。" + Environment.NewLine + ex.Message
+                Text=PetLanguage.Text("Could not open the game. Install Microsoft Edge WebView2 Runtime and extract the entire ZIP.",
+                    "无法打开玩球窗口。请确认 Microsoft Edge WebView2 Runtime 已安装，并保留完整 ZIP 的内容。") + Environment.NewLine + ex.Message
             };
             new Window {Title="Shiba Peek",Width=360,SizeToContent=SizeToContent.Height,Content=message,Topmost=true}.Show();
         }

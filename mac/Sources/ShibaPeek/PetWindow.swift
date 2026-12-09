@@ -8,6 +8,19 @@ enum PetMode: String, CaseIterable {
     case fetch = "接球"
     case solo = "自己玩球"
     case nap = "打个盹"
+
+    static var groupTitle: String { L10n.text("活动模式", "Activities") }
+
+    var title: String {
+        switch self {
+        case .edge: return L10n.text(rawValue, "Dock to edge")
+        case .rest: return L10n.text(rawValue, "Rest here")
+        case .wander: return L10n.text(rawValue, "Wandering")
+        case .fetch: return L10n.text(rawValue, "Play fetch")
+        case .solo: return L10n.text(rawValue, "Solo play")
+        case .nap: return L10n.text(rawValue, "Take a nap")
+        }
+    }
 }
 
 /// Transparent all-Spaces panel with pixel hit-testing, adapted from
@@ -256,20 +269,45 @@ final class PetWindow: NSPanel {
         makePetMenu().popUp(positioning: nil, at: point, in: host)
     }
 
-    func makePetMenu() -> NSMenu {
+    func makePetMenu(includeLanguage: Bool = true) -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
-        let source = NSMenuItem(title: "任务来源", action: nil, keyEquivalent: "")
+        let source = NSMenuItem(title: TaskSource.menuTitle, action: nil, keyEquivalent: "")
         source.view = PetTaskSourceControl(model: model)
         menu.addItem(source)
         addAppearance(to: menu)
         menu.addItem(.separator())
-        let modes = NSMenuItem(title: "活动模式", action: nil, keyEquivalent: "")
+        let modes = NSMenuItem(title: PetMode.groupTitle, action: nil, keyEquivalent: "")
         modes.view = PetModeControl(selected: currentMode) { [weak self] mode in self?.chooseMode(mode) }
         menu.addItem(modes)
         menu.addItem(.separator())
         releaseReminders.addItems(to: menu)
+        if includeLanguage {
+            menu.addItem(.separator())
+            addLanguage(to: menu)
+        }
         return menu
+    }
+
+    func addLanguage(to menu: NSMenu) {
+        let language = NSMenuItem(title: "Language / 语言", action: nil, keyEquivalent: "")
+        let choices = NSMenu(title: language.title)
+        let names: [(LanguagePreference, String)] = [
+            (.system, L10n.text("跟随系统", "Use System Language")), (.english, "English"), (.chinese, "简体中文"),
+        ]
+        for (preference, name) in names {
+            let item = choices.addItem(withTitle: name, action: #selector(selectLanguage(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = preference
+            item.state = preference == AppLanguage.preference ? .on : .off
+        }
+        language.submenu = choices
+        menu.addItem(language)
+    }
+
+    @objc private func selectLanguage(_ sender: NSMenuItem) {
+        guard let preference = sender.representedObject as? LanguagePreference else { return }
+        AppLanguage.select(preference)
     }
 
     private func addAppearance(to menu: NSMenu) {
@@ -352,8 +390,8 @@ final class PetWindow: NSPanel {
         }) else {
             guard mode != .automaticSolo else { model.soloIdle.restAfterPlay(); return }
             let alert = NSAlert()
-            alert.messageText = "找不到接球游戏资源"
-            alert.informativeText = "请重新安装完整的 Shiba Peek 应用。"
+            alert.messageText = L10n.text("找不到接球游戏资源", "The fetch game files are missing")
+            alert.informativeText = L10n.text("请重新安装完整的 Shiba Peek 应用。", "Reinstall Shiba Peek to restore the game files.")
             alert.runModal()
             return
         }

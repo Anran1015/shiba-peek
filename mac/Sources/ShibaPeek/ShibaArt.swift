@@ -6,9 +6,9 @@ enum PetCoat: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .black: return "黑柴"
-        case .golden: return "赤柴"
-        case .white: return "白柴"
+        case .black: return L10n.text("黑柴", "Black")
+        case .golden: return L10n.text("赤柴", "Red")
+        case .white: return L10n.text("白柴", "White")
         }
     }
     var assetPrefix: String { self == .black ? "" : rawValue + "-" }

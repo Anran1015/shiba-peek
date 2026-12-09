@@ -39,7 +39,7 @@ actor CopilotActivityReader {
             let asking = activity.latestKind == "agent_asking" && session[3] != "1"
             guard running || asking || max(updated ?? .distantPast, activity.latestTime ?? .distantPast) >= since || cursors[id] != nil else { continue }
             retained.insert(id)
-            let title = CodexThreadActivity.displayTitle(name: nil, title: session[1])
+            let title = CodexThreadActivity.sourceTitle(name: nil, title: session[1])
             var cursor = cursors.removeValue(forKey: id) ?? EventCursor()
             let caughtUp = cursor.update(directory: home.appendingPathComponent("session-state"), id: id, since: since)
             cursors[id] = cursor

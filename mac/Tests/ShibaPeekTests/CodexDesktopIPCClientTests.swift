@@ -19,7 +19,7 @@ struct CodexDesktopIPCClientTests {
         #expect(transport.connectPaths == [socketURL.path])
 
         transport.emit(.failed("socket closed"))
-        #expect(client.status == "已断开")
+        #expect(client.status == .disconnected)
 
         try await transport.waitForConnectionAttempts(2)
         #expect(transport.connectPaths == [socketURL.path, socketURL.path])
@@ -38,7 +38,7 @@ struct CodexDesktopIPCClientTests {
         )
 
         client.connect()
-        #expect(client.status == "已断开")
+        #expect(client.status == .disconnected)
         #expect(transport.connectPaths.isEmpty)
 
         try Data().write(to: socketURL)

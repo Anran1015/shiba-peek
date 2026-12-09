@@ -18,6 +18,7 @@ namespace ShibaPeek {
     internal static class Program {
         [STAThread] public static void Main(string[] args) {
             if (args.Length > 0 && args[0] == "--apply-release") {
+                PetLanguage.Initialize(PetLanguage.ReadPreference(PetWindow.DefaultPrefs), args);
                 ReleaseInstaller.ApplyAsHelper(args, text => MessageBox.Show(text, "Shiba Peek"));
                 return;
             }
@@ -33,7 +34,7 @@ namespace ShibaPeek {
                     pet.Loaded += (s,e) => ReleaseInstaller.WindowReady(args);
                     application.Run(pet);
                 } catch (Exception e) {
-                    if (!ReleaseInstaller.IsRestart(args)) MessageBox.Show("柴犬启动失败。请先完整解压 ZIP。\n" + e.Message, "Shiba Peek");
+                    if (!ReleaseInstaller.IsRestart(args)) MessageBox.Show(PetLanguage.Text("Shiba Peek could not start. Extract the entire ZIP first.", "柴犬启动失败。请先完整解压 ZIP。") + Environment.NewLine + e.Message, "Shiba Peek");
                 } finally { mutex.ReleaseMutex(); }
             }
         }
@@ -105,7 +106,7 @@ namespace ShibaPeek {
         Window card;
         TaskCardOutsideClick outsideCard;
         readonly StackPanel rows=new StackPanel(); string listKey=null;
-        const string DefaultPrefs=@"Software\ShibaPeek\WindowsPreview";
+        internal const string DefaultPrefs=@"Software\ShibaPeek\WindowsPreview";
         readonly string Prefs;
         const double BadgeHeight=28;
         static double Clamp(double x,double low,double high) { return Math.Min(Math.Max(x,low),Math.Max(low,high)); }
@@ -113,6 +114,7 @@ namespace ShibaPeek {
         public PetWindow() : this(DefaultPrefs) { }
         internal PetWindow(string preferencesPath) {
             Prefs=preferencesPath;
+            PetLanguage.Initialize(PetLanguage.ReadPreference(Prefs), Environment.GetCommandLineArgs().Skip(1).ToArray());
             Title="Shiba Peek";WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;AllowsTransparency=true;
             Background=Brushes.Transparent;Topmost=true;ShowInTaskbar=false;ShowActivated=false;SizeToContent=SizeToContent.Manual;
             using(var k=Registry.CurrentUser.OpenSubKey(Prefs)) if(k!=null) {
@@ -148,7 +150,7 @@ namespace ShibaPeek {
                 if(badgePressed) { badgePressed=false;OpenCard(); }
             };
             ContextMenu=new ContextMenu();
-            ContextMenu.Opened+=(s,e)=>{dockedTaskHover.Interrupt();CancelCurious();ResetGameIdle();BuildMenu();};
+            ContextMenu.Opened+=(s,e)=>{dockedTaskHover.Interrupt();CancelCurious();ResetGameIdle();if (PetLanguage.RefreshSystem()) RefreshLanguageSurfaces();BuildMenu();};
             ContextMenu.Closed+=(s,e)=>{hover=dockedPreview || dog.IsMouseOver;LayoutPet();Save();};
             ContextMenuOpening+=(s,e)=>{
                 if (RoamingActive && e.CursorLeft>=0 && e.CursorTop>=0 && !bubble.IsMouseOver && !HitWanderingDog(Mouse.GetPosition(this))) e.Handled=true;
@@ -418,6 +420,31 @@ namespace ShibaPeek {
                 RefreshBadge();
             }));
         }
+        void ChooseLanguage(string choice) {
+            PetLanguage.Select(choice);
+            using (var key=Registry.CurrentUser.CreateSubKey(Prefs)) {
+                if (PetLanguage.Choice == PetLanguage.SystemChoice) key.DeleteValue(PetLanguage.PreferenceKey, false);
+                else key.SetValue(PetLanguage.PreferenceKey, PetLanguage.Choice);
+            }
+            RefreshLanguageSurfaces();
+            PopulateMenu(true);
+        }
+        void RefreshLanguageSurfaces() {
+            RefreshBadge();
+            if (card == null) return;
+            UpdateCardLabels();
+            listKey = null;
+            ShowRows();
+        }
+        Button cardCollapse;
+        TextBlock cardHeading;
+        void UpdateCardLabels() {
+            string collapse = PetLanguage.Text("Collapse tasks", "收起任务");
+            cardCollapse.ToolTip=collapse;
+            System.Windows.Automation.AutomationProperties.SetName(cardCollapse,collapse);
+            cardHeading.Text=taskSource.Title()+PetLanguage.Text(" tasks", " 任务");
+            card.Title=taskSource.Title()+PetLanguage.Text(" · Shiba tasks", " · 柴犬任务");
+        }
         void RefreshBadge() {
             int count = activity.Attention;
             bool working = activity.Entries.Any(entry => entry.State == State.Running);
@@ -433,13 +460,20 @@ namespace ShibaPeek {
             bubble.Set(sign.Text, count > 0 ? Brushes.Sienna : done ? Brushes.ForestGreen : Brushes.White,
                 count > 0 || done ? Brushes.White : Brushes.DimGray);
             bubble.Visibility = sign.Text.Length == 0 ? Visibility.Hidden : Visibility.Visible;
-            if (tray!=null) {
-                string message = !taskStatusEnabled ? "柴犬桌宠" : count > 0 ? count+" 个聊天需要你" :
-                    done ? taskSource.Title()+" 任务已完成" : working ? taskSource.Title()+" 正在工作" :
-                    (activity.Connected ? "已连接 " : "正在连接 ")+taskSource.Title();
-                tray.Update(sign.Text,message);
-            }
+            if (tray!=null) tray.Update(sign.Text,TrayLabel(count,done,working));
             LayoutPet();
+        }
+        string TrayLabel(int count, bool done, bool working) {
+            if (!taskStatusEnabled) return PetLanguage.Text("Shiba Peek desktop pet", "柴犬桌宠");
+            if (count > 0) {
+                string english = count == 1 ? "{0} chat needs you" : "{0} chats need you";
+                return String.Format(PetLanguage.Text(english,"{0} 个聊天需要你"), count);
+            }
+            string provider = taskSource.Title();
+            if (done) return provider+PetLanguage.Text(" task completed", " 任务已完成");
+            if (working) return provider+PetLanguage.Text(" is working", " 正在工作");
+            string status = activity.Connected ? PetLanguage.Text("Connected to ", "已连接 ") : PetLanguage.Text("Connecting to ", "正在连接 ");
+            return status+provider;
         }
         void PlaceCard(){var a=WanderSurfaces.WorkArea(this);card.Left=Clamp(Left+Width+8+card.Width<=a.Right?Left+Width+8:Left-card.Width-8,a.Left,a.Right-card.Width);card.Top=Clamp(Top,a.Top,a.Bottom-card.Height);}
         void OpenCard() {
@@ -458,20 +492,20 @@ namespace ShibaPeek {
             var list=new ScrollViewer{Content=rows,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
             var panel=new DockPanel();
             var header=new DockPanel{Margin=new Thickness(10,6,8,2)};
-            var collapse=new Button{Content="−",Width=27,Height=24,ToolTip="收起任务"};
-            System.Windows.Automation.AutomationProperties.SetName(collapse,"收起任务");
+            var collapse=cardCollapse=new Button{Content="−",Width=27,Height=24};
             collapse.Click+=(s,e)=>card?.Close();
             DockPanel.SetDock(collapse,System.Windows.Controls.Dock.Right);header.Children.Add(collapse);
-            header.Children.Add(new TextBlock{Text=taskSource.Title()+" 任务",FontWeight=FontWeights.SemiBold,VerticalAlignment=VerticalAlignment.Center});
+            header.Children.Add(cardHeading=new TextBlock{FontWeight=FontWeights.SemiBold,VerticalAlignment=VerticalAlignment.Center});
             DockPanel.SetDock(header,System.Windows.Controls.Dock.Top);panel.Children.Add(header);panel.Children.Add(list);
-            card=new Window{Title=taskSource.Title()+" · 柴犬任务",Width=320,Height=285,Owner=this,ShowInTaskbar=false,ShowActivated=!fromDockHover,Topmost=true,ResizeMode=ResizeMode.NoResize,
+            card=new Window{Width=320,Height=285,Owner=this,ShowInTaskbar=false,ShowActivated=!fromDockHover,Topmost=true,ResizeMode=ResizeMode.NoResize,
                 WindowStyle=WindowStyle.ToolWindow,Background=Brushes.White,Content=panel};
+            UpdateCardLabels();
             var opened=card;
             opened.ContentRendered+=(s,e)=>{if(ReferenceEquals(card,opened)){cardRendered=true;AcknowledgeAfterRender(opened);}};
             opened.IsVisibleChanged+=(s,e)=>{WatchCard(opened);AcknowledgeAfterRender(opened);};
             opened.StateChanged+=(s,e)=>{WatchCard(opened);AcknowledgeAfterRender(opened);};
             opened.Closed+=(s,e)=>{
-                StopOutsideCardListener();list.Content=null;opened.Content=null;card=null;cardRendered=false;
+                StopOutsideCardListener();list.Content=null;opened.Content=null;card=null;cardHeading=null;cardCollapse=null;cardRendered=false;
                 acknowledgementQueued=false;completionsShownInCard.Clear();listKey=null;dockedPreview=false;
                 if(fromDockHover) {
                     bool sameVisit=!desktop && IsVisible && !closed && OnVisibleDockPixels(false);
@@ -490,23 +524,36 @@ namespace ShibaPeek {
             if(outsideCard==null && new System.Windows.Interop.WindowInteropHelper(opened).Handle!=IntPtr.Zero)
                 outsideCard=new TaskCardOutsideClick(this,opened,e=>bubble.IsMouseOver || (dog.IsMouseOver && (!RoamingActive || HitWanderingDog(e.GetPosition(this)))),()=>{if(ReferenceEquals(card,opened))opened.Close();});
         }
+        static string TaskStateLabel(State state) {
+            switch (state) {
+                case State.Approval: return PetLanguage.Text("Needs approval", "需要批准");
+                case State.Reply: return PetLanguage.Text("Needs your reply", "等你回复");
+                case State.Review: return PetLanguage.Text("Needs review", "需要查看");
+                case State.Done: return PetLanguage.Text("Completed", "已完成");
+                default: return PetLanguage.Text("Running", "进行中");
+            }
+        }
         void ShowRows(){
             var view=CompletionLedger.ForOpenCard(activity,completionsShownInCard.Values);
             string key=(view.Connected?"1":"0")+string.Join("|",view.Entries.Select(e=>e.Id.ToString()+e.State+e.Title+
                 (e.Completion==null?"":"/"+e.Completion.Id+"/"+e.Completion.Ordinal+"/"+e.Completion.EndedMs)));
             if(key==listKey){AcknowledgeAfterRender(card);return;}
             listKey=key;rows.Children.Clear();rows.Margin=new Thickness(12);
-            if(view.Entries.Count==0)rows.Children.Add(new TextBlock{Text=view.Connected?"现在很安静":"等待兼容的本机 "+taskSource.Title()+" 数据",TextWrapping=TextWrapping.Wrap});
+            if (view.Entries.Count==0) {
+                string empty = view.Connected ? PetLanguage.Text("All quiet", "现在很安静")
+                    : String.Format(PetLanguage.Text("Waiting for local {0} data", "等待兼容的本机 {0} 数据"), taskSource.Title());
+                rows.Children.Add(new TextBlock { Text=empty, TextWrapping=TextWrapping.Wrap });
+            }
             foreach (var entry in view.Entries) {
-                string state=entry.State==State.Approval?"需要批准":entry.State==State.Reply?"等你回复":entry.State==State.Review?"需要查看":entry.State==State.Done?"已完成":"进行中";
-                var button=new Button { Tag=entry, Content=new TextBlock { Text=state+"  ·  "+entry.Title,TextWrapping=TextWrapping.Wrap },
+                string title=String.IsNullOrEmpty(entry.Title) ? PetLanguage.Text("Untitled task", "未命名任务") : entry.Title;
+                var button=new Button { Tag=entry, Content=new TextBlock { Text=TaskStateLabel(entry.State)+"  ·  "+title,TextWrapping=TextWrapping.Wrap },
                     HorizontalContentAlignment=HorizontalAlignment.Left, Margin=new Thickness(0,0,0,5), Padding=new Thickness(7) };
                 var source=taskSource;
                 var link=source.SessionLink(entry.Id);
                 button.IsEnabled=link!=null;
                 button.Click+=(s,e)=>{
                     try { Process.Start(new ProcessStartInfo(link){UseShellExecute=true}); }
-                    catch(System.ComponentModel.Win32Exception) { MessageBox.Show("请打开 "+source.Title()+" 查看此聊天。","Shiba Peek"); }
+                    catch(System.ComponentModel.Win32Exception) { MessageBox.Show(String.Format(PetLanguage.Text("Open {0} to view this chat.", "请打开 {0} 查看此聊天。"), source.Title()),"Shiba Peek"); }
                 };
                 rows.Children.Add(button);
             }

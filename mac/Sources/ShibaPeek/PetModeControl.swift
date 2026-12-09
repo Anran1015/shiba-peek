@@ -11,7 +11,7 @@ final class PetModeControl: NSView {
         super.init(frame: NSRect(x: 0, y: 0, width: 310, height: 92))
         setAccessibilityElement(true)
         setAccessibilityRole(.radioGroup)
-        setAccessibilityLabel("活动模式")
+        setAccessibilityLabel(PetMode.groupTitle)
         for button in buttons {
             button.target = self
             button.action = #selector(selectMode(_:))
@@ -76,7 +76,7 @@ private final class ModeButton: NSButton {
     init(mode: PetMode) {
         self.mode = mode
         super.init(frame: .zero)
-        title = mode.rawValue
+        title = mode.title
         setButtonType(.pushOnPushOff)
         isBordered = false
         focusRingType = .none

@@ -33,14 +33,67 @@ struct PetAppearanceTests {
         host.layoutSubtreeIfNeeded()
         func x(_ control: NSView) -> CGFloat { control.convert(control.bounds, to: host).minX }
         #expect(x(source.control) == x(coat.control) && x(coat.control) == x(scale.slider))
-        #expect(coat.control.frame.width == source.control.frame.width)
+        #expect(coat.control.frame.size == source.control.frame.size)
+        func segments(of control: NSSegmentedControl) throws -> [NSAccessibilityProtocol] {
+            try #require(control.cell?.accessibilityChildren() as? [NSAccessibilityProtocol])
+        }
+        let sourceSegments = try segments(of: source.control), coatSegments = try segments(of: coat.control)
+        #expect(sourceSegments.count == 3 && coatSegments.count == 3)
+        let rects = sourceSegments.map { $0.accessibilityFrame() }
+        for (frame, other) in zip(rects, coatSegments.map({ $0.accessibilityFrame() })) {
+            #expect(frame.width > 0 && frame.height > 0)
+            #expect(frame.minX == other.minX && frame.size == other.size)
+            #expect(abs(frame.width - rects[0].width) <= 1)
+        }
+        #expect(sourceSegments.last?.accessibilityLabel() == "GitHub Copilot")
+        #expect(sourceSegments.last?.accessibilityHelp() == "GitHub Copilot")
         let captions = [source, coat, scale].compactMap { $0.subviews.compactMap { $0 as? NSTextField }.first }
-        #expect(captions.map(\.stringValue) == ["任务来源", "毛色", "大小"])
+        #expect(captions.map(\.stringValue) == [L10n.text("任务来源", "Source"), L10n.text("毛色", "Coat"), L10n.text("大小", "Size")])
+        #expect(captions.allSatisfy { $0.fittingSize.width <= $0.frame.width + 1 })
         let captionLeft = captions.map { $0.convert($0.bounds, to: host).minX }
         #expect(Set(captionLeft).count == 1 && x(source.control) > captionLeft[0])
         let choiceRight = coat.control.convert(coat.control.bounds, to: host).maxX
         #expect(abs(choiceRight - (host.bounds.maxX - menuColumn(in: coat).minX)) < 1)
 
+    }
+
+    @Test func languageMenuChangesNativeControlsAndCanRestoreSystemLanguage() throws {
+        let saved = AppLanguage.preference
+        defer { AppLanguage.select(saved) }
+        let model = PetModel(preferences: nil)
+        model.selectTaskSource(.copilot)
+        model.selectCoat(.golden)
+        let pet = PetWindow(model: model)
+        defer { pet.close() }
+        func choices(in menu: NSMenu) throws -> NSMenu {
+            let item = try #require(menu.items.last)
+            #expect(item.title == "Language / 语言")
+            return try #require(item.submenu)
+        }
+        func choose(_ preference: LanguagePreference) throws -> NSMenu {
+            let menu = pet.makePetMenu()
+            let languages = try choices(in: menu)
+            let choice = try #require(languages.items.first { $0.representedObject as? LanguagePreference == preference })
+            languages.performActionForItem(at: languages.index(of: choice))
+            let refreshed = pet.makePetMenu()
+            let updated = try choices(in: refreshed)
+            let selected = updated.items.filter { $0.state == .on }
+            #expect(selected.count == 1 && selected.first?.representedObject as? LanguagePreference == preference)
+            return refreshed
+        }
+        for (language, off, red, wander) in [(LanguagePreference.english, "Off", "Red", "Wandering"),
+                                              (.chinese, "关闭", "赤柴", "找自由")] {
+            let menu = try choose(language)
+            let source = try #require(menu.items.first?.view as? PetTaskSourceControl)
+            let coat = try #require(menu.items.compactMap { $0.view as? PetCoatControl }.first)
+            #expect(source.control.label(forSegment: 0) == off && source.control.selectedSegment == 2)
+            #expect(source.control.label(forSegment: 2) == "GHCP" && source.control.toolTip(forSegment: 2) == "GitHub Copilot")
+            #expect(model.taskSource.title == "GitHub Copilot")
+            #expect(coat.control.label(forSegment: coat.control.selectedSegment) == red)
+            #expect(try menu.modeControl().button(for: .wander).title == wander)
+        }
+        _ = try choose(.system)
+        #expect(model.coat == .golden && model.taskSource == .copilot)
     }
 
     @Test(arguments: [PetModel.Edge.left, .right], [PetCoat.white, .golden])
@@ -68,7 +121,7 @@ struct PetAppearanceTests {
 
         let menu = window.makePetMenu()
         menu.update()
-        #expect(menu.items.first?.title == "任务来源")
+        #expect(menu.items.first?.title == TaskSource.menuTitle)
         #expect(menu.items[1].view is PetCoatControl && menu.items[2].view is PetScaleControl)
         let coatView = try #require(menu.items.compactMap { $0.view as? PetCoatControl }.first)
         let switcher = try #require(coatView.subviews.compactMap { $0 as? NSSegmentedControl }.first)

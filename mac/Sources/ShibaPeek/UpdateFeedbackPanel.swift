@@ -1,7 +1,22 @@
 import AppKit
 
+enum UpdateProgress: Equatable {
+    case confirming, preparing, downloading, readingPreview, verifying, restarting
+
+    var title: String {
+        switch self {
+        case .confirming: return L10n.text("正在确认最新版本…", "Checking the latest release…")
+        case .preparing: return L10n.text("正在准备更新…", "Preparing the update…")
+        case .downloading: return L10n.text("正在下载更新…", "Downloading the update…")
+        case .readingPreview: return L10n.text("正在读取本地预览…", "Reading the local preview…")
+        case .verifying: return L10n.text("正在校验安装包…", "Verifying the update package…")
+        case .restarting: return L10n.text("正在重新启动桌宠…", "Restarting Shiba Peek…")
+        }
+    }
+}
+
 enum UpdateFeedback: Equatable {
-    case checking, current(String), found(String), checkFailed, installing(String), installFailed(String), rolledBack
+    case checking, current(String), found(String), checkFailed, installing(UpdateProgress), installFailed(UpdateFailure), rolledBack
 }
 
 /// The menu closes after selection. Keep the result and retry action visible on the desktop.
@@ -15,37 +30,62 @@ final class UpdateFeedbackPanel: NSObject {
     private var action: () -> Void = {}
     private var phase: UpdateFeedback?
 
+    override init() {
+        super.init()
+        NotificationCenter.default.addObserver(self, selector: #selector(refreshLanguage(_:)), name: .shibaLanguageDidChange, object: nil)
+    }
+
+    @objc private func refreshLanguage(_ notification: Notification) {
+        if let phase, window?.isVisible == true { render(phase) }
+    }
+
     func show(_ state: UpdateFeedback, action: @escaping () -> Void) {
         let panel = window ?? makePanel()
         let wasInstalling: Bool
         if case .installing = phase { wasInstalling = true } else { wasInstalling = false }
         self.phase = state
         self.action = action
+        render(state)
+        if case .installing = state, wasInstalling { return }
+        panel.center()
+        panel.makeKeyAndOrderFront(nil)
+    }
+
+    private func render(_ state: UpdateFeedback) {
         var busy = false
-        var buttonTitle = "好"
+        var buttonTitle = L10n.text("好", "OK")
         switch state {
         case .checking:
-            title.stringValue = "正在检查更新…"; detail.stringValue = "正在查询 Shiba Peek 最新正式版。"; busy = true
+            title.stringValue = L10n.text("正在检查更新…", "Checking for updates…")
+            detail.stringValue = L10n.text("正在查询 Shiba Peek 最新正式版。", "Looking for the latest Shiba Peek release.")
+            busy = true
         case .current(let tag):
-            title.stringValue = "已是最新版本"; detail.stringValue = "你正在使用 Shiba Peek " + tag + "。"
+            title.stringValue = L10n.text("已是最新版本", "You’re up to date")
+            detail.stringValue = L10n.text("你正在使用 Shiba Peek \(tag)。", "You’re using Shiba Peek \(tag).")
         case .found(let tag):
-            title.stringValue = "有新版本 " + tag; detail.stringValue = "更新后柴犬会自动重新启动。"; buttonTitle = "立即更新"
+            title.stringValue = L10n.text("有新版本 \(tag)", "Shiba Peek \(tag) is available")
+            detail.stringValue = L10n.text("更新后柴犬会自动重新启动。", "Shiba Peek will restart after the update.")
+            buttonTitle = L10n.text("立即更新", "Update now")
         case .checkFailed:
-            title.stringValue = "暂时无法检查更新"; detail.stringValue = "请稍后再试，或检查网络连接。"; buttonTitle = "重试"
-        case .installing(let text):
-            title.stringValue = text; detail.stringValue = "更新完成后柴犬会自动重新启动。"; busy = true
+            title.stringValue = L10n.text("暂时无法检查更新", "Couldn’t check for updates")
+            detail.stringValue = L10n.text("请稍后再试，或检查网络连接。", "Check your connection or try again later.")
+            buttonTitle = L10n.text("重试", "Try again")
+        case .installing(let progress):
+            title.stringValue = progress.title
+            detail.stringValue = L10n.text("更新完成后柴犬会自动重新启动。", "Shiba Peek will restart when the update finishes.")
+            busy = true
         case .rolledBack:
-            title.stringValue = "已恢复上一个版本"; detail.stringValue = "新版未能启动。你可以继续使用柴犬，稍后在菜单里重试。"
-        case .installFailed(let message):
-            title.stringValue = "更新未完成"; detail.stringValue = message; buttonTitle = "重试"
+            title.stringValue = L10n.text("已恢复上一个版本", "Previous version restored")
+            detail.stringValue = L10n.text("新版未能启动。你可以继续使用柴犬，稍后在菜单里重试。", "The update couldn’t start. You can keep using Shiba Peek and try again later from the menu.")
+        case .installFailed(let failure):
+            title.stringValue = L10n.text("更新未完成", "Update didn’t finish")
+            detail.stringValue = failure.message
+            buttonTitle = L10n.text("重试", "Try again")
         }
         if busy { spinner.startAnimation(nil) } else { spinner.stopAnimation(nil) }
         spinner.isHidden = !busy
         button.title = buttonTitle
         button.isHidden = busy
-        if case .installing = state, wasInstalling { return }
-        panel.center()
-        panel.makeKeyAndOrderFront(nil)
     }
 
     private func makePanel() -> NSPanel {

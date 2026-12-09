@@ -3,13 +3,18 @@ import Foundation
 enum TaskSource: String, CaseIterable {
     case off, codex, copilot
 
+    static var menuTitle: String { L10n.text("任务来源", "Task source") }
+
     var title: String {
         switch self {
-        case .off: return "关闭"
+        case .off: return L10n.text("关闭", "Off")
         case .codex: return "Codex"
         case .copilot: return "GitHub Copilot"
         }
     }
+
+    var waitingText: String { L10n.text("等待连接 \(title)", "Waiting for \(title)") }
+    var connectedText: String { L10n.text("已连接 \(title)", "Connected to \(title)") }
 
     static func saved(in defaults: UserDefaults?) -> Self {
         if let value = defaults?.string(forKey: "petTaskSource") { return Self(rawValue: value) ?? .off }

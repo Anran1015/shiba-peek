@@ -24,7 +24,7 @@ with tempfile.TemporaryDirectory(prefix='shiba-activity-') as name:
     stage=Path(name);src=stage/'fixture';src.mkdir();home=stage/'codex';home.mkdir()
     env=dict(os.environ,DOTNET_CLI_HOME=str(stage/'dotnet-home'),DOTNET_NOLOGO='1',DOTNET_SKIP_FIRST_TIME_EXPERIENCE='1',DOTNET_CLI_TELEMETRY_OPTOUT='1')
     major=int(subprocess.check_output([args.dotnet,'--version'],cwd=src,env=env,text=True).strip().split('.')[0]);assert major>=8
-    for p in (root/'Source/Activity.cs',root/'Source/CopilotActivityReader.cs',root/'Source/TaskSource.cs',root/'Source/TurnRequests.cs',root/'Source/CompletionLedger.cs',root/'ActivityTests/Fixture.cs'):shutil.copy2(p,src/p.name)
+    for p in (root/'Source/Activity.cs',root/'Source/CopilotActivityReader.cs',root/'Source/TaskSource.cs',root/'Source/PetLanguage.cs',root/'Source/TurnRequests.cs',root/'Source/CompletionLedger.cs',root/'ActivityTests/Fixture.cs'):shutil.copy2(p,src/p.name)
     (src/'NuGet.Config').write_text('<configuration><packageSources><clear/></packageSources></configuration>')
     (src/'Fixture.csproj').write_text('<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net%d.0</TargetFramework><OutputType>Exe</OutputType><NuGetAudit>false</NuGetAudit></PropertyGroup></Project>'%major)
     subprocess.run([args.dotnet,'build','Fixture.csproj','-c','Release','--nologo','-v:q'],cwd=src,env=env,check=True)
@@ -69,7 +69,7 @@ with tempfile.TemporaryDirectory(prefix='shiba-activity-') as name:
     def is_active(expected):
         data,result=snapshot();check(data[active]['State']==expected,(data[active],expected));check(sum(r['Id']==active for r in result['Entries'])==1,'one row per session')
     try:
-        data,x=snapshot();check(x['Attention']==3,'reply, failure and raw question');check(data[active]['State']=='Running' and data[active]['Title']=='我的审批聊天','name preferred, earlier turn outside range');check(data[untitled]['Title']=='未命名任务','unnamed fallback');check(data[done]['State']=='Done' and data[failed]['State']=='Review','unread states');check(data[partial]['State']=='Reply' and data[rawq]['State']=='Reply','partial and native question');check(data[external]['State']=='Running','outside sessions ignored');check(not {answered,child,hidden}.intersection(data),'resolved, hidden and child absent')
+        data,x=snapshot();check(x['Attention']==3,'reply, failure and raw question');check(data[active]['State']=='Running' and data[active]['Title']=='我的审批聊天','name preferred, earlier turn outside range');check(data[untitled]['Title']=='','unnamed title remains available for localization');check(data[done]['State']=='Done' and data[failed]['State']=='Review','unread states');check(data[partial]['State']=='Reply' and data[rawq]['State']=='Reply','partial and native question');check(data[external]['State']=='Running','outside sessions ignored');check(not {answered,child,hidden}.intersection(data),'resolved, hidden and child absent')
         append(call('function_call','functions.exec_command','call-shell',{'arguments':'{"sandbox_permissions":"require_escalated"}'}));append(call('function_call','mcp__custom.request_permissions','mcp-call'));is_active('Running')
         hook({'mcp__codex_app__send_message_to_thread':'approval','shell':'approval'});is_active('Running')
         hook({'request_user_input':'input'});is_active('Running')

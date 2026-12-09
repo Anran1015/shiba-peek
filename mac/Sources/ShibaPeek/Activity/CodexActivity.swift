@@ -43,14 +43,16 @@ nonisolated struct CodexWorkDetail: Equatable {
 }
 
 nonisolated struct CodexThreadActivity: Identifiable, Equatable {
-    static func displayTitle(name: String?, title: String?) -> String {
+    static func sourceTitle(name: String?, title: String?) -> String {
         let invisible = CharacterSet.whitespacesAndNewlines.union(.controlCharacters)
         for candidate in [name, title].compactMap({ $0 }) {
             let text = candidate.trimmingCharacters(in: invisible)
             if !text.isEmpty { return text }
         }
-        return "未命名任务"
+        return ""
     }
+
+    var displayTitle: String { title.isEmpty ? L10n.text("未命名任务", "Untitled task") : title }
 
     let id: String
     let title: String

@@ -81,13 +81,22 @@ internal static class GameSmoke {
             var menu=pet.ContextMenu;Check(menu.IsOpen,"game right-click menu did not open");
             foreach(string title in new[]{"一边儿去","趴下休息","找自由","接球","自己玩球","打个盹"})
                 Check(menu.Items.OfType<MenuItem>().Any(i=>Equals(i.Header,title)),"missing game menu mode: "+title);
+            var language = menu.Items.OfType<MenuItem>().Single(i=>Equals(i.Header,"Language / 语言"));
+            var english = language.Items.OfType<MenuItem>().Single(i=>Equals(i.Tag,"en"));
+            english.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent,english));
+            Check(ReferenceEquals(Field(pet,"game"),game) && menu.Items.OfType<MenuItem>().Any(i=>Equals(i.Header,"Solo play") && i.IsChecked),"Language change preserves the current game and mode");
             var elements=menu.Items.OfType<MenuItem>().Select(i=>i.Header).OfType<DependencyObject>().SelectMany(Children).ToList();
-            var coats=elements.OfType<ListBox>().Single();
-            coats.SelectedItem=coats.Items.OfType<ListBoxItem>().Single(b=>Equals(b.Content,"白柴"));
+            var selectors=elements.OfType<ListBox>().ToList();
+            var coats=selectors.Single(item=>System.Windows.Automation.AutomationProperties.GetAutomationId(item)=="Coat");
+            var sources=selectors.Single(item=>System.Windows.Automation.AutomationProperties.GetAutomationId(item)=="TaskSource");
+            Check(sources.Items.OfType<ListBoxItem>().Any(item=>Equals(item.Content,"GHCP") && Equals(item.ToolTip,"GitHub Copilot")),"Game menu uses abbreviated provider control");
+            coats.SelectedItem=coats.Items.OfType<ListBoxItem>().Single(b=>Equals(b.Content,"White"));
             var size=elements.OfType<Slider>().Single();Check(size.Minimum==100 && size.Maximum==200,"wrong slider range");
             size.Value=175;
             await Task.Delay(100);
             Check(await JS(game,"selected==='white' && Math.abs(Math.abs(world.getScreenCTM().a)-44.8*2.1875/86)<.002 && playing==='solo'")=="true","live game skin or scale not applied");
+            var chinese = menu.Items.OfType<MenuItem>().Single(i=>Equals(i.Header,"Language / 语言")).Items.OfType<MenuItem>().Single(i=>Equals(i.Tag,"zh"));
+            chinese.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent,chinese));
         }finally{pet.ContextMenu.IsOpen=false;}
         // WebView2 must produce both transparent desktop and painted dog/ball pixels.
         var view=Field(game,"view");var core=view.GetType().GetProperty("CoreWebView2").GetValue(view);
@@ -127,12 +136,14 @@ internal static class GameSmoke {
     }
     [STAThread]static int Main(){
         var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};int code=1;Window pet=null,backdrop=null;
+        string prefs=@"Software\ShibaPeek\Tests\"+Guid.NewGuid().ToString("N");
         app.Startup+=async (s,e)=>{try{
             var a=SystemParameters.WorkArea;
             backdrop=new Window{Left=a.Left,Top=a.Top,Width=a.Width,Height=a.Height,ShowActivated=false,ShowInTaskbar=false,WindowStyle=WindowStyle.None,Background=Brushes.SlateGray};backdrop.Show();
-            var asm=Assembly.LoadFrom(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"ShibaPeek.exe"));pet=(Window)Activator.CreateInstance(asm.GetType("ShibaPeek.PetWindow"),true);
+            var asm=Assembly.LoadFrom(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"ShibaPeek.exe"));using (var k=Microsoft.Win32.Registry.CurrentUser.CreateSubKey(prefs)) k.SetValue("petLanguage", "zh");
+            pet=(Window)Activator.CreateInstance(asm.GetType("ShibaPeek.PetWindow"),Members,null,new object[]{prefs},null);
             await Run(pet);code=0;
-        }catch(Exception ex){Console.Error.WriteLine(ex);}finally{if(pet!=null)pet.Close();if(backdrop!=null)backdrop.Close();app.Shutdown(code);}};
+        }catch(Exception ex){Console.Error.WriteLine(ex);}finally{if(pet!=null)pet.Close();if(backdrop!=null)backdrop.Close();Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(prefs,false);app.Shutdown(code);}};
         return app.Run();
     }
 }

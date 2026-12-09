@@ -16,15 +16,15 @@ struct CompanionModeTests {
         let window = PetWindow(model: pet)
         defer { window.close() }
         let menu = window.makePetMenu()
-        #expect(menu.item(withTitle: "查看任务") == nil)
+        #expect(menu.item(withTitle: L10n.text("查看任务", "View tasks")) == nil)
         let modes = try menu.modeControl()
-        #expect(modes.button(for: .fetch).title == "接球" && modes.button(for: .wander).title == "找自由")
+        #expect(modes.button(for: .fetch).title == PetMode.fetch.title && modes.button(for: .wander).title == PetMode.wander.title)
         let sources = try #require(menu.items.compactMap { $0.view as? PetTaskSourceControl }.first).control
-        #expect(sources.label(forSegment: sources.selectedSegment) == "关闭")
+        #expect(sources.label(forSegment: sources.selectedSegment) == TaskSource.off.title)
         sources.selectedSegment = try #require(TaskSource.allCases.firstIndex(of: .codex))
         sources.sendAction(sources.action, to: sources.target)
         #expect(PetModel(preferences: preferences).taskStatusEnabled)
-        #expect(pet.mood == .disconnected && window.makePetMenu().item(withTitle: "查看任务") == nil)
+        #expect(pet.mood == .disconnected && window.makePetMenu().item(withTitle: L10n.text("查看任务", "View tasks")) == nil)
         pet.connected = true
         pet.threads = [TestFixtures.activity(id: "waiting", status: .awaitingApproval, startedAt: nil)]
         pet.tap(); #expect(pet.showPanel && pet.mood == .attention)
@@ -184,8 +184,8 @@ struct CompanionModeTests {
             let grid = try menu.modeControl()
             grid.button(for: mode).performClick(nil)
             let modes = grid.subviews.compactMap { $0 as? NSButton }
-            #expect(modes.map(\.title) == ["一边儿去", "找自由", "趴下休息", "打个盹", "接球", "自己玩球"])
-            #expect(modes.filter { $0.state == .on }.map(\.title) == [mode.rawValue])
+            #expect(modes.map(\.title) == [PetMode.edge, .wander, .rest, .nap, .fetch, .solo].map(\.title))
+            #expect(modes.filter { $0.state == .on }.map(\.title) == [mode.title])
             #expect(window.currentMode == mode)
         }
         let screen = try #require(window.screen ?? NSScreen.main)

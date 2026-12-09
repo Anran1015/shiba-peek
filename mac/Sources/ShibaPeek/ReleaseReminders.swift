@@ -97,7 +97,7 @@ private final class ReleaseRedirectStopper: NSObject, URLSessionTaskDelegate {
 
 @MainActor
 final class ReleaseReminders: NSObject, NSMenuItemValidation {
-    typealias Install = (String, ReleaseInstaller.Preview?, @escaping @MainActor (String) -> Void) async throws -> Void
+    typealias Install = (String, ReleaseInstaller.Preview?, @escaping @MainActor (UpdateProgress) -> Void) async throws -> Void
     typealias Present = (UpdateFeedback, @escaping () -> Void) -> Void
 
     // Without a state image AppKit collapses the gutter in a menu of custom controls.
@@ -120,7 +120,7 @@ final class ReleaseReminders: NSObject, NSMenuItemValidation {
     private var latestConfirmed: PetRelease?
     private var manualCheck = false
     private(set) var installation: Task<Void, Never>?
-    private var installStatus: String?
+    private var installStatus: UpdateProgress?
 
     init(defaults: UserDefaults = .standard, version: String? = PetRelease.installedVersion,
          preview: ReleaseInstaller.Preview? = nil, fetch: @escaping () async throws -> PetRelease? = PetRelease.latest,
@@ -133,6 +133,8 @@ final class ReleaseReminders: NSObject, NSMenuItemValidation {
         self.install = install
         self.present = present ?? UpdateFeedbackPanel().show
         self.quit = quit
+        super.init()
+        NotificationCenter.default.addObserver(self, selector: #selector(languageChanged(_:)), name: .shibaLanguageDidChange, object: nil)
     }
 
     static func localPreview(arguments: [String]) -> ReleaseInstaller.Preview? {
@@ -207,7 +209,7 @@ final class ReleaseReminders: NSObject, NSMenuItemValidation {
     func showRecovery() { present(.rolledBack, {}) }
 
     func addItems(to menu: NSMenu) {
-        let item = menu.addItem(withTitle: "检查更新", action: #selector(performUpdateAction), keyEquivalent: "")
+        let item = menu.addItem(withTitle: L10n.text("检查更新", "Check for updates"), action: #selector(performUpdateAction), keyEquivalent: "")
         item.target = self
         menuItems.add(item)
         refreshMenus()
@@ -215,21 +217,23 @@ final class ReleaseReminders: NSObject, NSMenuItemValidation {
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool { installed != nil && installStatus == nil && !manualCheck }
 
+    @objc private func languageChanged(_ notification: Notification) { refreshMenus() }
+
     private func refreshMenus() {
         let target = available
         let hasUpdate = target != nil || usePreview
         let title: String
-        if let installStatus { title = installStatus }
-        else if manualCheck { title = "正在检查更新…" }
-        else if let target { title = "更新到 " + target.tag }
-        else { title = usePreview ? "安装本机预览更新" : "检查更新" }
+        if let installStatus { title = installStatus.title }
+        else if manualCheck { title = L10n.text("正在检查更新…", "Checking for updates…") }
+        else if let target { title = L10n.text("更新到 \(target.tag)", "Update to \(target.tag)") }
+        else { title = usePreview ? L10n.text("安装本机预览更新", "Install local preview update") : L10n.text("检查更新", "Check for updates") }
         let showsDot = hasUpdate && installStatus == nil
         for item in menuItems.allObjects {
             item.title = title
             item.isEnabled = validateMenuItem(item)
             // The state gutter lines up with mode checkmarks without indenting this action’s title.
             item.offStateImage = showsDot ? Self.unreadDot : Self.emptyGutter
-            item.setAccessibilityLabel(showsDot ? title + "，有可用更新" : title)
+            item.setAccessibilityLabel(showsDot ? L10n.text("\(title)，有可用更新", "\(title), update available") : title)
         }
     }
 
@@ -237,15 +241,15 @@ final class ReleaseReminders: NSObject, NSMenuItemValidation {
         guard installation == nil, installStatus == nil, let installed else { return }
         let local = usePreview ? preview : nil
         guard let target = available ?? (local != nil ? installed : nil) else { check(manually: true); return }
-        func progress(_ text: String) {
-            installStatus = text
+        func progress(_ state: UpdateProgress) {
+            installStatus = state
             refreshMenus()
-            present(.installing(text), {})
+            present(.installing(state), {})
         }
         // The red dot may have been cached yesterday. Install the current release even
         // if a newer one was published between opening the menu and selecting Update.
         let lookup = local == nil ? check() : nil
-        progress(local == nil ? "正在确认最新版本…" : "正在准备更新…")
+        progress(local == nil ? .confirming : .preparing)
         installation = Task { [self] in
             do {
                 var next = target
@@ -273,7 +277,7 @@ final class ReleaseReminders: NSObject, NSMenuItemValidation {
                 installation = nil
                 installStatus = nil
                 refreshMenus()
-                present(.installFailed(error.localizedDescription), { [weak self] in self?.performUpdateAction() })
+                present(.installFailed(.describing(error)), { [weak self] in self?.performUpdateAction() })
             }
         }
     }

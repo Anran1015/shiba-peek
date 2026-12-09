@@ -93,7 +93,8 @@ final class PetModel: ObservableObject {
     func placeBadge(below: Bool) { if badgeBelow != below { badgeBelow = below } }
     var walkMirrored: Bool { roaming ? walkFacesRight : edge == .left }
     @Published var connected = false
-    @Published var connectionText = "连接 Codex…"
+    @Published var connectionStatus: CodexConnectionStatus?
+    var connectionText: String { connectionStatus?.title ?? taskSource.waitingText }
     @Published var attentionAvailable = false
     enum Presentation { case docked, dockedTasks, desktop, tasks }
     @Published private(set) var presentation: Presentation {
@@ -192,6 +193,7 @@ final class PetModel: ObservableObject {
     private var marksStarted: TimeInterval?
     private var napLevel: Double = 0
     private var motionSubscription: AnyCancellable?
+    private var languageSubscription: AnyCancellable?
 
     enum Edge: String { case left, right }
     // Room for the largest full-body sprite beside the 300-point task card.
@@ -202,7 +204,6 @@ final class PetModel: ObservableObject {
         self.preferences = preferences
         let source = taskStatusEnabled.map { $0 ? TaskSource.codex : .off } ?? TaskSource.saved(in: preferences)
         self.taskSource = source
-        self.connectionText = "等待连接 " + source.title
         self.completionInbox = CompletionInbox.load(from: preferences, source: source)
         self.completionTrackingSince = (preferences?.object(forKey: source.key("petCompletionTrackingSince")) as? Date) ?? Date()
         self.coat = PetCoat(rawValue: preferences?.string(forKey: "petCoat") ?? "") ?? .black
@@ -218,6 +219,8 @@ final class PetModel: ObservableObject {
         if roaming {
             walkFacesRight = preferences?.object(forKey: "petRoamingHeadingRight") as? Bool ?? (edge == .left)
         }
+        languageSubscription = NotificationCenter.default.publisher(for: .shibaLanguageDidChange)
+            .sink { [weak self] _ in self?.objectWillChange.send() }
         motionSubscription = NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification)
             .receive(on: DispatchQueue.main)
             .map { _ in NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
@@ -235,7 +238,7 @@ final class PetModel: ObservableObject {
         liveThreads = []
         connected = false
         attentionAvailable = false
-        connectionText = "等待连接 " + source.title
+        connectionStatus = nil
         completionInbox = CompletionInbox.load(from: preferences, source: source)
         threads = completionInbox.rows(with: [])
         completionTrackingSince = Date()
@@ -399,13 +402,15 @@ final class PetModel: ObservableObject {
     }
     var badgeRect: CGRect { bubbleRect(for: pose) }
     var statusLabel: String {
-        if !taskStatusEnabled { return napFrame > 0 ? "正在打盹" : coat.title + "桌宠" }
+        if !taskStatusEnabled {
+            return napFrame > 0 ? L10n.text("正在打盹", "Napping") : L10n.text(coat.title + "桌宠", coat.title + " Shiba")
+        }
         switch mood {
-        case .idle: return taskSource.title + " 空闲"
-        case .working: return taskSource.title + " 正在忙"
-        case .attention: return "有 \(badgeNumber) 个任务需要你"
-        case .complete: return "任务完成，等你查看"
-        case .disconnected: return "等待连接 " + taskSource.title
+        case .idle: return L10n.text(taskSource.title + " 空闲", taskSource.title + " is idle")
+        case .working: return L10n.text(taskSource.title + " 正在忙", taskSource.title + " is working")
+        case .attention: return L10n.text("有 \(badgeNumber) 个任务需要你", badgeNumber == 1 ? "1 task needs you" : "\(badgeNumber) tasks need you")
+        case .complete: return L10n.text("任务完成，等你查看", "A completed task is ready to review")
+        case .disconnected: return taskSource.waitingText
         }
     }
     func updateFaceHover(_ inside: Bool) {
@@ -473,9 +478,11 @@ final class PetModel: ObservableObject {
     }
     var faceAction: String {
         switch presentation {
-        case .docked, .dockedTasks: return "停在桌面"
-        case .desktop: return napFrame > 0 ? "叫醒柴犬" : (taskStatusEnabled ? "查看任务" : "摸摸柴犬")
-        case .tasks: return "收起任务卡片"
+        case .docked, .dockedTasks: return L10n.text("停在桌面", "Rest on the desktop")
+        case .desktop:
+            if napFrame > 0 { return L10n.text("叫醒柴犬", "Wake up Shiba") }
+            return taskStatusEnabled ? L10n.text("查看任务", "View tasks") : L10n.text("摸摸柴犬", "Pet Shiba")
+        case .tasks: return L10n.text("收起任务卡片", "Collapse task card")
         }
     }
 
@@ -633,7 +640,7 @@ final class PetModel: ObservableObject {
         if let mood = demo {
             if mood == .idle || mood == .disconnected { return [] }
             return [CodexThreadActivity(
-                id: "00000000-0000-0000-0000-000000000001", title: "示例任务 · 仅预览",
+                id: "00000000-0000-0000-0000-000000000001", title: L10n.text("示例任务 · 仅预览", "Sample task · Preview"),
                 cwd: nil,
                 status: mood == .attention ? .awaitingFeedback : (mood == .complete ? .awaitingReview : .running),
                 work: nil, turnStartedAt: Date(), turnCompletedAt: nil, updatedAt: nil

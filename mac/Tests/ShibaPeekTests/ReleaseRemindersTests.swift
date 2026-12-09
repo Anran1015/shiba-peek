@@ -51,19 +51,19 @@ struct ReleaseRemindersTests {
         let first = NSMenu(), second = NSMenu()
         checker.addItems(to: first); checker.addItems(to: second)
         let row = try #require(first.items.first)
-        #expect(row.title == "检查更新" && row.offStateImage != nil && row.accessibilityLabel() == "检查更新" && checker.start() == nil)
+        #expect(row.title == L10n.text("检查更新", "Check for updates") && row.offStateImage != nil && row.accessibilityLabel() == L10n.text("检查更新", "Check for updates") && checker.start() == nil)
         let idleGutter = row.offStateImage
         first.performActionForItem(at: 0)
-        #expect(row.title == "正在检查更新…" && !row.isEnabled)
+        #expect(row.title == L10n.text("正在检查更新…", "Checking for updates…") && !row.isEnabled)
         await checker.check()?.value
         #expect(calls == 1 && notices == [.checking, .current("v0.7.12")])
-        #expect(row.title == "检查更新" && row.isEnabled)
+        #expect(row.title == L10n.text("检查更新", "Check for updates") && row.isEnabled)
         tag = nil
         await checker.check(manually: true)?.value
-        #expect(calls == 2 && notices.last == .checkFailed && row.title == "检查更新")
+        #expect(calls == 2 && notices.last == .checkFailed && row.title == L10n.text("检查更新", "Check for updates"))
         tag = "v0.7.13"
         await checker.check(manually: true)?.value
-        #expect(notices.last == .found("v0.7.13") && row.title == "更新到 v0.7.13" && row.offStateImage != nil)
+        #expect(notices.last == .found("v0.7.13") && row.title == L10n.text("更新到 v0.7.13", "Update to v0.7.13") && row.offStateImage != nil)
         #expect(row.offStateImage !== idleGutter && row.offStateImage?.size == idleGutter?.size)
         #expect(second.items.first?.title == row.title && second.items.first?.offStateImage === row.offStateImage)
     }
@@ -92,22 +92,22 @@ struct ReleaseRemindersTests {
         let checker = ReleaseReminders(defaults: defaults, version: "0.7.12", fetch: { PetRelease(tag: "v0.7.14") }, install: { tag, preview, report in
             #expect(tag == "v0.7.14" && preview == nil)
             attempts += 1
-            report("正在校验更新…")
+            report(.verifying)
             if attempts == 1 { throw URLError(.cannotDecodeContentData) }
         }, present: { state, _ in notices.append(state) }, quit: { restarts += 1 })
         let m = NSMenu(); checker.addItems(to: m)
         let row = try #require(m.items.first)
-        #expect(row.title == "更新到 v0.7.13" && row.offStateImage != nil)
+        #expect(row.title == L10n.text("更新到 v0.7.13", "Update to v0.7.13") && row.offStateImage != nil)
         m.performActionForItem(at: 0)
         checker.performUpdateAction()
         await checker.installation?.value
         #expect(attempts == 1 && restarts == 0 && row.isEnabled && row.offStateImage != nil)
-        #expect(notices.contains(.installing("正在校验更新…")))
+        #expect(notices.contains(.installing(.verifying)))
         checker.performUpdateAction(); await checker.installation?.value
         #expect(attempts == 2 && restarts == 1)
         let restarted = ReleaseReminders(defaults: defaults, version: "0.7.14")
         let post = NSMenu(); restarted.addItems(to: post)
-        #expect(post.items.first?.accessibilityLabel() == "检查更新" && post.items.first?.title == "检查更新")
+        #expect(post.items.first?.accessibilityLabel() == L10n.text("检查更新", "Check for updates") && post.items.first?.title == L10n.text("检查更新", "Check for updates"))
     }
 
     @Test func isolatedPreviewUsesPinnedPackageAndBothNativeMenus() async throws {
@@ -123,7 +123,7 @@ struct ReleaseRemindersTests {
         let pet = PetWindow(model: PetModel(preferences: nil), releaseReminders: checker)
         defer { pet.close() }
         let context = pet.makePetMenu(), status = NSMenu(); checker.addItems(to: status)
-        let row = try #require(context.item(withTitle: "安装本机预览更新"))
+        let row = try #require(context.item(withTitle: L10n.text("安装本机预览更新", "Install local preview update")))
         let statusRow = try #require(status.items.first)
         for update in [row, statusRow] {
             #expect(update.image == nil && update.indentationLevel == 0)

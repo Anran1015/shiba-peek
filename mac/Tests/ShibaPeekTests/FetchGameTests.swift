@@ -282,7 +282,7 @@ struct FetchGameTests {
     try await waitFor("game ready", game: game) { game.ready }
     let controls = try #require(game.makeMenu())
     let modes = try controls.modeControl()
-    #expect(modes.button(for: .solo).title == "自己玩球" && modes.button(for: .nap).title == "打个盹")
+    #expect(modes.button(for: .solo).title == PetMode.solo.title && modes.button(for: .nap).title == PetMode.nap.title)
     let coat = try #require(controls.items.compactMap { $0.view as? PetCoatControl }.first)
     let segments = try #require(coat.subviews.compactMap { $0 as? NSSegmentedControl }.first)
     let scale = try #require(controls.items.compactMap { $0.view as? PetScaleControl }.first)

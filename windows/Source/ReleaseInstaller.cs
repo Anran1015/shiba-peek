@@ -28,7 +28,7 @@ namespace ShibaPeek {
             } while (elapsed.Elapsed < TimeSpan.FromSeconds(seconds));
             return false;
         }
-        internal static async Task StageAndStart(Version version, Action<string> progress, CancellationToken cancellation) {
+        internal static async Task StageAndStart(Version version, Action<Func<string>> progress, CancellationToken cancellation) {
             ReleasePackage.RequireUpgrade(ReleaseFeed.InstalledProductVersion, version, version);
             string root = Path.GetDirectoryName(CurrentExe), id = Guid.NewGuid().ToString("N"), work = Folder(root, id);
             ReleasePackage.NoLinks(work);
@@ -38,12 +38,12 @@ namespace ShibaPeek {
                 using (var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellation)) {
                     limit.CancelAfter(TimeSpan.FromMinutes(3));
                     var token = limit.Token;
-                    progress("正在下载更新…");
+                    progress(() => PetLanguage.Text("Downloading update…", "正在下载更新…"));
                     using (var client = ReleaseAssets.Client(TimeSpan.FromMinutes(2))) {
                         await ReleaseAssets.Download(client, version, ReleaseFeed.Checksums, Path.Combine(work, ReleaseFeed.Checksums), 128 * 1024, token);
                         await ReleaseAssets.Download(client, version, ReleaseFeed.WindowsZip, Path.Combine(work, ReleaseFeed.WindowsZip), 160L * 1024 * 1024, token);
                     }
-                    progress("正在验证更新…");
+                    progress(() => PetLanguage.Text("Verifying update…", "正在验证更新…"));
                     var helper = Path.Combine(work, "update-helper.exe");
                     File.Copy(CurrentExe, helper);
                     if (File.Exists(CurrentExe + ".config")) File.Copy(CurrentExe + ".config", helper + ".config");
@@ -54,7 +54,7 @@ namespace ShibaPeek {
                         try {
                             if (!await Task.Run(() => Wait(ready, process, 60, token))) throw new InvalidDataException("The package could not be verified.");
                             token.ThrowIfCancellationRequested();
-                            progress("正在重新启动…");
+                            progress(() => PetLanguage.Text("Restarting…", "正在重新启动…"));
                             go.Set(); handedOff = true;
                         } finally {
                             // Before the go signal the helper can only be inspecting our staging directory.
@@ -116,7 +116,7 @@ namespace ShibaPeek {
                         return;
                     } catch (Exception) { }
                 }
-                report("更新未能完成。备份位置：" + work);
+                report(PetLanguage.Text("Update failed. Backup location: ", "更新未能完成。备份位置：") + work);
             }
         }
         static void RestartAndConfirm(string exe, string id) {

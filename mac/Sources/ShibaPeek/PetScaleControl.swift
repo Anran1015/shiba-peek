@@ -88,13 +88,14 @@ class PetChoiceControl: PetSettingRow {
     private let selectedIndex: () -> Int
     private let select: (Int) -> Void
 
-    init(title: String, labels: [String], distribution: NSSegmentedControl.Distribution,
+    init(title: String, labels: [String],
          selectedIndex: @escaping () -> Int, select: @escaping (Int) -> Void) {
         self.selectedIndex = selectedIndex
         self.select = select
         control = MenuSegments(labels: labels, trackingMode: .selectOne, target: nil, action: nil)
         super.init(title: title)
-        control.segmentDistribution = distribution
+        control.segmentDistribution = .fillEqually
+        control.controlSize = .regular
         control.segmentStyle = .rounded
         control.font = .systemFont(ofSize: 12)
         control.focusRingType = .none
@@ -125,8 +126,18 @@ class PetChoiceControl: PetSettingRow {
 final class PetTaskSourceControl: PetChoiceControl {
     init(model: PetModel) {
         let sources = TaskSource.allCases
-        super.init(title: "任务来源", labels: sources.map(\.title), distribution: .fillProportionally,
+        let labels = sources.map { $0 == .copilot ? "GHCP" : $0.title }
+        super.init(title: L10n.text("任务来源", "Source"), labels: labels,
                    selectedIndex: { sources.firstIndex(of: model.taskSource)! }, select: { model.selectTaskSource(sources[$0]) })
+        control.setAccessibilityLabel(TaskSource.menuTitle)
+        if let index = sources.firstIndex(of: .copilot) {
+            let fullName = TaskSource.copilot.title
+            control.setToolTip(fullName, forSegment: index)
+            let segments = control.cell?.accessibilityChildren() ?? []
+            if segments.indices.contains(index), let segment = segments[index] as? NSAccessibilityProtocol {
+                segment.setAccessibilityLabel(fullName)
+            }
+        }
     }
     required init?(coder: NSCoder) { nil }
 }
@@ -135,8 +146,10 @@ final class PetTaskSourceControl: PetChoiceControl {
 final class PetCoatControl: PetChoiceControl {
     init(model: PetModel) {
         let coats = PetCoat.allCases
-        super.init(title: "毛色", labels: coats.map(\.title), distribution: .fillEqually,
+        super.init(title: L10n.text("毛色", "Coat"), labels: coats.map(\.title),
                    selectedIndex: { coats.firstIndex(of: model.coat)! }, select: { model.selectCoat(coats[$0]) })
+        // CJK glyphs fill more of the em than the Latin source names beside them.
+        if AppLanguage.language == .chinese { control.font = .systemFont(ofSize: 10.75) }
     }
     required init?(coder: NSCoder) { nil }
 }
@@ -153,7 +166,7 @@ final class PetScaleControl: PetSettingRow {
         let base = Self.scaleAt100Percent
         slider = MenuSlider(value: model.scale / base * 100, minValue: 100,
                             maxValue: PetModel.scaleRange.upperBound / base * 100, target: nil, action: nil)
-        super.init(title: "大小")
+        super.init(title: L10n.text("大小", "Size"))
         percent.alignment = .right
         percent.textColor = .secondaryLabelColor
         percent.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
@@ -161,7 +174,7 @@ final class PetScaleControl: PetSettingRow {
         slider.isContinuous = true
         slider.target = self
         slider.action = #selector(changeSize)
-        slider.setAccessibilityLabel("桌宠大小（百分比）")
+        slider.setAccessibilityLabel(L10n.text("桌宠大小（百分比）", "Pet size (percent)"))
         addSubview(percent)
         addSubview(slider)
         updatePercent()
