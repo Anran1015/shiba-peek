@@ -48,11 +48,18 @@ def release_data(repo: Path, tag: str | None) -> dict:
                 raise ValueError(f"Expected one package version in {tag}:{path}")
             return matches[0]
 
-        mac = tagged_version("mac/tools/build.py", rf'"CFBundleShortVersionString"\s*:\s*"({VERSION})"')
+        version_file = "mac/Sources/ShibaPeek/ProductVersion.txt"
+        has_version_file = subprocess.check_output(
+            ["git", "-C", str(repo), "ls-tree", "--name-only", f"refs/tags/{tag}", "--", version_file], text=True
+        ).strip()
+        if has_version_file:
+            mac = tagged_version(version_file, rf"\A({VERSION})\s*\Z")
+        else:
+            mac = tagged_version("mac/tools/build.py", rf'"CFBundleShortVersionString"\s*:\s*"({VERSION})"')
         windows = tagged_version("windows/Source/Info.cs", rf'AssemblyFileVersion\(\s*"({VERSION}\.[0-9]+)"\s*\)')
         windows = windows.removesuffix(".0")
 
-    downloads = f"{REPO_URL}/releases/download/{tag}"
+    downloads = f"{REPO_URL}/releases/latest/download"
     return {
         "tag": tag, "macVersion": mac, "windowsVersion": windows,
         "releaseNotesUrl": f"{REPO_URL}/releases/tag/{tag}",

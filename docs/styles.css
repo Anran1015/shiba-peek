@@ -772,7 +772,6 @@ input:focus-visible,
 }
 
 /* ---------- Download & Install Section ---------- */
-.release-detail { margin:-12px 0 18px; font-size:13px; color:var(--ink-soft); }
 .download-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

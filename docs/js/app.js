@@ -413,12 +413,9 @@
       if (!data || !data.release) return;
 
       const rel = data.release;
-      $('#copilot-release-note').hidden = rel.tag !== 'v0.7.12';
       $$('[data-version-tag]').forEach((el) => { el.textContent = rel.tag; });
       $$('[data-mac-ver]').forEach((el) => { el.textContent = `v${rel.macVersion}`; });
       $$('[data-win-ver]').forEach((el) => { el.textContent = `v${rel.windowsVersion}`; });
-      $$('[data-mac-dl]').forEach((el) => { el.href = rel.macDownloadUrl; });
-      $$('[data-win-dl]').forEach((el) => { el.href = rel.windowsDownloadUrl; });
       $$('[data-release-notes]').forEach((el) => { el.href = rel.releaseNotesUrl; });
     })
     .catch(() => {});

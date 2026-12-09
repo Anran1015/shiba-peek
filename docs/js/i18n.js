@@ -53,7 +53,6 @@ window.SHIBA_I18N = {
     taskSourceLabel: 'Sample task source',
     bubbleLabel: 'Task status badge',
     cardLabel: 'Sample task list',
-    copilotReleaseNote: 'GitHub Copilot desktop support is in the preview build. The v0.7.12 download supports Codex.',
 
     dlEyebrow: 'Install or Build',
     dlTitle: 'Download Shiba Peek for Mac or Windows',
@@ -93,7 +92,7 @@ window.SHIBA_I18N = {
     menuFetch: 'Play fetch',
     menuSolo: 'Solo ball play',
     menuNap: 'Take a nap',
-    menuPat: 'Pat head (preview)',
+    menuPat: 'Pat head',
     menuTilt: 'Curious head tilt',
     menuCodex: 'Show sample task badges',
 
@@ -172,7 +171,6 @@ window.SHIBA_I18N = {
     taskSourceLabel: '示例任务来源',
     bubbleLabel: '任务状态气泡',
     cardLabel: '示例任务列表',
-    copilotReleaseNote: 'GitHub Copilot 桌面应用支持已加入预览版。v0.7.12 下载版支持 Codex。',
 
     dlEyebrow: '下载或源码构建',
     dlTitle: '下载桌面版，把柴柴领回家',
@@ -212,7 +210,7 @@ window.SHIBA_I18N = {
     menuFetch: '接球',
     menuSolo: '自己玩球',
     menuNap: '打个盹',
-    menuPat: '摸摸头（预览）',
+    menuPat: '摸摸头',
     menuTilt: '好奇歪头',
     menuCodex: '显示示例任务气泡',
 

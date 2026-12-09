@@ -4,7 +4,9 @@
 
 柴柴趴在屏幕边缘。鼠标移过去，它会探出头。点一下，它就来到桌面上陪你。
 
-[在浏览器认识柴柴](https://anran1015.github.io/shiba-peek/) · [直接玩接球](https://anran1015.github.io/shiba-peek/games/fetch.html) · [下载 Mac 版](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Mac.zip) · [下载 Windows 版](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Windows.zip)
+**[访问柴柴官网](https://anran1015.github.io/shiba-peek/?lang=zh) · [在浏览器试玩接球](https://anran1015.github.io/shiba-peek/games/fetch.html)**
+
+[下载 Mac 版](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Mac.zip) · [下载 Windows 版](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Windows.zip)
 
 **v0.7.13** 包含 **Mac 0.7.13** 和 **Windows 0.1.9**。[更新说明与校验值](https://github.com/Anran1015/shiba-peek/releases/tag/v0.7.13) <!-- published-release -->
 
@@ -12,14 +14,15 @@
 
 有**黑柴、赤柴、白柴**三种毛色。右键点柴柴就能换毛色，也能用滑杆调整大小。趴着时，在柴柴身上来回晃动鼠标，它会向右歪头看你，停两秒后自己回正。
 
-在 Mac 和 Windows 本地版中，趁柴柴醒着趴在桌面时，双击脑袋或贝雷帽就能拍拍它。它会闭眼压低耳朵，甩甩头，再摇尾巴。开启系统的减少动态效果后，它会短暂闭眼。
+在 Mac 和 Windows 上，趁柴柴醒着趴在桌面时，双击脑袋或贝雷帽就能拍拍它。它会闭眼压低耳朵，甩甩头，再摇尾巴。开启系统的减少动态效果后，它会短暂闭眼。
 
 ![黑柴、赤柴和白柴并排趴着](assets/readme/resting-coats.png)
+
+Mac 和 Windows 版的菜单默认跟随系统语言。右键柴柴，打开「Language / 语言」，可以选 English、简体中文或「跟随系统」。柴柴会记住选择。本地调试时，先退出桌宠，再用 `--lang en` 或 `--lang zh` 启动可执行文件，就能只为这一次启动指定语言。
 
 ## 使用统计
 
 Mac 和 Windows 的「匿名使用统计」默认关闭。开启后，桌宠按天累计运行和互动次数。维护者可在本地看板按日期和平台查看活跃安装、各功能使用次数及毛色和大小分布。[使用看板与接收端说明](telemetry/README.md)
-Mac 和 Windows 本地构建的菜单默认跟随系统语言。右键柴柴，打开「Language / 语言」，可以选 English、简体中文或「跟随系统」。柴柴会记住选择。本地调试时，先退出桌宠，再用 `--lang en` 或 `--lang zh` 启动可执行文件，就能只为这一次启动指定语言。
 
 ## 和柴柴玩球
 
@@ -92,4 +95,4 @@ Windows 在 Visual Studio 中安装「.NET 桌面开发」工作负载和 .NET F
 
 ### 同步网页版
 
-安装 Pillow 11.3.0 后，在仓库根目录运行 `python tools/sync_site.py`。脚本导出柴柴素材，将原生接球游戏及其桌面适配脚本复制到 `docs/games/`，并从英文 README 读取已发布版本。发版后，可在本地取得对应标签，运行 `python tools/sync_site.py --release-tag TAG` 更新版本和下载链接。
+安装 Pillow 11.3.0 后，在仓库根目录运行 `python tools/sync_site.py`。脚本导出柴柴素材，将原生接球游戏及其桌面适配脚本复制到 `docs/games/`，并从英文 README 读取已发布版本。发版后，可在本地取得对应标签，运行 `python tools/sync_site.py --release-tag TAG` 更新官网展示的版本与发行说明。

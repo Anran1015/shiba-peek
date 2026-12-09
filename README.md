@@ -4,7 +4,9 @@
 
 A Shiba Inu lives at the edge of your screen. Hover and it peeks out. Click and it settles on your desktop.
 
-[Meet the Shiba in your browser](https://anran1015.github.io/shiba-peek/) · [Play fetch directly](https://anran1015.github.io/shiba-peek/games/fetch.html) · [Download for Mac](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Mac.zip) · [Download for Windows](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Windows.zip)
+**[Visit the official website](https://anran1015.github.io/shiba-peek/?lang=en) · [Play fetch in your browser](https://anran1015.github.io/shiba-peek/games/fetch.html)**
+
+[Download for Mac](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Mac.zip) · [Download for Windows](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Windows.zip)
 
 Release **v0.7.13** includes **Mac 0.7.13** and **Windows 0.1.9**. [Release notes and checksums](https://github.com/Anran1015/shiba-peek/releases/tag/v0.7.13) <!-- published-release -->
 
@@ -16,11 +18,11 @@ Mac and Windows users can opt in from the pet menu. The local dashboard shows da
 
 Choose **black and tan, red, or white**. Right-click your Shiba to switch coats or adjust its size. Move the pointer back and forth over a resting Shiba and it tilts its head to the right, holds for two seconds, then straightens up.
 
-In local Mac and Windows builds, double-click the head or beret while your Shiba is lying awake. It closes its eyes, folds its ears, shakes its head, then wags its tail. With reduced motion enabled, it briefly closes its eyes.
+On Mac or Windows, double-click the head or beret while your Shiba is lying awake. It closes its eyes, folds its ears, shakes its head, then wags its tail. With reduced motion enabled, it briefly closes its eyes.
 
 ![Black and tan, red, and white Shibas lying down](assets/readme/resting-coats.png)
 
-In local Mac and Windows builds, menus follow your system language. Right-click the Shiba and open **Language / 语言** to choose **English**, **简体中文**, or the system language. Your choice is saved. To override it for one launch, quit the pet and start the executable with `--lang en` or `--lang zh`.
+On Mac and Windows, menus follow your system language. Right-click the Shiba and open **Language / 语言** to choose **English**, **简体中文**, or the system language. Your choice is saved. To override it for one launch, quit the pet and start the executable with `--lang en` or `--lang zh`.
 
 ## Play with the ball
 

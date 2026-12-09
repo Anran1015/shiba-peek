@@ -210,6 +210,7 @@ let sleepLevel = 0;
 let restingAtHome = false;
 let restRequested = false;
 let restBlocked = false;
+let wasSleeping = false;
 
 function wakeDog() {
   lastInteraction = performance.now();
@@ -243,6 +244,8 @@ function updateRest(now) {
   const activity=browserIdleActivity(now,idle);
   if(activity==='play') { preferNapAfterPlay=true; startSoloPlay(true); return false; }
   const sleeping = idle && (restRequested || (activity==='sleep' && now-lastInteraction>=restDelay));
+  if(sleeping && !wasSleeping && !restRequested) window.shibaAutomaticNap?.();
+  wasSleeping = sleeping;
   if(sleeping) preferNapAfterPlay=false;
   const previous = sleepLevel;
   if (sleeping) restingAtHome = true;
