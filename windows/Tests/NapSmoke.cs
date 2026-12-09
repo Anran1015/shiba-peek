@@ -233,6 +233,31 @@ internal static class NapSmoke {
         Check(overlay.Visibility==Visibility.Hidden,"The dog reopens its eyes after 190 ms");
     }
 
+    static void CheckReleaseStar(Assembly app) {
+        string path = @"Software\ShibaPeek\Tests\" + Guid.NewGuid().ToString("N");
+        Window pet = null;
+        try {
+            using(var key = Registry.CurrentUser.CreateSubKey(path)) {
+                key.SetValue("releaseReminders",1);
+                key.SetValue("releaseLastNotified","999.0.0");
+                key.SetValue("releaseLastCheckUtc",DateTime.UtcNow.ToString("O"));
+            }
+            Func<Window> launch = () => (Window)Activator.CreateInstance(app.GetType("ShibaPeek.PetWindow"),
+                Instance,null,new object[]{path},null);
+            pet = launch(); pet.Show(); pet.UpdateLayout();
+            var star = (Button)Field(pet,"releaseStar");
+            Check(star.IsVisible && star.ActualWidth==24,"A pending release appears on the docked pet");
+            var at = star.TranslatePoint(new Point(star.ActualWidth/2,star.ActualHeight/2),pet);
+            var hit = pet.InputHitTest(at) as DependencyObject;
+            while (hit!=null && hit!=star) hit=VisualTreeHelper.GetParent(hit);
+            Check(hit==star,"The pin is the top pointer target at the hat");
+            star.RaiseEvent(new RoutedEventArgs(Button.ClickEvent,star));
+            Check(!star.IsVisible && Field(pet,"card")==null && !(bool)Field(pet,"desktop"),"One click only dismisses the star");
+            pet.Close(); pet=launch(); pet.Show();
+            Check(!((Button)Field(pet,"releaseStar")).IsVisible,"The dismissal survives relaunch");
+        } finally { if(pet!=null)pet.Close(); Registry.CurrentUser.DeleteSubKeyTree(path,false); }
+    }
+
     [STAThread] static void Main(string[] args) {
         var app = Assembly.LoadFrom(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ShibaPeek.exe"));
         Check(app.GetName().Version == new Version(0, 1, 8, 0), "Wrong Windows executable version");
@@ -243,6 +268,7 @@ internal static class NapSmoke {
         DockedHoverChecks.Verify(app);
         WanderArtworkChecks.Verify(app);
         var application = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        CheckReleaseStar(app);
         string prefs=@"Software\ShibaPeek\Tests\"+Guid.NewGuid().ToString("N");
         Func<Window> newPet=()=>(Window)Activator.CreateInstance(app.GetType("ShibaPeek.PetWindow"),
             Instance,null,new object[]{prefs},null);

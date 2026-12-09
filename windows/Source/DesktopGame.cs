@@ -18,6 +18,7 @@ namespace ShibaPeek {
         readonly PetWindow pet;
         readonly Window scene = new Window();
         readonly GameTarget ball, dog, badge;
+        readonly Window releasePin = new Window();
         readonly WebView2CompositionControl view;
         readonly DispatcherTimer timer = new DispatcherTimer();
         readonly JavaScriptSerializer json = new JavaScriptSerializer();
@@ -49,6 +50,10 @@ namespace ShibaPeek {
             scene.Opacity=0; scene.IsHitTestVisible=false;
             view=new WebView2CompositionControl { DefaultBackgroundColor=System.Drawing.Color.Transparent, Focusable=false };
             scene.Content=view; ball=new GameTarget(this,GamePart.Ball);dog=new GameTarget(this,GamePart.Dog);badge=new GameTarget(this,GamePart.Badge);
+            GameWindowStyles.Set(releasePin,false);
+            releasePin.Width=releasePin.Height=ReleaseStar.Target;
+            releasePin.Content=new ReleaseStar(pet.releases);
+            pet.releases.Changed+=SyncReleasePin;
             timer.Interval=TimeSpan.FromMilliseconds(1000d/90); timer.Tick+=(s,e)=>Tick();
             SystemParameters.StaticPropertyChanged+=SystemChanged;
         }
@@ -112,12 +117,27 @@ namespace ShibaPeek {
                 return;
             }
             var obj=data as Dictionary<string,object>;object home; Point p;
+            if(obj!=null && obj.TryGetValue("releasePin",out home) && home is object[] && ScreenPoint((object[])home,0,out p)) {
+                if(Ready && pet.releases.Badge!=null) {
+                    double side=ReleaseStar.Target;
+                    releasePin.Left=Math.Max(area.Left,Math.Min(area.Right-side,p.X-side/2));
+                    releasePin.Top=Math.Max(area.Top,Math.Min(area.Bottom-side,p.Y-side/2));
+                    if(!releasePin.IsVisible)releasePin.Show();
+                }
+                return;
+            }
             if(obj!=null && obj.TryGetValue("home",out home) && home is object[] && ScreenPoint((object[])home,0,out p)){MovedHome=p;return;}
             var row=data as object[]; Point b,f;
             if(row==null||row.Length!=5||!(row[4] is bool)||!ScreenPoint(row,0,out b)||!ScreenPoint(row,2,out f))return;
             Foot=f;ballPoint=b;playing=(bool)row[4];
-            if(!Ready){Ready=true;scene.Opacity=1;if(Solo && !Automatic)Command("keepPlayingSolo");pet.GameReady(this);if(!disposed)timer.Start();}
+            if(!Ready){Ready=true;scene.Opacity=1;if(Solo && !Automatic)Command("keepPlayingSolo");pet.GameReady(this);if(!disposed){SyncReleasePin();timer.Start();}}
             if(!disposed)PositionControls();
+        }
+        void SyncReleasePin() {
+            if(!Ready || disposed) return;
+            bool visible = pet.releases.Badge != null;
+            if(!visible && releasePin.IsVisible) releasePin.Hide();
+            Command("setReleasePin",visible);
         }
         void PositionControls() {
             if(Solo || !playing || ball.Pressed)ball.Place(ballPoint,20*scale,20*scale);
@@ -157,7 +177,7 @@ namespace ShibaPeek {
             bool frameDue=now>=nextGameFrame;
             if(!frameDue && playing && !Solo)return;
             var mouse=GameWindowStyles.Pointer(scene);
-            bool test=mouse.HasValue && !ball.Pressed && !dog.Pressed && !ball.Contains(mouse.Value) && !badge.Contains(mouse.Value)
+            bool test=mouse.HasValue && !ball.Pressed && !dog.Pressed && !(releasePin.IsVisible && new Rect(releasePin.Left,releasePin.Top,releasePin.Width,releasePin.Height).Contains(mouse.Value)) && !ball.Contains(mouse.Value) && !badge.Contains(mouse.Value)
                 && new Rect(Foot.X-130*scale,Foot.Y-156*scale,260*scale,180*scale).Contains(mouse.Value);
             if(test){
                 double x=mouse.Value.X-area.Left,y=mouse.Value.Y-area.Top;
@@ -190,6 +210,7 @@ namespace ShibaPeek {
             if(disposed)return;disposed=true;timer.Stop();SystemParameters.StaticPropertyChanged-=SystemChanged;
             if(pet.ContextMenu.PlacementTarget is GameTarget){pet.ContextMenu.IsOpen=false;pet.ContextMenu.PlacementTarget=null;}
             if(view.CoreWebView2!=null)view.CoreWebView2.WebMessageReceived-=Message;
+            pet.releases.Changed-=SyncReleasePin;releasePin.Close();
             ball.Close();dog.Close();badge.Close();view.Dispose();scene.Content=null;scene.Close();
         }
     }

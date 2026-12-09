@@ -10,6 +10,7 @@ struct ReleaseRemindersTests {
     }
 
     @Test func acceptsOnlyAReadyMacAssetAndStableNumericTag() throws {
+        #expect(PetRelease.installedVersion.flatMap { PetRelease(tag: "v" + $0) } != nil)
         func response(_ tag: String, draft: Bool = false, preview: Bool = false,
                       asset: String = "Shiba-Peek-Mac.zip", state: String = "uploaded") throws -> PetRelease? {
             let json: [String: Any] = ["tag_name": tag, "draft": draft, "prerelease": preview,
@@ -35,13 +36,13 @@ struct ReleaseRemindersTests {
     @Test func optInOnceAcrossMenusAndRelaunch() async throws {
         let (defaults, name) = isolatedDefaults()
         defer { defaults.removePersistentDomain(forName: name) }
-        var calls = 0, notices: [String] = [], opened: [URL] = []
+        var calls = 0, opened: [URL] = []
         var tag = "v0.7.10"
         func instance(_ version: String = "0.7.9") -> ReleaseReminders {
             ReleaseReminders(defaults: defaults, version: version, fetch: {
                 calls += 1
                 return PetRelease(tag: tag)
-            }, announce: { notices.append($0.tag); return true }, openPage: { opened.append($0) })
+            }, openPage: { opened.append($0) })
         }
         let first = instance()
         #expect(first.start() == nil && calls == 0)
@@ -64,12 +65,18 @@ struct ReleaseRemindersTests {
         #expect(relaunched.enabled)
         #expect(relaunched.start() == nil && calls == 1)
         await relaunched.check()?.value
-        #expect(notices == ["v0.7.10"])
+        let pin = try #require(relaunched.badge)
+        #expect(pin.tag == "v0.7.10")
+        relaunched.dismiss(pin)
+        #expect(relaunched.badge == nil && relaunched.available == pin)
+        #expect(instance().badge == nil && opened.count == 1)
         tag = "v0.7.9"
         await relaunched.check()?.value
         tag = "v0.8.0"
         await relaunched.check()?.value
-        #expect(notices == ["v0.7.10", "v0.8.0"])
+        #expect(relaunched.badge?.tag == "v0.8.0")
+        relaunched.dismiss(pin)
+        #expect(relaunched.badge?.tag == "v0.8.0")
         #expect(instance("0.8.0").available == nil)
         relaunched.setEnabled(false)
         first.setEnabled(false)
@@ -80,36 +87,66 @@ struct ReleaseRemindersTests {
         let (defaults, name) = isolatedDefaults()
         defer { defaults.removePersistentDomain(forName: name) }
         var continuation: CheckedContinuation<PetRelease?, Error>?
-        var notices = 0
         let checker = ReleaseReminders(defaults: defaults, version: "0.7.9", fetch: {
             try await withCheckedThrowingContinuation { continuation = $0 }
-        }, announce: { _ in notices += 1; return true })
+        })
         let first = checker.setEnabled(true)
         while continuation == nil { await Task.yield() }
         checker.setEnabled(false)
         continuation?.resume(returning: PetRelease(tag: "v0.8.0"))
         continuation = nil
         await first?.value
-        #expect(notices == 0 && checker.available == nil)
+        #expect(checker.badge == nil && checker.available == nil)
         let retry = checker.setEnabled(true)
         while continuation == nil { await Task.yield() }
         continuation?.resume(throwing: URLError(.notConnectedToInternet))
         await retry?.value
-        #expect(notices == 0 && checker.available == nil)
+        #expect(checker.badge == nil && checker.available == nil)
         checker.setEnabled(false)
     }
 
-    @Test func failedPresentationCanRetry() async {
+    @Test func oneClickOnThePortraitPinKeepsDogAndTaskCardInPlace() async throws {
+        _ = NSApplication.shared
         let (defaults, name) = isolatedDefaults()
         defer { defaults.removePersistentDomain(forName: name) }
-        var displayed = false
-        let checker = ReleaseReminders(defaults: defaults, version: "0.7.10", fetch: { PetRelease(tag: "v0.7.11") },
-                                       announce: { _ in displayed })
+        let checker = ReleaseReminders(defaults: defaults, version: "0.7.12", fetch: { PetRelease(tag: "v0.7.13") })
         await checker.setEnabled(true)?.value
-        #expect(checker.available == nil)
-        displayed = true
-        await checker.check()?.value
-        #expect(checker.available?.tag == "v0.7.11")
+        let model = PetModel(preferences: nil, taskStatusEnabled: true)
+        let window = PetWindow(model: model, releaseReminders: checker)
+        defer { window.close() }
+        model.stayOnDesktop()
+        window.orderBack(nil)
+        try await Task.sleep(for: .milliseconds(450))
+        let rect = model.releaseStarRect, original = model.presentation
+        let point = CGPoint(x: rect.midX + 8, y: rect.midY)
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            let event = try #require(NSEvent.mouseEvent(with:type, location:point, modifierFlags:[],
+                timestamp:ProcessInfo.processInfo.systemUptime, windowNumber:window.windowNumber,
+                context:nil, eventNumber:1, clickCount:1, pressure:type == .leftMouseDown ? 1 : 0))
+            window.sendEvent(event)
+        }
+        #expect(checker.badge == nil && checker.available != nil)
+        #expect(model.presentation == original && !model.showPanel)
+    }
+
+    @Test func dockedStarKeepsItsHitTargetAndDoesNotOpenTasks() async throws {
+        let (defaults, name) = isolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: name) }
+        let checker = ReleaseReminders(defaults: defaults, version: "0.7.10", fetch: { PetRelease(tag: "v0.7.11") })
+        await checker.setEnabled(true)?.value
+        let model = PetModel(preferences: nil)
+        let window = PetWindow(model: model, releaseReminders: checker)
+        defer { window.close() }
+        for edge in [PetModel.Edge.left, .right] {
+            model.dock(edge)
+            let resting = model.releaseStarRect
+            let point = CGPoint(x: resting.midX, y: resting.midY)
+            window.updatePointer(at: point, time: 1)
+            window.updatePointer(at: point, time: 2)
+            #expect(!window.ignoresMouseEvents && !model.showPanel)
+            #expect(model.releaseStarRect.contains(point))
+        }
         checker.setEnabled(false)
+        #expect(checker.badge == nil)
     }
 }

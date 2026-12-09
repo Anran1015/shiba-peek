@@ -35,6 +35,15 @@ struct PetRelease: Equatable {
         return Self(tag: record.tag_name)
     }
 
+    static var installedVersion: String? {
+        if Bundle.main.bundleURL.pathExtension == "app" {
+            return Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+        }
+        // A local swift run has no application Info.plist. Use the same version as build.py.
+        guard let url = Bundle.module.url(forResource: "ProductVersion", withExtension: "txt") else { return nil }
+        return (try? String(contentsOf: url, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     static func latest() async throws -> Self? {
         let config = URLSessionConfiguration.ephemeral
         config.httpCookieStorage = nil
@@ -52,26 +61,25 @@ struct PetRelease: Equatable {
 }
 
 @MainActor
-final class ReleaseReminders: NSObject {
+final class ReleaseReminders: NSObject, ObservableObject {
     private let defaults: UserDefaults
     private let installed: PetRelease?
     private let fetch: () async throws -> PetRelease?
-    private let banner = ReleaseBanner()
+    @Published private(set) var badge: PetRelease?
     private var timer: Timer?
     private var checking: Task<Void, Never>?
-    private let announce: (PetRelease) -> Bool
     private let openPage: (URL) -> Void
 
     init(defaults: UserDefaults = .standard,
-         version: String? = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+         version: String? = PetRelease.installedVersion,
          fetch: @escaping () async throws -> PetRelease? = PetRelease.latest,
-         announce: ((PetRelease) -> Bool)? = nil,
          openPage: @escaping (URL) -> Void = { NSWorkspace.shared.open($0) }) {
         self.defaults = defaults
         self.installed = version.flatMap { PetRelease(tag: "v" + $0) }
         self.fetch = fetch
         self.openPage = openPage
-        self.announce = announce ?? { [banner] release in banner.show(release, open: openPage) }
+        super.init()
+        refreshBadge()
     }
 
     var enabled: Bool { defaults.bool(forKey: "releaseRemindersEnabled") }
@@ -79,6 +87,20 @@ final class ReleaseReminders: NSObject {
     var available: PetRelease? {
         guard enabled, let installed, let lastAnnounced, lastAnnounced.isNewer(than: installed) else { return nil }
         return lastAnnounced
+    }
+
+    private func refreshBadge() {
+        let dismissed = defaults.string(forKey: "lastDismissedRelease").flatMap(PetRelease.init(tag:))
+        let next = available.flatMap { release in
+            dismissed.map { release.isNewer(than: $0) } == false ? nil : release
+        }
+        if badge != next { badge = next }
+    }
+
+    func dismiss(_ release: PetRelease) {
+        guard badge == release else { return }
+        defaults.set(release.tag, forKey: "lastDismissedRelease")
+        refreshBadge()
     }
 
     @discardableResult
@@ -93,7 +115,7 @@ final class ReleaseReminders: NSObject {
         timer = nil
         checking?.cancel()
         checking = nil
-        banner.dismiss()
+        refreshBadge()
         guard enabled, installed != nil else { return nil }
         let day: TimeInterval = 86400
         let elapsed = (defaults.object(forKey: "lastReleaseCheck") as? Date).map { -$0.timeIntervalSinceNow } ?? day
@@ -116,7 +138,8 @@ final class ReleaseReminders: NSObject {
             self.checking = nil
             guard self.enabled, let result, result.isNewer(than: installed),
                   self.lastAnnounced.map({ result.isNewer(than: $0) }) ?? true else { return }
-            if self.announce(result) { self.defaults.set(result.tag, forKey: "lastAnnouncedRelease") }
+            self.defaults.set(result.tag, forKey: "lastAnnouncedRelease")
+            self.refreshBadge()
         }
         checking = task
         return task

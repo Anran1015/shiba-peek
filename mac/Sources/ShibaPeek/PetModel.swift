@@ -336,6 +336,25 @@ final class PetModel: ObservableObject {
         return CGRect(origin: CGPoint(x: x, y: 12), size: petSize)
     }
 
+    var releaseStarRect: CGRect {
+        let pet = petRect
+        let side = ReleaseStar.target
+        let pin: CGPoint
+        if isDocked {
+            // Fixed inset keeps the pin clickable as the head peeks out.
+            pin = CGPoint(x: edge == .left ? side / 2 : size.width - side / 2, y: pet.maxY - side / 2)
+        } else if roaming {
+            pin = BeretPins.walking(self, in: pet)
+        } else {
+            let angle = artworkTilt * .pi / 180
+            let x = 76 + 23*cos(angle) + 106*sin(angle)
+            let y = 132 + 23*sin(angle) - 106*cos(angle)
+            pin = CGPoint(x: pet.minX + pet.width * (walkMirrored ? 1 - x/330 : x/330), y: pet.maxY - pet.height*y/189)
+        }
+        return CGRect(x: min(max(0, pin.x - side / 2), size.width - side),
+                      y: min(max(0, pin.y - side / 2), size.height - side), width: side, height: side)
+    }
+
     var cardRect: CGRect {
         let full = headRect(for: isDocked ? .hover : .full)
         let width: CGFloat = 300

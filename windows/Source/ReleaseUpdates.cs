@@ -84,12 +84,15 @@ namespace ShibaPeek {
         bool disposed;
         internal bool Enabled { get; private set; }
         internal Version LastNotified { get; private set; }
+        internal Version LastDismissed { get; private set; }
+        internal Version Badge { get { return HasNewer && (LastDismissed == null || LastNotified > LastDismissed) ? LastNotified : null; } }
         internal DateTime LastCheckUtc { get; private set; }
         internal bool HasNewer { get { return Enabled && installed != null && LastNotified != null && LastNotified > installed; } }
 
         internal ReleaseChecks(Version installed, bool enabled, DateTime lastCheckUtc, Version lastNotified,
-                               Func<CancellationToken,Task<Version>> query, Func<ReleaseChecks,bool> save, Action<Version> notify) {
+                               Func<CancellationToken,Task<Version>> query, Func<ReleaseChecks,bool> save, Action<Version> notify, Version lastDismissed = null) {
             this.installed = installed; Enabled = installed != null && enabled; LastCheckUtc = lastCheckUtc; LastNotified = lastNotified;
+            LastDismissed = lastDismissed;
             this.query = query; this.save = save; this.notify = notify;
         }
         internal TimeSpan UntilNext(DateTime utc) {
@@ -122,6 +125,11 @@ namespace ShibaPeek {
                 catch (IOException) { }
                 finally { if (ReferenceEquals(request, current)) request = null; }
             }
+        }
+        internal void Dismiss(Version version) {
+            if (version == null || version != Badge) return;
+            LastDismissed = version;
+            save(this);
         }
         void CancelPending() {
             var old = request; request = null;

@@ -45,6 +45,20 @@
     }
     const post = data => window.webkit.messageHandlers.desktopFetch.postMessage(data);
     let last = '', lastReport = -100;
+    let showReleasePin = false, lastPin = '';
+    function publishBeret() {
+        const hat = $('beret').getBoundingClientRect();
+        let point;
+        if (hat.width && hat.height) {
+            point = {x: hat.left + hat.width * .76, y: hat.top + hat.height * .57};
+        } else {
+            const rest = $('restHead').getBoundingClientRect().width ? $('restHeadPose') : $('restArt');
+            point = new DOMPoint(99, 26).matrixTransform(rest.getScreenCTM());
+        }
+        const pin = [Math.round(point.x), Math.round(point.y)];
+        const key = pin.join(',');
+        if (key !== lastPin) { lastPin = key; post({releasePin: pin}); }
+    }
     function publish(now,force=false) {
         if (!force && now-lastReport < 32) return;
         lastReport=now;
@@ -54,12 +68,17 @@
             const y=fittedOrigin(top,height,root.y,ball.y,136,12);
             if(x!==left || y!==top){left=x;top=y;setViewBox();}
         }
+        if (showReleasePin) publishBeret();
         const b=toScreen(ball), foot=toScreen(root);
         const next=[+b.x.toFixed(2),+b.y.toFixed(2),+foot.x.toFixed(2),+foot.y.toFixed(2),!!playing];
         const key=next.join(','); if (force || key!==last) {last=key;post(next);}
     }
     let attention = false, soloPress = null;
     window.shibaDesktop = {
+        setReleasePin(visible){
+            showReleasePin=visible; lastPin='';
+            if(visible) publishBeret();
+        },
         setAppearance(coat,scale){
             if(coat!==selected) installCoat(coat);
             if(scale!==artScale){

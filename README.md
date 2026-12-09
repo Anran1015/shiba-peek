@@ -47,7 +47,7 @@ On Mac or Windows, choose **一边儿去** to dock at the nearer edge of the scr
 
 ## Get release updates
 
-Choose **Watch → Custom → Releases** on GitHub, or subscribe to [commits on main](https://github.com/Anran1015/shiba-peek/commits/main.atom) in a feed reader. On Mac and Windows, **提醒我有新版本** turns on in-app release alerts. It is off by default. Turn it on to check now and daily while the pet is running. A new version gets one reminder. Click it to open the download page.
+Choose **Watch → Custom → Releases** on GitHub, or subscribe to [commits on main](https://github.com/Anran1015/shiba-peek/commits/main.atom) in a feed reader. On Mac and Windows, **提醒我有新版本** turns on in-app release alerts. It is off by default. Turn it on to check now and daily while the pet is running. A blue star on the beret marks a new release. Click the star once to dismiss it for that version, even after restarting. The download link stays in the pet’s menu.
 
 ## Optional task status
 

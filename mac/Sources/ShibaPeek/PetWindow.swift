@@ -53,7 +53,7 @@ final class PetWindow: NSPanel {
     func taskCardMouseDown(in target: NSWindow?, at point: CGPoint, type: NSEvent.EventType) {
         guard model.showPanel, isVisible else { return }
         if target === self {
-            if model.cardRect.contains(point) { return }
+            if model.cardRect.contains(point) || hitsReleaseStar(point) { return }
             // The dog and badge toggle on mouse-up. Closing on mouse-down too
             // would let a single click reopen the card and interfere with dragging.
             if type == .leftMouseDown && (hitsPet(at:point,pose:model.pose) ||
@@ -84,12 +84,12 @@ final class PetWindow: NSPanel {
         isReleasedWhenClosed = false; level = .floating
         collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
         hidesOnDeactivate = false; ignoresMouseEvents = true
+        model.window = self
         let host = NSHostingView(rootView: PetScene(model: model))
         host.frame = CGRect(origin: .zero, size: model.size)
         acceptsMouseMovedEvents = true
         host.addTrackingArea(NSTrackingArea(rect:.zero, options:[.activeAlways, .inVisibleRect, .mouseMoved], owner:self, userInfo:nil))
         contentView = host
-        model.window = self
         restorePlacement()
         resetWalk()
         screenObserver = NotificationCenter.default.addObserver(
@@ -140,7 +140,7 @@ final class PetWindow: NSPanel {
         if event.type == .mouseMoved && isVisible && model.isOnDesktop && !model.roaming {
             let point = event.locationInWindow
             sampleCuriosity(at:point,time:event.timestamp,onPet:hitsPet(at:point,pose:model.pose),
-                            blocked:(model.showPanel && model.cardRect.contains(point)) ||
+                            blocked:hitsReleaseStar(point) || (model.showPanel && model.cardRect.contains(point)) ||
                                     (model.mood != .idle && model.badgeRect.contains(point)))
         }
         if event.type == .leftMouseDown {
@@ -485,20 +485,25 @@ final class PetWindow: NSPanel {
         let pose = model.pose
         let onPet = insideWindow && hitsPet(at: point, pose: pose)
         let onBubble = model.mood != .idle && model.bubbleRect(for: pose).contains(point)
-        sampleCuriosity(at:point,time:time,onPet:onPet,blocked:onBubble || onCard)
+        let onStar = hitsReleaseStar(point)
+        sampleCuriosity(at:point,time:time,onPet:onPet,blocked:onStar || onBubble || onCard)
         // Keep the original resting pixels active as the hovered pose slides out.
         let onRestingPet = insideWindow && pose == .hover && hitsPet(at: point, pose: .rest)
         let onRestingBubble = pose == .hover && model.mood != .idle && model.bubbleRect(for: .rest).contains(point)
-        trackDockHover(overDog: (onPet || onRestingPet) && !onCard && !onBubble, time: time)
+        trackDockHover(overDog: (onPet || onRestingPet) && !onCard && !onBubble && !onStar, time: time)
         let onFace = pose == .full ? (onPet && hitsPet(at: point, pose: pose, faceOnly: true))
                                    : (onPet || (model.pointerOnFace && onRestingPet))
-        model.updateFaceHover(!model.roaming && insideWindow && !onCard && !onBubble && onFace)
-        let active = insideWindow && (onPet || onBubble || onRestingPet || onRestingBubble || onCard)
+        model.updateFaceHover(!model.roaming && insideWindow && !onCard && !onBubble && !onStar && onFace)
+        let active = insideWindow && (onPet || onStar || onBubble || onRestingPet || onRestingBubble || onCard)
         ignoresMouseEvents = !active
         if active != lastActive {
             lastActive = active
             model.hover(active)
         }
+    }
+
+    private func hitsReleaseStar(_ point: CGPoint) -> Bool {
+        releaseReminders.badge != nil && model.releaseStarRect.contains(point)
     }
 
     private func sampleCuriosity(at point: CGPoint, time: TimeInterval, onPet: Bool, blocked: Bool) {

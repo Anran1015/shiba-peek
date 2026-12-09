@@ -25,22 +25,29 @@ internal static class Program {
         var now = new DateTime(2026,12,4,0,0,0,DateTimeKind.Utc);
         Version remote = Newer;
         int calls = 0;
-        bool optedIn = false; Version persisted = null; DateTime checkedAt = DateTime.MinValue;
+        bool optedIn = false; Version persisted = null, dismissed = null; DateTime checkedAt = DateTime.MinValue;
         var notices = new List<Version>();
         Func<CancellationToken,Task<Version>> fetch = token => { calls++; return Task.FromResult(remote); };
-        Func<ReleaseChecks,bool> save = that => { optedIn=that.Enabled;persisted=that.LastNotified;checkedAt=that.LastCheckUtc;return true; };
+        Func<ReleaseChecks,bool> save = that => { optedIn=that.Enabled;persisted=that.LastNotified;dismissed=that.LastDismissed;checkedAt=that.LastCheckUtc;return true; };
         using (var monitor=new ReleaseChecks(Installed,false,checkedAt,persisted,fetch,save,notices.Add)) {
             await monitor.Check(now); Check(calls==0 && !optedIn,"Default off, zero HTTP requests");
             remote=Installed; await monitor.SetEnabled(true,now); Check(calls==1 && optedIn && notices.Count==0,"Immediate query, do not announce oneself");
             remote=Newer; await monitor.Check(now.AddHours(23)); Check(calls==1,"Daily gate");
             await monitor.Check(now.AddDays(1)); Check(calls==2 && persisted==Newer && notices.Count==1 && monitor.HasNewer,"Announced once and saved version");
+            Check(monitor.Badge==Newer, "Beret star remains until acknowledged");
+            using(var restart=new ReleaseChecks(Installed,true,checkedAt,persisted,fetch,save,notices.Add,dismissed))
+                Check(restart.Badge==Newer,"Undismissed star survives restart");
+            monitor.Dismiss(Newer);
+            Check(monitor.Badge==null && monitor.HasNewer && dismissed==Newer,"Click hides only the star and preserves the download link");
             await monitor.SetEnabled(false,now.AddDays(1)); Check(!optedIn && !monitor.HasNewer,"Disable hides link");
             await monitor.SetEnabled(true,now.AddDays(1)); Check(calls==3 && notices.Count==1,"Toggle does not repeat notice");
         }
-        using (var restored=new ReleaseChecks(Installed,optedIn,checkedAt,persisted,fetch,save,notices.Add)) {
+        using (var restored=new ReleaseChecks(Installed,optedIn,checkedAt,persisted,fetch,save,notices.Add,dismissed)) {
+            Check(restored.Badge==null && restored.HasNewer,"Dismissed release stays hidden after restart");
             await restored.Check(now.AddDays(1)); Check(calls==3,"Restart preserves last query time");
             remote=new Version(0,7,9); await restored.Check(now.AddDays(2)); Check(notices.Count==1,"Old product tag does not trigger a Windows 0.1.5 binary");
-            remote=new Version(0,8,0); await restored.Check(now.AddDays(3)); Check(notices.Count==2 && persisted==remote,"Next newer stable release");
+            remote=new Version(0,8,0); await restored.Check(now.AddDays(3)); Check(notices.Count==2 && persisted==remote && restored.Badge==remote,"Next release gets its own star");
+            restored.Dismiss(Newer); Check(restored.Badge==remote,"Stale click cannot dismiss a newer release");
         }
         var late=new TaskCompletionSource<Version>(); CancellationToken started=default(CancellationToken);
         using (var monitor=new ReleaseChecks(Installed,false,DateTime.MinValue,null,t=>{started=t;return late.Task;},s=>true,notices.Add)) {
