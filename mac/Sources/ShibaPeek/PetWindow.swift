@@ -274,8 +274,14 @@ final class PetWindow: NSPanel {
         let menu = NSMenu()
         menu.autoenablesItems = false
         let source = NSMenuItem(title: TaskSource.menuTitle, action: nil, keyEquivalent: "")
-        source.view = PetTaskSourceControl(model: model)
+        source.view = PetTaskSourceControl(model: model) { [weak self, weak menu] in
+            if let menu { self?.refreshDevBoxSetting(in: menu) }
+        }
         menu.addItem(source)
+        let devBox = NSMenuItem(title: L10n.text("Dev Box 审批…", "Dev Box approvals…"), action: #selector(editDevBoxAlias), keyEquivalent: "")
+        devBox.target = self
+        menu.addItem(devBox)
+        refreshDevBoxSetting(in: menu)
         addAppearance(to: menu)
         menu.addItem(.separator())
         let modes = NSMenuItem(title: PetMode.groupTitle, action: nil, keyEquivalent: "")
@@ -289,6 +295,31 @@ final class PetWindow: NSPanel {
             addLanguage(to: menu)
         }
         return menu
+    }
+
+    func refreshDevBoxSetting(in menu: NSMenu) {
+        menu.items.first { $0.action == #selector(editDevBoxAlias) }?.isHidden = model.taskSource != .codex
+    }
+
+    @objc private func editDevBoxAlias() {
+        guard model.taskSource == .codex else { return }
+        let alert = NSAlert()
+        alert.messageText = L10n.text("Dev Box 审批", "Dev Box approvals")
+        alert.informativeText = L10n.text("Codex 连接这台主机期间，允许柴柴使用这个 SSH 配置读取当前账户的待审批任务。清空别名即可关闭。",
+                                         "While Codex is connected, allow Shiba Peek to use this SSH profile to check pending approvals for your account. Clear the alias to turn this off.")
+        let input = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
+        let label = L10n.text("Codex 使用的 SSH 主机别名", "SSH host alias used by Codex")
+        input.placeholderString = label
+        input.setAccessibilityLabel(label)
+        input.stringValue = model.devBoxAlias ?? ""
+        alert.accessoryView = input
+        alert.addButton(withTitle: L10n.text("保存", "Save"))
+        alert.addButton(withTitle: L10n.text("取消", "Cancel")).keyEquivalent = "\u{1b}"
+        alert.window.initialFirstResponder = input
+        while alert.runModal() == .alertFirstButtonReturn {
+            if model.setDevBoxAlias(input.stringValue) { break }
+            alert.informativeText = L10n.text("请输入有效的 SSH 主机别名，或清空以关闭。", "Enter a valid SSH host alias or clear the field to turn this off.")
+        }
     }
 
     func addLanguage(to menu: NSMenu) {

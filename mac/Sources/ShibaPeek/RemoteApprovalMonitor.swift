@@ -13,6 +13,7 @@ final class RemoteApprovalMonitor {
     }
     typealias Launch = (String) throws -> (Process, Pipe)
     var onChange: (() -> Void)?
+    private var selectedHost: String?
     private let discover: () -> Set<String>
     private let launch: Launch
     private var connections: [String:Connection] = [:]
@@ -26,11 +27,18 @@ final class RemoteApprovalMonitor {
         self.launch = launch
     }
 
-    func refresh() {
-        let now = ProcessInfo.processInfo.systemUptime
+    func selectHost(_ requested: String?) {
+        let host = requested.flatMap { ConnectedCodexSSH.validAlias($0) ? $0 : nil }
+        guard host != selectedHost else { return }
+        selectedHost = host
+        stop()
+    }
+
+    func refresh(at now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        guard let selectedHost else { return }
         guard now - lastDiscovery >= 3 else { return }
         lastDiscovery = now
-        let active = discover()
+        let active = discover().intersection([selectedHost])
         for (host, connection) in connections where !active.contains(host) || now - connection.seenAt > 20 {
             disconnect(host)
             retryAfter[host] = now + 5

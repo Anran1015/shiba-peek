@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Testing
 @testable import ShibaPeek
 
@@ -13,10 +13,34 @@ struct RemoteApprovalTests {
         #expect(ConnectedCodexSSH.alias(arguments: prefix + ["devbox", "python3 -IBu -"]) == nil)
     }
 
-    @Test func pendingSnapshotsDriveBadgeAndClearIndependently() async throws {
+    @Test func savedSelectionAndCodexMenu() throws {
+        let key = "shiba-devbox-test-" + UUID().uuidString
+        let preferences = try #require(UserDefaults(suiteName: key))
+        defer { preferences.removePersistentDomain(forName: key) }
+        let model = PetModel(preferences: preferences)
+        let panel = PetWindow(model: model)
+        defer { panel.close() }
+        let menu = panel.makePetMenu()
+        let setting = try #require(menu.items.first { $0.title == L10n.text("Dev Box 审批…", "Dev Box approvals…") })
+        #expect(setting.isHidden && model.devBoxAlias == nil)
+        let source = try #require(menu.items.first?.view as? PetTaskSourceControl)
+        for choice in [TaskSource.codex, .copilot, .off] {
+            source.control.selectedSegment = try #require(TaskSource.allCases.firstIndex(of: choice))
+            #expect(source.control.sendAction(source.control.action, to: source.control.target))
+            #expect(setting.isHidden == (choice != .codex))
+        }
+        #expect(model.setDevBoxAlias(" box-1 "))
+        #expect(!model.setDevBoxAlias("untrusted/path") && model.devBoxAlias == "box-1")
+        #expect(PetModel(preferences: preferences).devBoxAlias == "box-1")
+        #expect(model.setDevBoxAlias("") && PetModel(preferences: preferences).devBoxAlias == nil)
+    }
+
+    @Test func selectedConnectedHostOnlyAndImmediateWithdrawal() async throws {
         var inputs: [String:FileHandle] = [:]
         var children: [Process] = []
-        let monitor = RemoteApprovalMonitor(discover: { ["devbox", "second"] }, launch: { host in
+        var connected: Set<String> = ["devbox", "second"]
+        var discoveries = 0
+        let monitor = RemoteApprovalMonitor(discover: { discoveries += 1; return connected }, launch: { host in
             let child = Process(), input = Pipe(), output = Pipe()
             child.executableURL = URL(fileURLWithPath:"/bin/cat")
             child.standardInput = input; child.standardOutput = output
@@ -42,23 +66,26 @@ struct RemoteApprovalTests {
             try #require(condition())
         }
         monitor.refresh()
-        try send("devbox",[first,first]); try send("second",[second])
-        try await until { monitor.readyHosts == 2 && count() == 2 }
+        #expect(discoveries == 0 && children.isEmpty && monitor.merging([local]) == [local])
+        monitor.selectHost("offline"); monitor.refresh()
+        #expect(children.isEmpty)
+        monitor.selectHost("devbox"); monitor.refresh()
+        #expect(inputs["second"] == nil && children.count == 1)
+        try send("devbox", [first, first]); try await until { monitor.readyHosts == 1 && count() == 1 }
         let row = try #require(monitor.merging([local]).first(where: { $0.id == first }))
         #expect(row.title == "devbox")
-        let url = try #require(TaskSource.codex.sessionURL(first, hostID:row.hostID))
+        let url = try #require(TaskSource.codex.sessionURL(first, hostID: row.hostID))
         #expect(URLComponents(url:url,resolvingAgainstBaseURL:false)?.queryItems?.first?.value == "remote-ssh-discovered:devbox")
-        try send("devbox",[])
-        try await until { count() == 1 }
-        #expect(monitor.merging([local]).contains(local))
-        try send("second",[]); try await until { count() == 0 }
-        try send("second",[second]); try await until { count() == 1 }
-        // Losing a host clears its snapshot; disabling the source cancels all observers.
-        try inputs["second"]?.close(); try await until { monitor.readyHosts == 1 && count() == 0 }
-        monitor.stop(); try await until { children.allSatisfy { !$0.isRunning } }
-        #expect(monitor.readyHosts == 0)
-        // Rediscovering the same host starts with a fresh current state.
-        monitor.refresh(); try send("devbox",[]); try await until { monitor.readyHosts == 1 }
-        #expect(count() == 0)
+        monitor.selectHost("second")
+        #expect(monitor.readyHosts == 0 && monitor.merging([local]) == [local])
+        monitor.refresh(); try send("second", [second]); try await until { count() == 1 }
+        try send("second", []); try await until { count() == 0 }
+        try send("second", [second]); try await until { count() == 1 }
+        connected.remove("second")
+        monitor.refresh(at: ProcessInfo.processInfo.systemUptime + 4)
+        #expect(monitor.readyHosts == 0 && count() == 0 && monitor.merging([local]) == [local])
+        monitor.selectHost(nil); monitor.refresh()
+        try await until { children.allSatisfy { !$0.isRunning } }
+        #expect(children.count == 2)
     }
 }

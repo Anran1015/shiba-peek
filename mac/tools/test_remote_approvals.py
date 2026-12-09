@@ -23,6 +23,7 @@ class RemoteStatusTests(unittest.TestCase):
                         return dict(data=[b], nextCursor=None)
                     return dict(data=[a], nextCursor='page2')
                 assert method == 'thread/list' and params['useStateDbOnly'] and not params['archived']
+                assert params['currentAccountOnly'] is True
                 return dict(data=[dict(id=i, name='test', status=dict(type='active', activeFlags=states.get(i, ['waitingOnApproval'])))
                                   for i in [*params['includedThreadIds'], foreign]])
 

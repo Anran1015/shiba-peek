@@ -19,6 +19,10 @@ enum ConnectedCodexSSH {
         return result
     }
 
+    static func validAlias(_ host: String) -> Bool {
+        !host.isEmpty && host.utf8.count <= 253 && host.range(of: #"\A[a-zA-Z0-9][a-zA-Z0-9._-]{0,252}\z"#, options: .regularExpression) != nil
+    }
+
     static func alias(arguments: [String]) -> String? {
         guard arguments.first == "/usr/bin/ssh", arguments.contains("-T"),
               let command = arguments.last, command.contains("exec codex app-server proxy") else { return nil }
@@ -29,7 +33,7 @@ enum ConnectedCodexSSH {
                   arguments.dropFirst(shell + 1).first == "-c" {
             host = arguments[shell - 1]
         } else { return nil }
-        guard host.range(of: #"^[a-zA-Z0-9][a-zA-Z0-9._-]{0,252}$"#, options: .regularExpression) != nil else { return nil }
+        guard validAlias(host) else { return nil }
         return host
     }
 

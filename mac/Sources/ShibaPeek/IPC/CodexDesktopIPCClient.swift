@@ -29,6 +29,7 @@ final class CodexDesktopIPCClient: ObservableObject {
     private var nativeSnapshot: NativeSnapshot?
     private var nativeTimer: Timer?
     private let remote = RemoteApprovalMonitor()
+    func selectDevBox(_ alias: String?) { remote.selectHost(alias) }
     var remoteApprovalHosts: Int { remote.readyHosts }
     private var polling = false
     private var stopped = false

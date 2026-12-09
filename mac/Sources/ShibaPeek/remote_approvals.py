@@ -100,7 +100,7 @@ def pending_threads(client):
         ids = page['data']
         if ids:
             result = client.call('thread/list', dict(includedThreadIds=ids, limit=100,
-                                                     useStateDbOnly=True, archived=False))
+                                                     useStateDbOnly=True, archived=False, currentAccountOnly=True))
             for thread in result['data']:
                 status = thread.get('status') or {}
                 if (thread['id'] in ids and status.get('type') == 'active' and

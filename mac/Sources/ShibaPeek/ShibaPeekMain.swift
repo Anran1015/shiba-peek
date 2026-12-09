@@ -140,6 +140,7 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         let monitor = makeClient()
         client = monitor
+        pet.$devBoxAlias.removeDuplicates().sink { [weak monitor] in monitor?.selectDevBox($0) }.store(in: &taskSubscriptions)
         monitor.$activeThreads.sink { [weak pet] in pet?.receiveTaskSnapshot($0) }.store(in: &taskSubscriptions)
         monitor.$isConnected.assign(to: \.connected, on: pet).store(in: &taskSubscriptions)
         monitor.$status.map(Optional.some).assign(to: \.connectionStatus, on: pet).store(in: &taskSubscriptions)
@@ -204,6 +205,7 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         model.cancelHeadPat()
         model.soloIdle.interrupt()
         petWindow.refreshUsage(in: menu)
+        petWindow.refreshDevBoxSetting(in: menu)
         for item in menu.items {
             (item.view as? PetModeControl)?.refresh(selected: petWindow.currentMode)
             (item.view as? PetChoiceControl)?.refresh()
