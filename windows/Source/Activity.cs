@@ -60,11 +60,25 @@ namespace ShibaPeek {
         }
     }
     internal enum State { Approval, Reply, Review, Done, Running }
-    internal sealed class Entry { public Guid Id; public string Title; public State State; public CompletionTurn Completion; }
+    internal sealed class Entry {
+        public Guid Id;
+        public string Title, HostId;
+        public State State;
+        public CompletionTurn Completion;
+    }
     internal sealed class Activity {
         public bool Connected;
         public List<Entry> Entries = new List<Entry>();
         internal readonly Dictionary<Guid,CompletionSample> CompletionSamples = new Dictionary<Guid,CompletionSample>();
+        // A remote observer supplies approvals only. Its complete latest list is combined with this local snapshot.
+        internal Activity WithRemoteApprovals(IEnumerable<Entry> pending, bool ready) {
+            var result=new Activity { Connected=Connected || ready };
+            foreach (var sample in CompletionSamples) result.CompletionSamples.Add(sample.Key,sample.Value);
+            var remote=pending.Where(row=>row.Id!=Guid.Empty && row.State==State.Approval && !string.IsNullOrEmpty(row.HostId))
+                .GroupBy(row=>new { row.HostId, row.Id }).Select(group=>group.First());
+            result.Entries=Entries.Concat(remote).OrderBy(row=>row.State).ToList();
+            return result;
+        }
         static long Milliseconds(string value) {
             double time;
             if (double.TryParse(value,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out time))

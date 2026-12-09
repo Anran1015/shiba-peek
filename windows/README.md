@@ -15,9 +15,11 @@ Double-click the head or beret while your Shiba is lying awake to pat it. It clo
 | 自己玩球 | Taps the ball back and forth for one or two rounds, then lies down. Grab the rolling ball to start a throw in the same gesture. |
 | 打个盹 | Settles down to sleep. Click the dog or choose 趴下休息 to wake it. |
 
-In the **Source** row, choose **Codex** or **GHCP** (GitHub Copilot) to see local task activity. Select **关闭** for a standalone pet. The Copilot source reads local sessions indexed by the GitHub Copilot desktop app, including running work, paired approvals and questions, and confirmed completions. Clicking a chat opens it in the selected app. Click the bubble to open the task list. A reply, approval or failure takes priority. The green check stays above running work until the pet’s task list shows the completed chat. The row stays clickable for that visit. Reopening the list or restarting the pet does not repeat it, and each new completion can alert again. To include Codex command approval events, follow the [optional hook instructions](APPROVAL-HOOKS.md). The pet checks daily. Choose **检查更新** to check now, or **更新到 v…** to install an available release and restart.
+In the **Source** row, choose **Codex** or **GHCP** (GitHub Copilot) to see local task activity. Select **关闭** for a standalone pet. The Copilot source reads local sessions indexed by the GitHub Copilot desktop app, including running work, paired approvals and questions, and confirmed completions. Clicking a chat opens it in the selected app. Click the bubble to open the task list. A reply, approval or failure takes priority. The green check stays above running work until the pet’s task list shows the completed chat. The row stays clickable for that visit. Reopening the list or restarting the pet does not repeat it, and each new completion can alert again. With Codex selected, Shiba listens for local task changes when the desktop app offers a compatible connection. It also refreshes when Codex writes its task databases or approval hook files. For command approvals when the live connection is unavailable, follow the [optional hook instructions](APPROVAL-HOOKS.md). The pet checks daily. Choose **检查更新** to check now, or **更新到 v…** to install an available release and restart.
 
 With a task source on, open **Preview states** from the tray to try the badges with sample tasks. Choose **Live status** to return to your chats. The task card footer shows the connection and the number of running chats.
+
+To see approvals from an SSH Dev Box even when the desktop stream is unavailable, choose **Codex** as the task source, then **Dev Box approvals…**. Save the SSH alias you use in Codex. Shiba reads pending approvals while Codex is connected using Windows OpenSSH and the remote Codex app-server. Click a row to open the remote chat. Clear the alias to stop watching that host.
 
 ## 中文
 
@@ -31,6 +33,8 @@ With a task source on, open **Preview states** from the tray to try the badges w
 
 开启任务来源后，可在托盘爪印菜单里打开「预览动作」查看示例提醒。选「实时状态」就回到自己的聊天。任务卡底部会显示连接状态和运行中的聊天数。
 
-「任务来源」默认关闭。桌宠每天自动检查新版，也可以点「检查更新」立即查询。有新版时，点带红点的「更新到 v…」即可安装并重启。在「任务来源」一行选择 Codex 或 GHCP（GitHub Copilot） 后，点气泡可以查看任务，点聊天可在对应的桌面应用中打开。GitHub Copilot 显示桌面应用索引的本机会话。Codex 命令审批提醒请见[可选钩子说明](APPROVAL-HOOKS.md)。
+「任务来源」默认关闭。桌宠每天自动检查新版，也可以点「检查更新」立即查询。有新版时，点带红点的「更新到 v…」即可安装并重启。在「任务来源」一行选择 Codex 或 GHCP（GitHub Copilot） 后，点气泡可以查看任务，点聊天可在对应的桌面应用中打开。GitHub Copilot 显示桌面应用索引的本机会话。选择 Codex 后，柴柴会在桌面应用支持时实时接收本机任务变化，也会在任务记录或审批钩子文件写入时刷新。实时连接不可用时，命令审批提醒请见[可选钩子说明](APPROVAL-HOOKS.md)。
 
 绿色完成提醒按聊天合并。等待回复、批准或查看异常时优先显示数字；有完成提醒时优先显示绿勾。打开任务卡看到「已完成」时，桌宠会自动收起对应的绿勾。该聊天在这次打开的列表中仍可点击；关卡或重启后不会重复提示，下一轮成功还会提醒。
+
+在任务来源选择 Codex，再点「Dev Box 审批…」，填入你在 Codex 使用的 SSH 别名。Codex 连接这台主机期间，即使桌面实时通道不可用，柴柴也会通过 Windows OpenSSH 和远端 Codex app-server 读取审批。点任务行可回到对应的远端聊天。清空别名即可关闭。

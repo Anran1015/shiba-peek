@@ -81,6 +81,8 @@ namespace ShibaPeek {
             readonly Ellipse dot = new Ellipse { Width=5, Height=5, Margin=new Thickness(0,0,5,0) };
             readonly TextBlock connection = new TextBlock { Foreground=Brushes.DimGray, FontSize=11 };
             readonly TextBlock running = new TextBlock { Foreground=Brushes.DimGray, FontSize=11 };
+            readonly TextBlock devBox = new TextBlock { Foreground=Brushes.DimGray, FontSize=11,
+                Visibility=Visibility.Collapsed, Margin=new Thickness(10,3,0,0) };
 
             internal TaskCardFooter() {
                 Margin = new Thickness(12,2,12,8);
@@ -92,6 +94,13 @@ namespace ShibaPeek {
                 line.Children.Add(dot);
                 line.Children.Add(connection);
                 Children.Add(line);
+                Children.Add(devBox);
+            }
+
+            internal void ShowDevBox(string alias, bool ready) {
+                devBox.Visibility = alias==null ? Visibility.Collapsed : Visibility.Visible;
+                devBox.Text = alias==null ? "" : (ready ? PetLanguage.Text("Connected to Dev Box · ", "Dev Box 已连接 · ")
+                    : PetLanguage.Text("Waiting for Dev Box · ", "等待 Dev Box · ")) + alias;
             }
 
             internal void Update(TaskSource source, bool connected, bool observedHooks, bool preview, int runningCount) {

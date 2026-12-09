@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework Condition="'$(IpcTargetFramework)' == ''">net48</TargetFramework>
+    <TargetFramework Condition="'$(IpcTargetFramework)' != ''">$(IpcTargetFramework)</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Source/SelectedDevBoxConnection.cs" />
+    <Compile Include="../Source/ExplicitDevBoxApprovals.cs;../Source/DevBoxProxyStream.cs" />
+    <Compile Include="../Source/SelectedDevBoxMonitor.cs" />
+    <Compile Include="../Source/BrokerRemoteApprovals.cs" />
+    <Compile Include="../Source/TaskSource.cs;../Source/PetLanguage.cs" />
+    <Compile Include="../Source/Activity.cs;../Source/TurnRequests.cs;../Source/CompletionLedger.cs;../Source/CodexDesktopStream.cs;../Source/CodexPatch.cs;../Source/CodexStreamProjection.cs;../Source/CodexDiskWatcher.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
+    <Compile Include="../Source/SelectedDevBoxConnection.Windows.cs" />
+    <Reference Include="System.Management" />
+    <Reference Include="System.Runtime.Serialization" />
+  </ItemGroup>
+</Project>

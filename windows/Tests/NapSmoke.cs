@@ -334,6 +334,7 @@ internal static class NapSmoke {
         HeadPatArtworkChecks.Verify(app);
         HeadPatInputChecks.Verify(app);
         TaskPreviewChecks.Verify(app);
+        LiveBadgeChecks.Verify(app);
         CheckReleaseMenu(app);
         ReleaseMenuChecks.Verify(app);
         string prefs=@"Software\ShibaPeek\Tests\"+Guid.NewGuid().ToString("N");

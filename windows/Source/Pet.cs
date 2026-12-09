@@ -113,9 +113,11 @@ namespace ShibaPeek {
         string Pose { get {return desktop?"full":hover?"hover":"rest";} }
         readonly UsageTelemetry usage;
         readonly DispatcherTimer usageTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
-        public PetWindow() : this(DefaultPrefs, UsageTelemetry.Installed()) { }
-        internal PetWindow(string preferencesPath) : this(preferencesPath, null) { }
-        internal PetWindow(string preferencesPath, UsageTelemetry usage) {
+        public PetWindow() : this(DefaultPrefs, UsageTelemetry.Installed(), "codex-ipc") { }
+        internal PetWindow(string preferencesPath) : this(preferencesPath, null, null) { }
+        internal PetWindow(string preferencesPath, UsageTelemetry usage) : this(preferencesPath, usage, null) { }
+        internal PetWindow(string preferencesPath, UsageTelemetry usage, string localCodexPipe) {
+            codexPipeName = localCodexPipe;
             this.usage = usage;
             usageTimer.Tick += async (s,e) => { if (usage != null) await usage.Heartbeat(); };
             Prefs=preferencesPath;
@@ -123,6 +125,8 @@ namespace ShibaPeek {
             Title="Shiba Peek";WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;AllowsTransparency=true;
             Background=Brushes.Transparent;Topmost=true;ShowInTaskbar=false;ShowActivated=false;SizeToContent=SizeToContent.Manual;
             using(var k=Registry.CurrentUser.OpenSubKey(Prefs)) if(k!=null) {
+                var alias=k.GetValue(DevBoxPreference) as string;
+                if (ExplicitDevBoxApprovals.ValidAlias(alias)) selectedDevBox=alias;
                 taskSource=TaskSources.Restore(k.GetValue("petTaskSource"), k.GetValue("showCodexTaskStatus"));
                 resumeWander=Equals(k.GetValue("wandering",0),1);
                 if(k.GetValue("wanderRight") is int) savedHeading=Equals(k.GetValue("wanderRight"),1);
@@ -365,6 +369,7 @@ namespace ShibaPeek {
 
         void CancelStatusRead() {
             statusGeneration++;
+            StopCodexNotifications();
             if(statusRead!=null) statusRead.Cancel();
             statusRead=null;
             polling=false;
@@ -384,6 +389,7 @@ namespace ShibaPeek {
             completionSavePending=false;
             completions=null;
             taskSource=source;
+            if (devBoxMenu!=null) devBoxMenu.Visibility=source==TaskSource.Codex ? Visibility.Visible : Visibility.Collapsed;
             usage?.RecordSource(source.ToString().ToLowerInvariant());
             ResetTaskPreview();
             poll.Interval=TaskPollInterval(source);
@@ -399,6 +405,7 @@ namespace ShibaPeek {
 
         async void Refresh() {
             if(!taskStatusEnabled || polling || closed) return;
+            WatchCodexFiles();
             var generation=statusGeneration;
             var cache=questionCache;
             var copilot=copilotReader;
@@ -424,7 +431,9 @@ namespace ShibaPeek {
                             statusRead=null;polling=false;
                             if(next==null || closed || generation!=statusGeneration || !taskStatusEnabled) return;
                             approvalHooksObserved=observedHooks;
-                            ApplyStatusSnapshot(next);
+                            if (taskSource == TaskSource.Codex) OnCodexDiskRead(next);
+                            else ApplyStatusSnapshot(next);
+                            if (refreshAfterRead) { refreshAfterRead=false; Refresh(); }
                         }).Task.ConfigureAwait(false);
                     } catch(OperationCanceledException) when(ui.HasShutdownStarted || ui.HasShutdownFinished) { }
                 }
@@ -463,8 +472,14 @@ namespace ShibaPeek {
         void ApplyStatusSnapshot(Activity next) {
             latestRead=next;
             completionSavePending |= completions.Observe(next,DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
-            SaveCompletions();
             activity=completions.Display(next);
+            if (desktopStreamReady) {
+                var excluded=activity.Entries.Where(row => row.HostId == null && codexProjection.IsExcluded(row.Id)).ToArray();
+                completionSavePending |= completions.Acknowledge(excluded);
+                activity.Entries.RemoveAll(row => row.HostId == null && codexProjection.IsExcluded(row.Id));
+                foreach (var id in completionsShownInCard.Keys.Where(codexProjection.IsExcluded).ToArray()) completionsShownInCard.Remove(id);
+            }
+            SaveCompletions();
             RefreshBadge();
             if (card!=null) ShowRows();
         }
@@ -627,8 +642,9 @@ namespace ShibaPeek {
         void ShowRows(){
             var view=TaskCardRows();
             int running=(PreviewingTasks ? view : latestRead).Entries.Count(e=>e.State==State.Running);
-            taskFooter.Update(taskSource,activity.Connected,approvalHooksObserved,PreviewingTasks,running);
-            string key=taskPreview.ToString()+(view.Connected?"1":"0")+string.Join("|",view.Entries.Select(e=>e.Id.ToString()+e.State+e.Title+
+            taskFooter.Update(taskSource,activity.Connected,approvalHooksObserved || desktopStreamReady || (remoteReady && !codexDisk.Connected),PreviewingTasks,running);
+            taskFooter.ShowDevBox(taskSource==TaskSource.Codex && !PreviewingTasks ? selectedDevBox : null, remoteReady);
+            string key=taskPreview.ToString()+(view.Connected?"1":"0")+string.Join("|",view.Entries.Select(e=>e.HostId+"/"+e.Id.ToString()+e.State+e.Title+
                 (e.Completion==null?"":"/"+e.Completion.Id+"/"+e.Completion.Ordinal+"/"+e.Completion.EndedMs)));
             if(key==listKey){AcknowledgeAfterRender(card);return;}
             listKey=key;rows.Children.Clear();rows.Margin=new Thickness(12);
@@ -644,7 +660,7 @@ namespace ShibaPeek {
                 var button=new Button { Tag=entry, Content=new TextBlock { Text=TaskStateLabel(entry.State)+"  ·  "+title,TextWrapping=TextWrapping.Wrap },
                     HorizontalContentAlignment=HorizontalAlignment.Left, Margin=new Thickness(0,0,0,5), Padding=new Thickness(7) };
                 var source=taskSource;
-                var link=PreviewingTasks ? null : source.SessionLink(entry.Id);
+                var link=PreviewingTasks ? null : source.SessionLink(entry.Id,entry.HostId);
                 button.IsEnabled=link!=null;
                 button.Click+=(s,e)=>{
                     if (link==null) return;

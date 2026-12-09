@@ -19,6 +19,7 @@
     <AssemblyName>ShibaPeek</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
+    <Reference Include="System.Management" />
     <Page Remove="PetMenuStyles.xaml" />
     <EmbeddedResource Include="PetMenuStyles.xaml" LogicalName="ShibaPeek.PetMenuStyles.xaml" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3537.50" />

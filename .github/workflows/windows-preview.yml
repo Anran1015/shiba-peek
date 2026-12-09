@@ -13,6 +13,8 @@ jobs:
         run: |
           python windows/ActivityTests/run.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python windows/IpcTests/run.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python mac/tools/test_hooks.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Verify wandering route transitions

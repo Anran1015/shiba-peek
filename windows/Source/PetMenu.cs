@@ -146,6 +146,7 @@ namespace ShibaPeek {
             var visible = Add(menu, PetLanguage.Text("Show pet", "显示桌宠"), () => { SetPetVisible(manuallyHidden); usage?.Record(manuallyHidden ? UsageAction.Hide : UsageAction.Show); });
             visible.IsCheckable = true;
             visible.IsChecked = !manuallyHidden;
+            AddDevBoxSettings(menu);
             AddTaskPreviewMenu(menu);
             if (languageChange) releases.RefreshLanguage(menu); else releases.AddTo(menu);
             var stats = new MenuItem { Header = PetLanguage.Text("Anonymous usage statistics", "匿名使用统计"), IsCheckable = true, IsChecked = usage?.Enabled == true,

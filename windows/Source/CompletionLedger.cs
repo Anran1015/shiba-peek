@@ -13,8 +13,11 @@ namespace ShibaPeek {
         [DataMember] public long Ordinal;
         [DataMember(EmitDefaultValue=false)] public long EndedMs;
 
+        bool Unidentified { get { return Id==null && Ordinal<0 && EndedMs==0; } }
+
         internal bool Matches(CompletionTurn other) {
             if (other == null) return false;
+            if (Unidentified && other.Unidentified) return true;
             if (Id != null && other.Id != null) return Id == other.Id;
             if (Ordinal >= 0 && other.Ordinal >= 0) return Ordinal == other.Ordinal;
             return EndedMs > 0 && EndedMs == other.EndedMs;
@@ -22,6 +25,7 @@ namespace ShibaPeek {
 
         internal bool IsAfter(CompletionTurn previous) {
             if (previous == null) return true;
+            if (previous.Unidentified) return !Unidentified;
             if (Id != null && Id == previous.Id) return false;
             // A stable turn ID prevents a later projection timestamp from replaying the same turn.
             // Old projections have no ID, but the per-chat rollout ordinal still orders turns.
@@ -93,10 +97,11 @@ namespace ShibaPeek {
             return Merge(current.Connected,current.Entries,alreadyShown);
         }
         static Activity Merge(bool connected,IEnumerable<Entry> current,IEnumerable<Entry> completed) {
-            var rows=current.ToDictionary(e=>e.Id);
+            var rows=current.ToDictionary(e=>new { e.HostId, e.Id });
             foreach(var entry in completed) {
                 Entry live;
-                if(!rows.TryGetValue(entry.Id,out live) || live.State==State.Running) rows[entry.Id]=entry;
+                var key=new { entry.HostId, entry.Id };
+                if(!rows.TryGetValue(key,out live) || live.State==State.Running) rows[key]=entry;
             }
             return new Activity { Connected=connected, Entries=rows.Values.OrderBy(e=>e.State).ToList() };
         }
@@ -104,7 +109,7 @@ namespace ShibaPeek {
             bool changed=false;
             foreach(var row in shown) {
                 Record record;
-                if(row.State!=State.Done || row.Completion==null || !chats.TryGetValue(row.Id.ToString("D"),out record) || record.PendingTitle==null) continue;
+                if(row.HostId!=null || row.State!=State.Done || row.Completion==null || !chats.TryGetValue(row.Id.ToString("D"),out record) || record.PendingTitle==null) continue;
                 if(!row.Completion.Matches(record.Pending??record.Seen)) continue;
                 record.PendingTitle=null; record.Pending=null; changed=true;
             }
