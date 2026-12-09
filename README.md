@@ -2,17 +2,17 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
-A little Shiba Inu in a painter’s beret lives at the edge of your screen. Hover and it peeks out. Click and it settles on your desktop.
+A Shiba Inu lives at the edge of your screen. Hover and it peeks out. Click and it settles on your desktop.
 
-[Try fetch in your browser](https://anran1015.github.io/shiba-peek/) · [Download for Mac](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Mac.zip) · [Download for Windows](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Windows.zip)
+[Meet the Shiba in your browser](https://anran1015.github.io/shiba-peek/) · [Play fetch directly](https://anran1015.github.io/shiba-peek/games/fetch.html) · [Download for Mac](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Mac.zip) · [Download for Windows](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Windows.zip)
 
-Release **v0.7.12** includes **Mac 0.7.12** and **Windows 0.1.8**. [Release notes and checksums](https://github.com/Anran1015/shiba-peek/releases/tag/v0.7.12)
+Release **v0.7.12** includes **Mac 0.7.12** and **Windows 0.1.8**. [Release notes and checksums](https://github.com/Anran1015/shiba-peek/releases/tag/v0.7.12) <!-- published-release -->
 
 ## Pick your Shiba
 
 Choose **black and tan, red, or white**. Right-click your Shiba to switch coats or adjust its size. Move the pointer back and forth over a resting Shiba and it tilts its head to the right, holds for two seconds, then straightens up.
 
-![Black and tan, red, and white Shibas lying down in their painter’s berets](assets/readme/resting-coats.png)
+![Black and tan, red, and white Shibas lying down](assets/readme/resting-coats.png)
 
 ## Play with the ball
 
@@ -82,3 +82,7 @@ open "mac/.build/app/Shiba Peek.app"
 ```
 
 On Windows, open the [Visual Studio project](windows/Source/ShibaPeek.csproj) with the .NET desktop development workload and .NET Framework 4.8 targeting pack installed, then build and run it. The [Mac guide](mac/README.md) and [Windows guide](windows/README.md) cover optional task integration. Third-party licenses are in the [Mac notices](mac/Notices) and [Windows notices](windows/Notices).
+
+### Sync the browser showcase
+
+Run `python tools/sync_site.py` from the repository root with Pillow 11.3.0 installed. The script exports the pet artwork and copies the native fetch game and its desktop adapter into `docs/games/`. It reads the published versions from this README. After a release, use `python tools/sync_site.py --release-tag TAG` with the release tag available locally.
