@@ -51,7 +51,7 @@ struct ReleaseRemindersTests {
         let first = NSMenu(), second = NSMenu()
         checker.addItems(to: first); checker.addItems(to: second)
         let row = try #require(first.items.first)
-        #expect(row.title == "检查更新" && row.image == nil && checker.start() == nil)
+        #expect(row.title == "检查更新" && row.offStateImage == nil && checker.start() == nil)
         first.performActionForItem(at: 0)
         #expect(row.title == "正在检查更新…" && !row.isEnabled)
         await checker.check()?.value
@@ -62,8 +62,8 @@ struct ReleaseRemindersTests {
         #expect(calls == 2 && notices.last == .checkFailed && row.title == "检查更新")
         tag = "v0.7.13"
         await checker.check(manually: true)?.value
-        #expect(notices.last == .found("v0.7.13") && row.title == "更新到 v0.7.13" && row.image != nil)
-        #expect(second.items.first?.title == row.title && second.items.first?.image != nil)
+        #expect(notices.last == .found("v0.7.13") && row.title == "更新到 v0.7.13" && row.offStateImage != nil)
+        #expect(second.items.first?.title == row.title && second.items.first?.offStateImage != nil)
     }
 
     @Test func automaticAndManualChecksCoalesceAndOfflineIsSilent() async {
@@ -95,17 +95,17 @@ struct ReleaseRemindersTests {
         }, present: { state, _ in notices.append(state) }, quit: { restarts += 1 })
         let m = NSMenu(); checker.addItems(to: m)
         let row = try #require(m.items.first)
-        #expect(row.title == "更新到 v0.7.13" && row.image != nil)
+        #expect(row.title == "更新到 v0.7.13" && row.offStateImage != nil)
         m.performActionForItem(at: 0)
         checker.performUpdateAction()
         await checker.installation?.value
-        #expect(attempts == 1 && restarts == 0 && row.isEnabled && row.image != nil)
+        #expect(attempts == 1 && restarts == 0 && row.isEnabled && row.offStateImage != nil)
         #expect(notices.contains(.installing("正在校验更新…")))
         checker.performUpdateAction(); await checker.installation?.value
         #expect(attempts == 2 && restarts == 1)
         let restarted = ReleaseReminders(defaults: defaults, version: "0.7.14")
         let post = NSMenu(); restarted.addItems(to: post)
-        #expect(post.items.first?.image == nil && post.items.first?.title == "检查更新")
+        #expect(post.items.first?.offStateImage == nil && post.items.first?.title == "检查更新")
     }
 
     @Test func isolatedPreviewUsesPinnedPackageAndBothNativeMenus() async throws {
@@ -122,7 +122,11 @@ struct ReleaseRemindersTests {
         defer { pet.close() }
         let context = pet.makePetMenu(), status = NSMenu(); checker.addItems(to: status)
         let row = try #require(context.item(withTitle: "安装本机预览更新"))
-        #expect(row.image != nil && status.items.first?.image != nil)
+        let statusRow = try #require(status.items.first)
+        for update in [row, statusRow] {
+            #expect(update.image == nil && update.indentationLevel == 0)
+            #expect(update.state == .off && update.offStateImage != nil)
+        }
         context.performActionForItem(at: context.index(of: row)); await checker.installation?.value
         #expect(requested && defaults.string(forKey: "lastAnnouncedRelease") == nil)
     }

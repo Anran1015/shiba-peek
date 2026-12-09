@@ -221,11 +221,13 @@ final class ReleaseReminders: NSObject, NSMenuItemValidation {
         else if manualCheck { title = "正在检查更新…" }
         else if let target { title = "更新到 " + target.tag }
         else { title = usePreview ? "安装本机预览更新" : "检查更新" }
+        let showsDot = hasUpdate && installStatus == nil
         for item in menuItems.allObjects {
             item.title = title
             item.isEnabled = validateMenuItem(item)
-            item.image = hasUpdate && installStatus == nil ? Self.unreadDot : nil
-            item.setAccessibilityLabel(item.image != nil ? title + "，有可用更新" : title)
+            // The state gutter lines up with mode checkmarks without indenting this action’s title.
+            item.offStateImage = showsDot ? Self.unreadDot : nil
+            item.setAccessibilityLabel(showsDot ? title + "，有可用更新" : title)
         }
     }
 
