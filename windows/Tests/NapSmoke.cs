@@ -322,7 +322,7 @@ internal static class NapSmoke {
 
     [STAThread] static void Main(string[] args) {
         var app = Assembly.LoadFrom(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ShibaPeek.exe"));
-        Check(app.GetName().Version == new Version(0, 1, 8, 0), "Wrong Windows executable version");
+        Check(app.GetName().Version == new Version(0, 1, 9, 0), "Wrong Windows executable version");
         LanguageChecks.Verify(app);
         CheckPackagedArt(app, args.Single());
         AwakeBlinkChecks.Verify(app);
