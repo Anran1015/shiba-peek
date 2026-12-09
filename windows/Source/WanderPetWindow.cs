@@ -20,7 +20,7 @@ namespace ShibaPeek {
         internal void StartWandering() { StartWandering(left); }
         internal void StartWandering(bool headingRight) {
             if(RoamingActive)return;
-            CancelCurious();
+            CancelHeadInput(); CancelCurious();
             if(card!=null)card.Close();
             double now=clock.Elapsed.TotalMilliseconds;
             nap.Wake(now); nap.Advance(now,false,false,SystemParameters.ClientAreaAnimation);

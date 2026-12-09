@@ -62,17 +62,16 @@ def lzms(data):
         dll.CloseCompressor(handle)
 
 
-def pack(source, dest, windows):
+def pack(source, dest, windows, *, compress=True):
     dest.mkdir(parents=True, exist_ok=True)
     omit = {'master.png', 'white-master.png', 'golden-master.png'}
     if windows:
         omit.add('icon-master.png')  # The EXE already embeds its icon.
-        omit.update(p.name for p in source.glob('*face-mask.png'))  # Only the Mac hit tester reads these.
     suffix = '.lzms' if windows else '.lzma'
     def one(path):
         original = path.read_bytes()
         packed = None
-        if path.suffix=='.png' and len(original)>=4096:
+        if compress and path.suffix=='.png' and len(original)>=4096:
             png = bytes(expanded_png(path, original))
             packed = lzms(png) if windows else subprocess.run(
                 ['/usr/bin/compression_tool','-encode','-a','lzma'],input=png,capture_output=True,check=True).stdout
@@ -83,8 +82,9 @@ def pack(source, dest, windows):
             output = dest/path.name
             output.write_bytes(original)
         return output.name
-    paths = [p for p in source.iterdir() if p.name not in omit and not (windows and p.name.startswith('head-pat'))
-             and (p.suffix in ('.png', '.json') or (p.name.startswith('head-pat') and p.suffix == '.webp'))]
+    paths = [p for p in source.iterdir() if p.name not in omit
+             and (p.suffix in ('.png', '.json') or
+                  (not windows and p.name.startswith('head-pat-') and p.suffix == '.webp'))]
     with ThreadPoolExecutor(max_workers=3) as executor:
         expected = set(executor.map(one,paths))
     # Old builds may have stored the same image as an ordinary PNG.
@@ -97,6 +97,8 @@ def pack(source, dest, windows):
 if __name__ == '__main__':
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('source',type=Path);p.add_argument('dest',type=Path)
+    p.add_argument('--windows-portable', action='store_true',
+                   help='Stage the Windows runtime resources as plain PNGs for a portable ZIP.')
     args=p.parse_args()
     if args.source.resolve()==args.dest.resolve(): p.error('Choose a separate output directory')
-    pack(args.source,args.dest,sys.platform=='win32')
+    pack(args.source,args.dest,sys.platform=='win32' or args.windows_portable, compress=not args.windows_portable)

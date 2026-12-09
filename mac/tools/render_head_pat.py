@@ -1,4 +1,5 @@
 """Bake the native and site head-pat faces. Run after render_head_master and render_blink on macOS."""
+import argparse
 from bisect import bisect_left
 from copy import deepcopy
 from io import BytesIO
@@ -246,6 +247,21 @@ def sheet(frames, columns):
     return output.getvalue()
 
 
+def sync_windows_sheets():
+    # WPF can open PNGs without installing an optional WebP codec.
+    folder = ROOT.parent / 'windows' / 'Heads'
+    with TemporaryDirectory(dir=folder, prefix='head-pat-stage-') as stage:
+        for coat in COAT_HEADS:
+            for pose in ('expression', 'shake', 'tail'):
+                stem = f'head-pat-{coat}-{pose}'
+                target = folder / (stem + '.png')
+                staged = Path(stage) / target.name
+                with Image.open(ASSETS / (stem + '.webp')) as source:
+                    source.convert('RGBA').save(staged, optimize=True)
+                if not target.is_file() or target.read_bytes() != staged.read_bytes():
+                    staged.replace(target)
+
+
 def main():
     outputs = {}
     for coat, (drawing, _) in COAT_HEADS.items():
@@ -265,4 +281,9 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--sync-windows', action='store_true',
+                        help='Only convert the existing head-pat atlases for WPF.')
+    if not parser.parse_args().sync_windows:
+        main()
+    sync_windows_sheets()

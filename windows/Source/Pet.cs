@@ -133,24 +133,26 @@ namespace ShibaPeek {
             RenderOptions.SetBitmapScalingMode(walkLids,BitmapScalingMode.HighQuality);
             dog.Children.Add(walkLids);
             dog.Children.Add(sleepMarks);
-            IsVisibleChanged += (s,e) => { if (!IsVisible) { CancelBlink();dockedTaskHover.Interrupt(); } };
-            StateChanged += (s,e) => { if (WindowState == WindowState.Minimized) { CancelBlink();dockedTaskHover.Interrupt(); } };
+            SetUpHeadPat();
+            IsVisibleChanged += (s,e) => { if (!IsVisible) { CancelHeadInput();CancelBlink();dockedTaskHover.Interrupt(); } };
+            StateChanged += (s,e) => { if (WindowState == WindowState.Minimized) { CancelHeadInput();CancelBlink();dockedTaskHover.Interrupt(); } };
             dog.MouseEnter+=(s,e)=>{if(!held){hover=true; TriggerBlink();LayoutPet();}};
             MouseLeave+=(s,e)=>Dispatcher.BeginInvoke(new Action(()=>{if(!held && !IsMouseOver && !ContextMenu.IsOpen && !dockedPreview){hover=false;LayoutPet();}}));
             dog.MouseLeftButtonDown+=Down;dog.MouseMove+=Move;dog.MouseLeftButtonUp+=Up;
             dog.LostMouseCapture+=(s,e)=>{
                 if (held && dragged && RoamingActive) FinishWanderingDrag();
+                if (held) { headPressed=secondHeadPress=false; CancelHeadInput(); }
                 held=false;
             };
             bool badgePressed=false;
-            bubble.MouseLeftButtonDown+=(s,e)=>badgePressed=true;
+            bubble.MouseLeftButtonDown+=(s,e)=>{CancelHeadInput();badgePressed=true;};
             bubble.MouseLeave+=(s,e)=>badgePressed=false;
             bubble.MouseLeftButtonUp+=(s,e)=>{
                 e.Handled=true;
                 if(badgePressed) { badgePressed=false;OpenCard(); }
             };
             ContextMenu=new ContextMenu();
-            ContextMenu.Opened+=(s,e)=>{dockedTaskHover.Interrupt();CancelCurious();ResetGameIdle();if (PetLanguage.RefreshSystem()) RefreshLanguageSurfaces();BuildMenu();};
+            ContextMenu.Opened+=(s,e)=>{CancelHeadInput();dockedTaskHover.Interrupt();CancelCurious();ResetGameIdle();if (PetLanguage.RefreshSystem()) RefreshLanguageSurfaces();BuildMenu();};
             ContextMenu.Closed+=(s,e)=>{hover=dockedPreview || dog.IsMouseOver;LayoutPet();Save();};
             ContextMenuOpening+=(s,e)=>{
                 if (RoamingActive && e.CursorLeft>=0 && e.CursorTop>=0 && !bubble.IsMouseOver && !HitWanderingDog(Mouse.GetPosition(this))) e.Handled=true;
@@ -162,7 +164,7 @@ namespace ShibaPeek {
             releases = new ReleaseReminder(this, Prefs);
             BuildMenu();LayoutPet();RenderDog();RefreshBadge();
             animation.Interval=TimeSpan.FromMilliseconds(40);animation.Tick+=(s,e)=>RenderDog();
-            poll.Interval=TimeSpan.FromSeconds(4);poll.Tick+=(s,e)=>Refresh();
+            poll.Interval=TaskPollInterval(taskSource);poll.Tick+=(s,e)=>Refresh();
             Loaded+=(s,e)=>{
                 if(tray==null) tray=new PetTray(OpenTrayMenu);
                 LayoutPet();
@@ -172,7 +174,7 @@ namespace ShibaPeek {
             };
             Closing+=(s,e)=>{
                 StopOutsideCardListener();
-                closed=true;animation.Stop();poll.Stop();CancelStatusRead();
+                closed=true;CancelHeadInput();animation.Stop();poll.Stop();CancelStatusRead();
                 if(GameOpen) StopDesktopGame();
                 SaveCompletions(); Save();
             };
@@ -195,25 +197,41 @@ namespace ShibaPeek {
             sleepMarks.Width = dog.Width * 80 / 330;
             sleepMarks.Height = dog.Height * 80 / 189;
             sleepMarks.Margin = new Thickness(dog.Width * 136 / 330, dog.Height * 3 / 189, 0, 0);
-            Width=desktop?dog.Width:Math.Ceiling((hover?34.4:24)*zoom);Height=dog.Height+BadgeHeight;
+            double normalWidth=desktop?dog.Width:Math.Ceiling((hover?34.4:24)*zoom), normalHeight=dog.Height+BadgeHeight;
+            // The mitten can extend beyond the resting bitmap. Keep the dog and badge at their screen anchors.
+            double side=headPatStartedAt.HasValue ? dog.Width*24/330 : 0;
+            double top=headPatStartedAt.HasValue ? Math.Max(0,dog.Height*64/189-BadgeHeight) : 0;
+            Width=normalWidth+2*side;Height=normalHeight+top;
             if(double.IsNaN(y))y=wa.Top+wa.Height*.55;
-            if(desktop && double.IsNaN(x))x=left?wa.Left+24:wa.Right-Width-24;
-            Left=desktop?Clamp(x,wa.Left,wa.Right-Width):(left?wa.Left:wa.Right-Width);Top=Clamp(y,wa.Top,wa.Bottom-Height);
-            if(desktop){x=Left;y=Top;}dog.RenderTransform=new ScaleTransform(left?-1:1,1);
-            Canvas.SetLeft(dog,!desktop&&left?Width-dog.Width:0);Canvas.SetTop(dog,BadgeHeight);
+            if(desktop && double.IsNaN(x))x=left?wa.Left+24:wa.Right-normalWidth-24;
+            double anchorX=desktop?Clamp(x,wa.Left,wa.Right-normalWidth):(left?wa.Left:wa.Right-normalWidth);
+            double anchorY=Clamp(y,wa.Top,wa.Bottom-normalHeight);
+            Left=anchorX-side;Top=anchorY-top;
+            if(desktop){x=anchorX;y=anchorY;}dog.RenderTransform=new ScaleTransform(left?-1:1,1);
+            Canvas.SetLeft(dog,!desktop&&left?normalWidth-dog.Width:side);Canvas.SetTop(dog,BadgeHeight+top);
+            if (headPatStartedAt.HasValue) {
+                headPatVisual.Width=dog.Width*378/330;headPatVisual.Height=dog.Height*253/189;
+                Canvas.SetLeft(headPatVisual,-side);Canvas.SetTop(headPatVisual,-dog.Height*64/189);
+            }
             bubble.Measure(new Size(double.PositiveInfinity,BadgeHeight));double bw=bubble.DesiredSize.Width;
-            double anchor=desktop?Width*(left?.785:.215):Width*.5; Canvas.SetLeft(bubble,Clamp(anchor-bw/2,0,Width-bw));Canvas.SetTop(bubble,2);
+            double anchor=desktop?normalWidth*(left?.785:.215):normalWidth*.5; Canvas.SetLeft(bubble,side+Clamp(anchor-bw/2,0,normalWidth-bw));Canvas.SetTop(bubble,top+2);
+            Canvas.SetLeft(headPatAction,side);Canvas.SetBottom(headPatAction,0);
             if(card!=null)PlaceCard();
         }
         void RenderDog() {
             if(closed)return;
+            headPatAction.Visibility=CanPatHead ? Visibility.Visible : Visibility.Collapsed;
             if(IsLoaded && !manuallyHidden && !ContextMenu.IsOpen)AdvanceGameIdle();
-            if(GameOpen || manuallyHidden) { dockedTaskHover.Interrupt();CancelBlink(); return; }
+            if(GameOpen || manuallyHidden) { CancelHeadInput();dockedTaskHover.Interrupt();CancelBlink(); return; }
             var elapsed=clock.Elapsed.TotalMilliseconds;bool motion=SystemParameters.ClientAreaAnimation;
+            if (!desktop || RoamingActive || held || headPatStartedAt.HasValue || nap.Sleeping) {
+                lastGazeMs=null; gazeDirection=default(Vector);
+            }
             TrackDockedTasks(elapsed);
             if(RoamingActive) { CancelCurious(); RenderWandering(elapsed);return; }
             walkLids.Visibility = Visibility.Hidden;
             nap.Advance(elapsed, desktop && card == null && !(held && dragged), tasksActive, motion);
+            if (RenderHeadPat(elapsed)) return;
             if (!CanTilt) CancelCurious();
             bool showMarks = desktop && nap.MarksFrame.HasValue;
             sleepMarks.Visibility = showMarks ? Visibility.Visible : Visibility.Hidden;
@@ -233,23 +251,36 @@ namespace ShibaPeek {
             SetCuriousAngle(curious.Angle(elapsed));
             var p=Mouse.GetPosition(dog);
             if (curiousRotation.Angle != 0) p=curiousRotation.Inverse.Transform(p);
-            double dx=p.X-dog.Width*.215,dy=p.Y-dog.Height*.457;
-            double length=Math.Sqrt(dx*dx+dy*dy+Math.Pow(dog.Width*.17,2));
+            var gaze = desktop && !held ? TrackGaze(p,elapsed,motion) : default(Vector);
             if(desktop&&!held&&phase!=3) {
                 backing.Visibility=pupilsClip.Visibility=Visibility.Visible;lids.Visibility=Visibility.Hidden;
                 backing.Source=art.Tile("full-gaze",phase,0,6,3);pupils.Source=art.Tile("full-gaze",phase,1,6,3);
                 var mask=new ImageBrush(art.Tile("full-gaze",phase,2,6,3)){Stretch=Stretch.Fill};mask.Freeze();pupilsClip.OpacityMask=mask;
                 double openness=phase==0?1:phase==1?.64:phase==2?.24:phase==4?.37:.75;
-                double nx=dx/length,ny=dy/length,radius=Math.Sqrt(nx*nx+ny*ny);
+                double nx=gaze.X,ny=gaze.Y,radius=gaze.Length;
                 pupils.RenderTransform=new TranslateTransform(nx*GazeGain(radius*2.18)*dog.Width*.020026,
                     ny*GazeGain(radius*3)*dog.Height*.021477*openness);
             } else { backing.Visibility=pupilsClip.Visibility=Visibility.Hidden;lids.Visibility=phase==0?Visibility.Hidden:Visibility.Visible;if(phase>0)lids.Source=art.Tile(pose+"-blink",phase-1,0,5,1); }
         }
+        Vector gazeDirection;
+        double? lastGazeMs;
+
+        Vector TrackGaze(Point cursor, double now, bool animate) {
+            double dx=cursor.X-dog.Width*.21474, dy=cursor.Y-dog.Height*.45695;
+            double length=Math.Sqrt(dx*dx+dy*dy+Math.Pow(dog.Width*.17,2));
+            var target=new Vector(dx/length,dy/length);
+            double elapsed=lastGazeMs.HasValue ? Math.Max(0,now-lastGazeMs.Value) : 50;
+            lastGazeMs=now;
+            gazeDirection += (target-gazeDirection)*(animate ? 1-Math.Exp(-elapsed/52) : 1);
+            if ((target-gazeDirection).Length<.001) gazeDirection=target;
+            return gazeDirection;
+        }
+
         bool CanBlink {
-            get { return IsVisible && WindowState != WindowState.Minimized && !manuallyHidden && !GameOpen && !nap.Sleeping && !nap.Asleep && SystemParameters.ClientAreaAnimation; }
+            get { return !headPatStartedAt.HasValue && IsVisible && WindowState != WindowState.Minimized && !manuallyHidden && !GameOpen && !nap.Sleeping && !nap.Asleep && SystemParameters.ClientAreaAnimation; }
         }
         void SetBlinkCadence() {
-            var interval = TimeSpan.FromMilliseconds(awakeBlink.Active || curious.Animating(clock.Elapsed.TotalMilliseconds) ? 16 : 40);
+            var interval = TimeSpan.FromMilliseconds(awakeBlink.Active || curious.Animating(clock.Elapsed.TotalMilliseconds) || (headPatStartedAt.HasValue && !patReduced) ? 16 : 40);
             if (animation.Interval != interval) animation.Interval = interval;
         }
         void CancelBlink() {
@@ -272,12 +303,15 @@ namespace ShibaPeek {
         Point ScreenPoint(MouseEventArgs e) { var p=e.GetPosition(this);return new Point(Left+p.X,Top+p.Y); }
         void Down(object s,MouseButtonEventArgs e) {
             if (RoamingActive && !HitWanderingDog(e.GetPosition(this))) return;
-            dockedTaskHover.Interrupt();CancelCurious(); ResetGameIdle();held=true;dragged=false;down=ScreenPoint(e);origin=new Point(Left,Top);dog.CaptureMouse();e.Handled=true;
+            BeginHeadPress(e.GetPosition(dog),e.ClickCount);
+            dockedTaskHover.Interrupt();CancelCurious(); ResetGameIdle();held=true;dragged=false;down=ScreenPoint(e);
+            origin=headPatStartedAt.HasValue ? new Point(x,y) : new Point(Left,Top);dog.CaptureMouse();e.Handled=true;
         }
         void Move(object s,MouseEventArgs e) {
             if(!held||e.LeftButton!=MouseButtonState.Pressed)return;var p=ScreenPoint(e);var delta=p-down;
             if(!dragged && Math.Abs(delta.X)+Math.Abs(delta.Y)<6)return;
             if (!dragged) {
+                headPressed=secondHeadPress=false; singleHeadTap.Stop(); EndHeadPat();
                 if(card!=null)card.Close();
                 nap.Wake(clock.Elapsed.TotalMilliseconds);
             }
@@ -292,6 +326,10 @@ namespace ShibaPeek {
                 var area=WanderSurfaces.WorkAreaAt(this,p);
                 if(p.X-area.Left<=12 || area.Right-p.X<=12)Dock(p.X-area.Left<=12,area);else Save();return;
             }
+            if (FinishHeadPress(e.GetPosition(dog))) return;
+            PerformPetTap();
+        }
+        void PerformPetTap() {
             if(card!=null){card.Close();if(desktop)return;}
             bool waking = nap.Asleep;
             nap.Wake(clock.Elapsed.TotalMilliseconds);
@@ -300,6 +338,7 @@ namespace ShibaPeek {
             else if(taskStatusEnabled)OpenCard();else TriggerBlink();
         }
         void Dock(bool side, Rect area) {
+            CancelHeadInput();
             dockedTaskHover.RearmAfterClose(false);
             nap.Wake(clock.Elapsed.TotalMilliseconds);
             if(card!=null) card.Close();
@@ -316,6 +355,10 @@ namespace ShibaPeek {
             polling=false;
         }
 
+        static TimeSpan TaskPollInterval(TaskSource source) {
+            return TimeSpan.FromMilliseconds(source == TaskSource.Copilot ? 1000 : 1200);
+        }
+
         void SetTaskSource(TaskSource source) {
             if (source == taskSource) return;
             dockedTaskHover.Interrupt();
@@ -326,6 +369,8 @@ namespace ShibaPeek {
             completionSavePending=false;
             completions=null;
             taskSource=source;
+            ResetTaskPreview();
+            poll.Interval=TaskPollInterval(source);
             questionCache=new Activity.QuestionCache();
             copilotReader=source==TaskSource.Copilot ? new CopilotActivityReader() : null;
             latestRead=new Activity();
@@ -345,8 +390,14 @@ namespace ShibaPeek {
             using(var read=new CancellationTokenSource()) {
                 statusRead=read;polling=true;
                 Activity next=null;
+                bool observedHooks=false;
                 try {
-                    next=await Task.Run(()=>copilot == null ? Activity.Read(home,cache,read.Token) : copilot.Read(copilotHome,read.Token),read.Token).ConfigureAwait(false);
+                    next=await Task.Run(()=>{
+                        if (copilot!=null) return copilot.Read(copilotHome,read.Token);
+                        var snapshot=Activity.Read(home,cache,read.Token);
+                        observedHooks=snapshot.Connected && CodexHooksObserved(home);
+                        return snapshot;
+                    },read.Token).ConfigureAwait(false);
                 } catch(OperationCanceledException) when(read.IsCancellationRequested) {
                 } finally {
                     // The window can be used without a WPF SynchronizationContext at the call site.
@@ -356,6 +407,7 @@ namespace ShibaPeek {
                             if(!ReferenceEquals(statusRead,read)) return;
                             statusRead=null;polling=false;
                             if(next==null || closed || generation!=statusGeneration || !taskStatusEnabled) return;
+                            approvalHooksObserved=observedHooks;
                             ApplyStatusSnapshot(next);
                         }).Task.ConfigureAwait(false);
                     } catch(OperationCanceledException) when(ui.HasShutdownStarted || ui.HasShutdownFinished) { }
@@ -401,7 +453,7 @@ namespace ShibaPeek {
             if (card!=null) ShowRows();
         }
         void AcknowledgeAfterRender(Window opened) {
-            if (opened==null || !ReferenceEquals(card,opened) || !cardRendered || acknowledgementQueued || !opened.IsVisible ||
+            if (PreviewingTasks || opened==null || !ReferenceEquals(card,opened) || !cardRendered || acknowledgementQueued || !opened.IsVisible ||
                 opened.WindowState==WindowState.Minimized || completions==null || completions.PendingCount==0) return;
             acknowledgementQueued=true;
             // WPF's Loaded priority follows layout/render. If the card closes, hides, or is replaced
@@ -409,7 +461,7 @@ namespace ShibaPeek {
             opened.Dispatcher.BeginInvoke(DispatcherPriority.Loaded,new Action(()=>{
                 if (!ReferenceEquals(card,opened)) return;
                 acknowledgementQueued=false;
-                if (!taskStatusEnabled || !opened.IsVisible || opened.WindowState==WindowState.Minimized) return;
+                if (PreviewingTasks || !taskStatusEnabled || !opened.IsVisible || opened.WindowState==WindowState.Minimized) return;
                 var shown=rows.Children.OfType<Button>().Select(button=>button.Tag as Entry)
                     .Where(entry=>entry!=null && entry.State==State.Done && entry.Completion!=null).ToArray();
                 if (!completions.Acknowledge(shown)) return;
@@ -430,6 +482,7 @@ namespace ShibaPeek {
             PopulateMenu(true);
         }
         void RefreshLanguageSurfaces() {
+            UpdateHeadPatActionLabel();
             RefreshBadge();
             if (card == null) return;
             UpdateCardLabels();
@@ -452,11 +505,16 @@ namespace ShibaPeek {
             // A retained receipt is a visual reminder; live work still drives pet behavior.
             bool liveWork=taskSource==TaskSource.Copilot ? latestRead.Entries.Any(e=>e.State!=State.Done) : latestRead.Entries.Count>0;
             tasksActive = taskStatusEnabled && (liveWork || count > 0 || working);
+            if (PreviewingTasks) {
+                count=taskPreview==TaskPreview.Attention ? 3 : 0;
+                working=taskPreview==TaskPreview.Working;
+                done=taskPreview==TaskPreview.Done;
+            }
             if (!taskStatusEnabled) sign.Text = "";
             else if (count > 0) sign.Text = count > 99 ? "99+" : count.ToString();
             else if (done) sign.Text = "✓";
             else if (working) sign.Text = "···";
-            else sign.Text = activity.Connected ? "" : "–";
+            else sign.Text = PreviewingTasks || activity.Connected ? "" : "–";
             bubble.Set(sign.Text, count > 0 ? Brushes.Sienna : done ? Brushes.ForestGreen : Brushes.White,
                 count > 0 || done ? Brushes.White : Brushes.DimGray);
             bubble.Visibility = sign.Text.Length == 0 ? Visibility.Hidden : Visibility.Visible;
@@ -465,6 +523,7 @@ namespace ShibaPeek {
         }
         string TrayLabel(int count, bool done, bool working) {
             if (!taskStatusEnabled) return PetLanguage.Text("Shiba Peek desktop pet", "柴犬桌宠");
+            if (PreviewingTasks) return PetLanguage.Text("Sample status", "示例状态");
             if (count > 0) {
                 string english = count == 1 ? "{0} chat needs you" : "{0} chats need you";
                 return String.Format(PetLanguage.Text(english,"{0} 个聊天需要你"), count);
@@ -475,7 +534,13 @@ namespace ShibaPeek {
             string status = activity.Connected ? PetLanguage.Text("Connected to ", "已连接 ") : PetLanguage.Text("Connecting to ", "正在连接 ");
             return status+provider;
         }
-        void PlaceCard(){var a=WanderSurfaces.WorkArea(this);card.Left=Clamp(Left+Width+8+card.Width<=a.Right?Left+Width+8:Left-card.Width-8,a.Left,a.Right-card.Width);card.Top=Clamp(Top,a.Top,a.Bottom-card.Height);}
+        void PlaceCard(){
+            var a=WanderSurfaces.WorkArea(this);
+            double petLeft=headPatStartedAt.HasValue?x:Left, petTop=headPatStartedAt.HasValue?y:Top;
+            double petWidth=headPatStartedAt.HasValue?dog.Width:Width;
+            card.Left=Clamp(petLeft+petWidth+8+card.Width<=a.Right?petLeft+petWidth+8:petLeft-card.Width-8,a.Left,a.Right-card.Width);
+            card.Top=Clamp(petTop,a.Top,a.Bottom-card.Height);
+        }
         void OpenCard() {
             if (!taskStatusEnabled) return;
             if (card!=null) {card.Close();return;}
@@ -496,7 +561,9 @@ namespace ShibaPeek {
             collapse.Click+=(s,e)=>card?.Close();
             DockPanel.SetDock(collapse,System.Windows.Controls.Dock.Right);header.Children.Add(collapse);
             header.Children.Add(cardHeading=new TextBlock{FontWeight=FontWeights.SemiBold,VerticalAlignment=VerticalAlignment.Center});
-            DockPanel.SetDock(header,System.Windows.Controls.Dock.Top);panel.Children.Add(header);panel.Children.Add(list);
+            DockPanel.SetDock(header,System.Windows.Controls.Dock.Top);panel.Children.Add(header);
+            taskFooter=new TaskCardFooter();DockPanel.SetDock(taskFooter,System.Windows.Controls.Dock.Bottom);
+            panel.Children.Add(taskFooter);panel.Children.Add(list);
             card=new Window{Width=320,Height=285,Owner=this,ShowInTaskbar=false,ShowActivated=!fromDockHover,Topmost=true,ResizeMode=ResizeMode.NoResize,
                 WindowStyle=WindowStyle.ToolWindow,Background=Brushes.White,Content=panel};
             UpdateCardLabels();
@@ -505,7 +572,7 @@ namespace ShibaPeek {
             opened.IsVisibleChanged+=(s,e)=>{WatchCard(opened);AcknowledgeAfterRender(opened);};
             opened.StateChanged+=(s,e)=>{WatchCard(opened);AcknowledgeAfterRender(opened);};
             opened.Closed+=(s,e)=>{
-                StopOutsideCardListener();list.Content=null;opened.Content=null;card=null;cardHeading=null;cardCollapse=null;cardRendered=false;
+                StopOutsideCardListener();list.Content=null;opened.Content=null;card=null;cardHeading=null;cardCollapse=null;taskFooter=null;cardRendered=false;
                 acknowledgementQueued=false;completionsShownInCard.Clear();listKey=null;dockedPreview=false;
                 if(fromDockHover) {
                     bool sameVisit=!desktop && IsVisible && !closed && OnVisibleDockPixels(false);
@@ -534,11 +601,15 @@ namespace ShibaPeek {
             }
         }
         void ShowRows(){
-            var view=CompletionLedger.ForOpenCard(activity,completionsShownInCard.Values);
-            string key=(view.Connected?"1":"0")+string.Join("|",view.Entries.Select(e=>e.Id.ToString()+e.State+e.Title+
+            var view=TaskCardRows();
+            int running=(PreviewingTasks ? view : latestRead).Entries.Count(e=>e.State==State.Running);
+            taskFooter.Update(taskSource,activity.Connected,approvalHooksObserved,PreviewingTasks,running);
+            string key=taskPreview.ToString()+(view.Connected?"1":"0")+string.Join("|",view.Entries.Select(e=>e.Id.ToString()+e.State+e.Title+
                 (e.Completion==null?"":"/"+e.Completion.Id+"/"+e.Completion.Ordinal+"/"+e.Completion.EndedMs)));
             if(key==listKey){AcknowledgeAfterRender(card);return;}
             listKey=key;rows.Children.Clear();rows.Margin=new Thickness(12);
+            if (PreviewingTasks) rows.Children.Add(new TextBlock { Text=PetLanguage.Text("Preview mode", "演示模式"),
+                FontSize=11, Foreground=Brushes.SaddleBrown, Margin=new Thickness(0,0,0,6) });
             if (view.Entries.Count==0) {
                 string empty = view.Connected ? PetLanguage.Text("All quiet", "现在很安静")
                     : String.Format(PetLanguage.Text("Waiting for local {0} data", "等待兼容的本机 {0} 数据"), taskSource.Title());
@@ -549,9 +620,10 @@ namespace ShibaPeek {
                 var button=new Button { Tag=entry, Content=new TextBlock { Text=TaskStateLabel(entry.State)+"  ·  "+title,TextWrapping=TextWrapping.Wrap },
                     HorizontalContentAlignment=HorizontalAlignment.Left, Margin=new Thickness(0,0,0,5), Padding=new Thickness(7) };
                 var source=taskSource;
-                var link=source.SessionLink(entry.Id);
+                var link=PreviewingTasks ? null : source.SessionLink(entry.Id);
                 button.IsEnabled=link!=null;
                 button.Click+=(s,e)=>{
+                    if (link==null) return;
                     try { Process.Start(new ProcessStartInfo(link){UseShellExecute=true}); }
                     catch(System.ComponentModel.Win32Exception) { MessageBox.Show(String.Format(PetLanguage.Text("Open {0} to view this chat.", "请打开 {0} 查看此聊天。"), source.Title()),"Shiba Peek"); }
                 };

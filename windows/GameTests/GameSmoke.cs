@@ -25,9 +25,12 @@ internal static class GameSmoke {
         var timer=Stopwatch.StartNew();while(!done()&&timer.Elapsed.TotalSeconds<seconds)await Task.Delay(35);
         Check(done(),name);
     }
+    static RadioButton[] Modes(ContextMenu menu){
+        return menu.Items.OfType<MenuItem>().Select(item=>item.Header).OfType<UniformGrid>().Single().Children.OfType<RadioButton>().ToArray();
+    }
     static void Click(Window pet,string title){
         var menu=pet.ContextMenu;menu.PlacementTarget=pet;menu.IsOpen=true;
-        try{var item=menu.Items.OfType<MenuItem>().Single(i=>Equals(i.Header,title));item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent,item));}
+        try{var mode=Modes(menu).Single(i=>Equals(i.Content,title));mode.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent,mode));}
         finally{menu.IsOpen=false;}
     }
     static IEnumerable<DependencyObject> Children(DependencyObject root){
@@ -61,8 +64,19 @@ internal static class GameSmoke {
             return orange>=8;
         }
     }
+    static async Task CheckDockedFetch(Window pet) {
+        foreach(bool left in new[]{true,false}) {
+            Call(pet,"Dock",left,SystemParameters.WorkArea);
+            var x=Field(pet,"x");var y=Field(pet,"y");
+            await Started(pet,"接球");
+            Check(!(bool)Field(pet,"desktop"),"Manual fetch keeps docked placement while playing");
+            Call(pet,"StopDesktopGame");
+            Check(pet.IsVisible && !(bool)Field(pet,"desktop") && (bool)Field(pet,"left")==left &&
+                Equals(x,Field(pet,"x")) && Equals(y,Field(pet,"y")),"Returning without a dog drag restores the original dock and coordinates");
+        }
+    }
     static async Task Run(Window pet){
-        pet.Show();Click(pet,"趴下休息");
+        pet.Show();await CheckDockedFetch(pet);Click(pet,"趴下休息");
         var game=await Started(pet,"自己玩球");var scene=(Window)Field(game,"scene");
         Check((GetWindowLongW(new WindowInteropHelper(scene).Handle,-20)&0x20)!=0,"full-screen window is not click-through");
         var badge=(Window)Field(game,"badge");
@@ -80,11 +94,11 @@ internal static class GameSmoke {
         try{
             var menu=pet.ContextMenu;Check(menu.IsOpen,"game right-click menu did not open");
             foreach(string title in new[]{"一边儿去","趴下休息","找自由","接球","自己玩球","打个盹"})
-                Check(menu.Items.OfType<MenuItem>().Any(i=>Equals(i.Header,title)),"missing game menu mode: "+title);
+                Check(Modes(menu).Any(i=>Equals(i.Content,title)),"missing game menu mode: "+title);
             var language = menu.Items.OfType<MenuItem>().Single(i=>Equals(i.Header,"Language / 语言"));
             var english = language.Items.OfType<MenuItem>().Single(i=>Equals(i.Tag,"en"));
             english.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent,english));
-            Check(ReferenceEquals(Field(pet,"game"),game) && menu.Items.OfType<MenuItem>().Any(i=>Equals(i.Header,"Solo play") && i.IsChecked),"Language change preserves the current game and mode");
+            Check(ReferenceEquals(Field(pet,"game"),game) && Modes(menu).Any(i=>Equals(i.Content,"Solo play") && i.IsChecked==true),"Language change preserves the current game and mode");
             var elements=menu.Items.OfType<MenuItem>().Select(i=>i.Header).OfType<DependencyObject>().SelectMany(Children).ToList();
             var selectors=elements.OfType<ListBox>().ToList();
             var coats=selectors.Single(item=>System.Windows.Automation.AutomationProperties.GetAutomationId(item)=="Coat");

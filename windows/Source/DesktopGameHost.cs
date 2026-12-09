@@ -40,6 +40,7 @@ namespace ShibaPeek {
             }
             if (game != null) StopDesktopGame();
             if (closed || (automatic && !AllowsAutomaticGame)) return;
+            CancelHeadInput();
             if (card != null) card.Close();
             if (solo && !desktop) { desktop = true; x = double.NaN; LayoutPet(); Save(); }
             nap.Wake(clock.Elapsed.TotalMilliseconds); ResetGameIdle();
