@@ -21,7 +21,7 @@ class Program {
             usage.Appearance=appearance;
             foreach (var action in new[]{UsageAction.Wander, UsageAction.Fetch, UsageAction.Throw, UsageAction.Solo,
                 UsageAction.Nap, UsageAction.Card, UsageAction.AutomaticSolo, UsageAction.AutomaticNap, UsageAction.HoverCard,
-                UsageAction.HeadPat, UsageAction.Rest, UsageAction.Dock, UsageAction.Collapse}) usage.Record(action);
+                UsageAction.OpenRemote, UsageAction.HeadPat, UsageAction.Rest, UsageAction.Dock, UsageAction.Collapse}) usage.Record(action);
             coat="white"; usage.RecordCoat(coat); coat="golden"; usage.RecordCoat(coat);
             size=150; usage.RecordSize(size);
             usage.RecordSource("copilot"); usage.RecordSource("codex");

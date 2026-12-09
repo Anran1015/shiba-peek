@@ -123,7 +123,7 @@ def fixture(db, platforms, folder):
     for platform in platforms:
         expected = dict.fromkeys(usage.ACTIONS, 0)
         expected.update(wander=2, fetch=1, throw=1, solo=1, nap=1, card=1, solo_auto=1, nap_auto=2,
-                        card_hover=1, head_pat=1, rest=2, dock=1, card_close=1, coat_white=1, coat_golden=1,
+                        card_hover=1, open_remote=1, head_pat=1, rest=2, dock=1, card_close=1, coat_white=1, coat_golden=1,
                         size_150=1, source_copilot=1, source_codex=1, preview_attention=1, preview_live=1)
         yesterday = str(today - timedelta(days=1))
         rows = usage.report(db, platform=platform)

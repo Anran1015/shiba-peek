@@ -4,7 +4,7 @@ enum UsageAction: String {
     case wander, fetch, toss = "throw", solo, nap, card
     case dock, rest, wake, pet, tilt, drag, hide, show, quit
     case headPat = "head_pat", collapse = "card_close", takeBall = "take_ball", keepSolo = "keep_solo"
-    case openCodex = "open_codex", openCopilot = "open_copilot"
+    case openCodex = "open_codex", openRemote = "open_remote", openCopilot = "open_copilot"
     case check = "update_check", autoCheck = "update_check_auto", update = "update_handoff"
     case automaticSolo = "solo_auto", automaticNap = "nap_auto", hoverCard = "card_hover"
 }

@@ -13,8 +13,9 @@ enum ShibaPeekMain {
             client.connect()
             DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
                 let statuses = Dictionary(grouping: client.activeThreads, by: { String(describing: $0.status) }).mapValues(\.count)
-                let result: [String: Any] = ["connected": client.isConnected, "status": client.status.title, "threadCount": client.activeThreads.count, "states": statuses, "attentionHooksObserved": client.attentionAvailable]
+                let result: [String: Any] = ["connected": client.isConnected, "status": client.status.title, "remoteApprovalHosts": client.remoteApprovalHosts, "threadCount": client.activeThreads.count, "states": statuses, "attentionHooksObserved": client.attentionAvailable]
                 if let data = try? JSONSerialization.data(withJSONObject: result, options: [.sortedKeys]), let text = String(data: data, encoding: .utf8) { print(text) }
+                client.stop()
                 app.terminate(nil)
             }
             app.run()
@@ -145,7 +146,10 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         monitor.$attentionAvailable.assign(to: \.attentionAvailable, on: pet).store(in: &taskSubscriptions)
         monitor.connect()
     }
-    func applicationWillTerminate(_ notification: Notification) { model?.usage?.noteRunning() }
+    func applicationWillTerminate(_ notification: Notification) {
+        client?.stop()
+        model?.usage?.noteRunning()
+    }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if let game = petWindow.fetchGame { game.present() } else { petWindow.orderFrontRegardless() }

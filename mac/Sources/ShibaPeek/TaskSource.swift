@@ -24,11 +24,14 @@ enum TaskSource: String, CaseIterable {
     // Keep the original Codex keys so previously acknowledged turns stay acknowledged.
     func key(_ base: String) -> String { self == .codex ? base : base + "." + rawValue }
 
-    func sessionURL(_ id: String) -> URL? {
+    func sessionURL(_ id: String, hostID: String? = nil) -> URL? {
         guard UUID(uuidString: id) != nil else { return nil }
         switch self {
         case .off: return nil
-        case .codex: return URL(string: "codex://threads/" + id)
+        case .codex:
+            var url = URLComponents(string: "codex://threads/" + id)
+            if let hostID { url?.queryItems = [URLQueryItem(name: "hostId", value: hostID)] }
+            return url?.url
         case .copilot: return CopilotActivityReader.sessionURL(for: id)
         }
     }

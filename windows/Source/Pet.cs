@@ -648,7 +648,12 @@ namespace ShibaPeek {
                 button.IsEnabled=link!=null;
                 button.Click+=(s,e)=>{
                     if (link==null) return;
-                    try { Process.Start(new ProcessStartInfo(link){UseShellExecute=true}); usage?.Record(source==TaskSource.Copilot ? UsageAction.OpenCopilot : UsageAction.OpenCodex); }
+                    try {
+                        Process.Start(new ProcessStartInfo(link){UseShellExecute=true});
+                        var action = source==TaskSource.Copilot ? UsageAction.OpenCopilot : UsageAction.OpenCodex;
+                        if (source==TaskSource.Codex && link.Contains("?hostId=")) action=UsageAction.OpenRemote;
+                        usage?.Record(action);
+                    }
                     catch(System.ComponentModel.Win32Exception) { MessageBox.Show(String.Format(PetLanguage.Text("Open {0} to view this chat.", "请打开 {0} 查看此聊天。"), source.Title()),"Shiba Peek"); }
                 };
                 rows.Children.Add(button);

@@ -658,15 +658,15 @@ final class PetModel: ObservableObject {
         preferences?.set(edge.rawValue, forKey: "edge")
         window?.placeAtEdge(on: screen)
     }
-    func openThread(_ thread: CodexThreadActivity) {
-        guard demo == nil, let url = taskSource.sessionURL(thread.id) else { return }
+    func openThread(_ thread: CodexThreadActivity, openCodex: (URL) -> Bool = { NSWorkspace.shared.open($0) }) {
+        guard demo == nil, let url = taskSource.sessionURL(thread.id, hostID: thread.hostID) else { return }
         if taskSource == .copilot {
             guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.github.githubapp") else { return }
             NSWorkspace.shared.open([url], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration()) { [weak usage] app, error in
                 if app != nil && error == nil { Task { @MainActor in usage?.record(.openCopilot) } }
             }
-        } else {
-            if NSWorkspace.shared.open(url) { usage?.record(.openCodex) }
+        } else if openCodex(url) {
+            usage?.record(thread.hostID == nil ? .openCodex : .openRemote)
         }
     }
     func demonstrate(_ mood: PetMood?) {

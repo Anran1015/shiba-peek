@@ -27,6 +27,8 @@ macOS 14+ 原生桌宠。黑柴、赤柴和白柴都戴棕色画家贝雷帽，�
 
 ## 输入 / 批准提醒
 
+选择 Codex 期间，如果 Codex 已经通过 SSH 连上 Dev Box，柴犬会用同一个 SSH 主机别名另开只读连接，向远端正在运行的 Codex 查询待审批状态。远端需要 Python 3 和 Codex 的 app-server 控制套接字。每个等审批的聊天算一条，点任务行会回到对应主机的聊天。处理审批、断开 Dev Box 或切换任务来源后，提醒会收起。
+
 桌宠从本机 Codex 的问题记录、回复编号和当前轮次的工具状态识别待回答的问题。每个等你回复的聊天算一个数字；同一组问题答完后清除。实时连接可用时，也识别 Codex 的 waitingOnUserInput 和 waitingOnApproval 标记。
 
 桌面版通过本机数据读取状态时，命令和文件操作的审批提醒使用 Codex 的 PermissionRequest 钩子。安装器 tools/install_hooks.py 支持 --apply 和 --script；脚本路径指向 App 内的 Contents/Resources/shiba_status_hook.py。
@@ -59,6 +61,6 @@ python3 tools/notarize.py ".build/app/Shiba Peek.app" --identity "Developer ID A
 - [DIY AI Desktop Pet](https://github.com/CalebLiu/diy-ai-desktop-pet)，MIT，版本 2197d64ba8409dd9d226fe8b397d5b6c34141820：贴边交互和透明像素命中方案。
 - 柴犬图形、贝雷帽、当前界面、本机元数据兼容层和钩子为本次实现。原许可保存在 Notices，也包含于 App 内。
 
-旧 IPC 在当前 Codex 桌面构建上没有运行，因此使用本地状态库和官方 Hooks。内部 SQLite 表结构可能随 Codex 更新而变化；本应用尚不能声称与官方 Mini 完全等价。只监听这台 Mac 的本地 Codex 会话。当前种子查询最多检查最近的 500 个顶层聊天。
+旧 IPC 在当前 Codex 桌面构建上没有运行，因此使用本地状态库和官方 Hooks。内部 SQLite 表结构可能随 Codex 更新而变化；本应用尚不能声称与官方 Mini 完全等价。当前种子查询最多检查最近的 500 个顶层聊天。
 
 本机临时签名，未经过 Apple 公证；尚未在其他 Mac 验证。

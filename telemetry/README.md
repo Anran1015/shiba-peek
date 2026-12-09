@@ -60,7 +60,7 @@ python3 telemetry/usage.py report --db usage.sqlite > usage.csv
 | dock / rest | 通过用户操作贴边或停驻桌面。拖动贴边计入拖动。 |
 | head_pat / pet / tilt / wake / drag | 成功开始拍头（含无障碍入口）、单击抚摸眨眼、识别到歪头手势、点醒或完成拖动。 |
 | take_ball / keep_solo | 接管自己玩球的球、手动选择继续自动发起的玩球。 |
-| card_close / open_codex / open_copilot | 主动收卡、系统接受打开对应任务的请求。 |
+| card_close / open_codex / open_remote / open_copilot | 主动收卡、系统接受打开本地 Codex、远程 Codex 或 GitHub Copilot 任务的请求。远程任务仅记录固定的动作名称。 |
 | source_off / source_codex / source_copilot | 切换到指定任务来源。 |
 | preview_idle / preview_working / preview_attention / preview_complete / preview_live | 选择状态预览或返回实时。预览使用模拟状态。 |
 | language_system / language_en / language_zh | 用户切换语言选项。 |

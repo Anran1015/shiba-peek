@@ -18,7 +18,7 @@ AUTO = ('solo_auto', 'nap_auto', 'card_hover', 'update_check_auto')
 SIZES = tuple(f'size_{n}' for n in range(100, 201))
 MANUAL = LEGACY_MANUAL + (
     'dock', 'rest', 'wake', 'pet', 'head_pat', 'tilt', 'drag', 'take_ball', 'keep_solo',
-    'card_close', 'open_codex', 'open_copilot', 'hide', 'show', 'quit', 'update_check', 'update_handoff',
+    'card_close', 'open_codex', 'open_remote', 'open_copilot', 'hide', 'show', 'quit', 'update_check', 'update_handoff',
     'source_off', 'source_codex', 'source_copilot', 'language_system', 'language_en', 'language_zh',
     'preview_idle', 'preview_working', 'preview_attention', 'preview_complete', 'preview_live',
 ) + tuple('coat_' + coat for coat in COATS) + SIZES

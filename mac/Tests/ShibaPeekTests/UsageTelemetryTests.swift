@@ -62,6 +62,11 @@ struct UsageTelemetryTests {
             sourceRow.control.selectedSegment = try #require(TaskSource.allCases.firstIndex(of: source))
             sourceRow.control.sendAction(sourceRow.control.action, to: sourceRow.control.target)
         }
+        let remote = CodexThreadActivity(id: UUID().uuidString, title: "private fixture title", cwd: nil,
+            status: .awaitingFeedback, work: nil, turnStartedAt: nil, turnCompletedAt: nil, updatedAt: nil,
+            hostID: "remote-ssh-discovered:private-fixture-host")
+        model.openThread(remote, openCodex: { _ in false })
+        model.openThread(remote, openCodex: { $0.query != nil })
         model.demonstrate(.attention); model.demonstrate(.attention); model.demonstrate(nil)
         try choose(.wander); try choose(.wander)
         try choose(.nap); try choose(.nap)

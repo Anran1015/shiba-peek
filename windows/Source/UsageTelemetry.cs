@@ -13,7 +13,7 @@ namespace ShibaPeek {
     // All entry points and upload continuations run on the pet's dispatcher.
     internal enum UsageAction { Wander, Fetch, Throw, Solo, Nap, Card, AutomaticSolo, AutomaticNap, HoverCard,
         Dock, Rest, Wake, Pet, Tilt, Drag, Hide, Show, Quit, HeadPat, Collapse, TakeBall, KeepSolo,
-        OpenCodex, OpenCopilot, Check, AutoCheck, Update }
+        OpenCodex, OpenRemote, OpenCopilot, Check, AutoCheck, Update }
 
     internal sealed class UsageTelemetry : IDisposable {
         [DataContract] sealed class Day {
@@ -45,6 +45,7 @@ namespace ShibaPeek {
                 case UsageAction.TakeBall: return "take_ball";
                 case UsageAction.KeepSolo: return "keep_solo";
                 case UsageAction.OpenCodex: return "open_codex";
+                case UsageAction.OpenRemote: return "open_remote";
                 case UsageAction.OpenCopilot: return "open_copilot";
                 case UsageAction.Check: return "update_check";
                 case UsageAction.AutoCheck: return "update_check_auto";
