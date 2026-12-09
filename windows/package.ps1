@@ -13,6 +13,24 @@ $staged = Join-Path $work 'Shiba Peek'
 $verify = Join-Path $work 'verify'
 $env:CODEX_HOME = Join-Path $work 'sample-codex'
 $env:COPILOT_HOME = Join-Path $work 'sample-copilot'
+# Run each check against the extracted package, and allow the remaining checks to
+# finish if a window stalls. All arguments below are flags or Windows file paths.
+function Test-PackagedProcess([string]$Name, [string]$Path, [string[]]$Arguments, [int]$Seconds) {
+    Write-Host "Starting $Name (timeout: $Seconds seconds)"
+    $start = [System.Diagnostics.ProcessStartInfo]::new($Path)
+    $start.UseShellExecute = $false
+    $start.Arguments = ($Arguments | ForEach-Object { '"' + $_ + '"' }) -join ' '
+    $process = [System.Diagnostics.Process]::Start($start)
+    try {
+        if (!$process.WaitForExit($Seconds * 1000)) {
+            Write-Warning "$Name timed out; stopping its process tree."
+            & taskkill.exe /PID $process.Id /T /F | Out-Host
+            return $false
+        }
+        Write-Host "$Name exited with $($process.ExitCode)."
+        return $process.ExitCode -eq 0
+    } finally { $process.Dispose() }
+}
 try {
     dotnet build "$PSScriptRoot/Source/ShibaPeek.csproj" -c Release -o $staged "-p:ShibaProductVersion=$productVersion"
     if ($LASTEXITCODE) { throw 'Windows pet compilation failed.' }
@@ -55,14 +73,17 @@ try {
     $pet = Join-Path $unpack 'Shiba Peek'
     $failedChecks = @()
     $surfaceTest = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot 'SurfaceTests/run.ps1')).Path
-    pwsh -NoProfile -File $surfaceTest -AppPath (Join-Path $pet 'ShibaPeek.exe')
-    if ($LASTEXITCODE) { $failedChecks += 'native window geometry' }
+    if (!(Test-PackagedProcess 'native window geometry' 'pwsh' @('-NoProfile','-File',$surfaceTest,'-AppPath',(Join-Path $pet 'ShibaPeek.exe')) 90)) {
+        $failedChecks += 'native window geometry'
+    }
     Copy-Item (Join-Path $verify 'NapSmoke.exe') -Destination $pet
-    & (Join-Path $pet 'NapSmoke.exe') $originalArt
-    if ($LASTEXITCODE) { $failedChecks += 'WPF menu, artwork and task badge' }
+    if (!(Test-PackagedProcess 'WPF menu, artwork and task badge' (Join-Path $pet 'NapSmoke.exe') @($originalArt) 150)) {
+        $failedChecks += 'WPF menu, artwork and task badge'
+    }
     Copy-Item (Join-Path "$work/game-tests" 'GameSmoke.exe') -Destination $pet
-    & (Join-Path $pet 'GameSmoke.exe')
-    if ($LASTEXITCODE) { $failedChecks += 'WebView2 desktop pet game' }
+    if (!(Test-PackagedProcess 'WebView2 desktop pet game' (Join-Path $pet 'GameSmoke.exe') @() 120)) {
+        $failedChecks += 'WebView2 desktop pet game'
+    }
     if ($failedChecks.Count) { throw ('Failed package checks: ' + ($failedChecks -join ', ')) }
     (Get-FileHash $zip -Algorithm SHA256).Hash
 } finally {

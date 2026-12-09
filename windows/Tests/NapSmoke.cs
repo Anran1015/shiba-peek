@@ -320,10 +320,16 @@ internal static class NapSmoke {
         } finally { if(pet!=null)pet.Close(); Registry.CurrentUser.DeleteSubKeyTree(path,false); }
     }
 
-    [STAThread] static void Main(string[] args) {
+    [STAThread] static int Main(string[] args) {
+        try { VerifyPackage(args); return 0; }
+        catch (Exception failure) { Console.Error.WriteLine(failure); return 1; }
+    }
+
+    static void VerifyPackage(string[] args) {
         var app = Assembly.LoadFrom(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ShibaPeek.exe"));
         Check(app.GetName().Version == new Version(0, 1, 9, 0), "Wrong Windows executable version");
         LanguageChecks.Verify(app);
+        Console.WriteLine("Checking packaged artwork and motion...");
         CheckPackagedArt(app, args.Single());
         AwakeBlinkChecks.Verify(app);
         CuriousTiltChecks.Verify(app);
@@ -331,10 +337,15 @@ internal static class NapSmoke {
         DockedHoverChecks.Verify(app);
         WanderArtworkChecks.Verify(app);
         var application = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        Console.WriteLine("Checking head-pat artwork...");
         HeadPatArtworkChecks.Verify(app);
+        Console.WriteLine("Checking head-pat input and keyboard...");
         HeadPatInputChecks.Verify(app);
+        Console.WriteLine("Checking task preview and footer...");
         TaskPreviewChecks.Verify(app);
+        Console.WriteLine("Checking live local and remote badges...");
         LiveBadgeChecks.Verify(app);
+        Console.WriteLine("Checking release and language menus...");
         CheckReleaseMenu(app);
         ReleaseMenuChecks.Verify(app);
         string prefs=@"Software\ShibaPeek\Tests\"+Guid.NewGuid().ToString("N");
@@ -386,11 +397,13 @@ internal static class NapSmoke {
             Click(window,"趴下休息");
             CheckGaze(window);
             Check(!(bool)roaming.GetValue(window) && (bool)Field(window,"desktop"),"Rest settles and stops wandering");
+            Console.WriteLine("Checking native pointer head pat...");
             HeadPatPointerChecks.Verify(window);
             ChooseSource(window,"Codex");
             Check(poll.IsEnabled && poll.Interval==TimeSpan.FromMilliseconds(1200) && Field(window,"taskSource").ToString()=="Codex","Codex starts polling at the native fallback cadence after opt-in");
             ((DispatcherTimer)Field(window,"poll")).Stop();
             WaitFor(window, () => !(bool)Field(window,"polling"), "Initial status poll");
+            Console.WriteLine("Checking native single and double clicks with task cards...");
             HeadPatPointerChecks.VerifyTaskCardClicks(window);
             var sign = (TextBlock)Field(window, "sign");
             foreach (var left in new[] {false,true}) foreach (var coat in new[] {"黑柴","赤柴","白柴"}) {
@@ -458,6 +471,7 @@ internal static class NapSmoke {
             Call(timer,"Advance",360002d,true,false,false);
             Check((int)timer.GetType().GetProperty("Frame").GetValue(timer)==8,"Quiet automatic nap with reduced motion");
             CheckCompletionPresentation(window,app,newPet);
+            Console.WriteLine("Checking task card and hover clicks...");
             CardPointerChecks.Verify(window);
             CardPointerChecks.VerifyDockHover(window);
             Tasks(window,app,"Approval","Running","Done");

@@ -3,20 +3,27 @@ on: workflow_dispatch
 permissions:
   contents: read
 jobs:
+  task-reader:
+    runs-on: windows-2022
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Verify local task sources
+        shell: pwsh
+        run: python windows/ActivityTests/run.py
+      - name: Verify desktop IPC and explicit Dev Box approvals
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: python windows/IpcTests/run.py
+      - name: Verify optional approval hooks
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: python mac/tools/test_hooks.py
   package:
     runs-on: windows-2022
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Verify the task reader and optional approval integration
-        shell: pwsh
-        run: |
-          python windows/ActivityTests/run.py
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python windows/IpcTests/run.py
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python mac/tools/test_hooks.py
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Verify wandering route transitions
         if: ${{ !cancelled() }}
         shell: pwsh
