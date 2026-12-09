@@ -24,6 +24,12 @@ struct PetScene: View {
                     Image(decorative: HeadArtwork.napSprite(coat: model.coat, frame: model.napFrame, mirrored: model.walkMirrored).cgImage!, scale: 3)
                         .interpolation(.high).resizable()
                         .overlay { if let frame = model.sleepMarksFrame { SleepMarks(frame: frame, mirrored: model.walkMirrored) } }
+                } else if let start = model.headPatStartedAt {
+                    TimelineView(.animation(minimumInterval: 1 / 60, paused: model.reduceMotion)) { _ in
+                        HeadPatArtwork(coat: model.coat, elapsed: ProcessInfo.processInfo.systemUptime - start,
+                                       reducedMotion: model.reduceMotion, showHand: model.showPatHand,
+                                       mirrored: model.walkMirrored)
+                    }
                 } else {
                     ShibaArt(pose: model.pose, coat: model.coat, tailFrame: model.tailMotion.atlasFrame, blink: model.blink, gaze: model.gaze, headTilt: model.artworkTilt)
                 }
@@ -38,21 +44,24 @@ struct PetScene: View {
                     }
                     .onEnded { _ in model.window?.finishDrag(at: NSEvent.mouseLocation) })
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(model.coat.title + "，" + model.statusLabel)
+                .accessibilityLabel(model.coat.title + "，" + model.statusLabel + (model.headPatStartedAt == nil ? "" : "，正在被拍脑袋"))
                 .accessibilityAction(named: Text("桌宠设置")) { model.window?.showPetMenu() }
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAction { model.tap() }
                 .accessibilityActions {
+                    if model.canPatHead { Button("拍拍脑袋") { model.startHeadPat(showHand: false) } }
                     if model.taskStatusEnabled { Button("查看任务") { model.openTasks() } }
                 }
                 .accessibilityAction(named: Text("回到屏幕边缘")) { model.dock() }
                 .position(x: model.petRect.midX, y: model.size.height - model.petRect.midY)
-                .help(model.statusLabel + (" · " + model.faceAction))
+                .help(model.statusLabel + " · " + model.faceAction + (model.canPatHead ? " · 双击脑袋轻拍" : ""))
 
             if let reminders = model.window?.releaseReminders {
                 BeretReleasePin(reminders: reminders) { star in
-                    let rect = model.releaseStarRect
-                    star.position(x: rect.midX, y: model.size.height - rect.midY)
+                    TimelineView(.animation(minimumInterval: 1 / 60, paused: model.headPatStartedAt == nil || model.reduceMotion)) { _ in
+                        let rect = model.releaseStarRect
+                        star.position(x: rect.midX, y: model.size.height - rect.midY)
+                    }
                 }
             }
             if model.mood != .idle {

@@ -32,6 +32,10 @@ final class PetWindow: NSPanel {
     private var dockHoverStart: TimeInterval?
     private var dockHoverConsumed = false
     private var petMouseDown = false
+    private var headPressOrigin: CGPoint?
+    private var secondHeadPress = false
+    private var pendingHeadTap: Task<Void, Never>?
+    private var patCursorHidden = false
     private var outsideLocal: Any?
     private var outsideGlobal: Any?
 
@@ -107,6 +111,7 @@ final class PetWindow: NSPanel {
     }
 
     override func close() {
+        resetHeadInput()
         removeTaskCardMonitors()
         fetchGame?.close()
         tracking?.invalidate()
@@ -124,6 +129,7 @@ final class PetWindow: NSPanel {
     }
 
     override func orderOut(_ sender: Any?) {
+        resetHeadInput()
         if model.presentation == .dockedTasks { model.closeTasks() }
         dockHoverStart = nil; dockHoverConsumed = false
         removeTaskCardMonitors()
@@ -148,6 +154,7 @@ final class PetWindow: NSPanel {
             petMouseDown = hitsPet(at: p, pose: model.pose) || (model.mood != .idle && model.badgeRect.contains(p))
         } else if event.type == .leftMouseUp { petMouseDown = false }
         if requestsPetMenu(event), let host = contentView {
+            resetHeadInput()
             model.closeTasks()
             model.cancelCuriosity()
             model.soloIdle.interrupt()
@@ -156,7 +163,78 @@ final class PetWindow: NSPanel {
             NSMenu.popUpContextMenu(makePetMenu(), with: event, for: host)
             return
         }
+        if handleHeadPress(event) { return }
         super.sendEvent(event)
+    }
+
+    private func acceptsHeadPat(at point: CGPoint) -> Bool {
+        model.canPatHead && !hitsReleaseStar(point) && !(model.showPanel && model.cardRect.contains(point)) &&
+            !(model.mood != .idle && model.badgeRect.contains(point)) && hitsPet(at: point, pose: .full, faceOnly: true)
+    }
+
+    // Only the resting head needs single/double arbitration. Keep its original drag threshold
+    // and let the task card, badge, release star and body continue to receive their own clicks.
+    private func handleHeadPress(_ event: NSEvent) -> Bool {
+        let point = event.locationInWindow
+        switch event.type {
+        case .leftMouseDown:
+            let isSecond = pendingHeadTap != nil && event.clickCount > 1
+            cancelPendingHeadTap()
+            guard acceptsHeadPat(at: point) else { return false }
+            headPressOrigin = convertPoint(toScreen: point)
+            secondHeadPress = isSecond
+            return true
+        case .leftMouseDragged:
+            guard let start = headPressOrigin else { return false }
+            let mouse = convertPoint(toScreen: point)
+            let delta = CGSize(width: mouse.x - start.x, height: start.y - mouse.y)
+            if model.dragging || hypot(delta.width, delta.height) >= 5 {
+                drag(to: mouse, translation: delta)
+            }
+            return true
+        case .leftMouseUp:
+            guard headPressOrigin != nil else { return false }
+            headPressOrigin = nil
+            if model.dragging { finishDrag(at: convertPoint(toScreen: point)); return true }
+            guard acceptsHeadPat(at: point) else { return true }
+            if secondHeadPress {
+                model.startHeadPat(showHand: true)
+                updatePatCursor(at: point)
+            } else {
+                pendingHeadTap = Task { @MainActor [weak self] in
+                    do { try await Task.sleep(for: .seconds(NSEvent.doubleClickInterval)) } catch { return }
+                    guard let self else { return }
+                    self.pendingHeadTap = nil
+                    if self.isVisible && self.model.canPatHead { self.model.tap() }
+                }
+            }
+            return true
+        default: return false
+        }
+    }
+
+    func restorePatCursor() {
+        if patCursorHidden { NSCursor.unhide(); patCursorHidden = false }
+    }
+
+    private func updatePatCursor(at point: CGPoint, time: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        guard let start = model.headPatStartedAt else { restorePatCursor(); return }
+        let show = acceptsHeadPat(at: point) && HeadPatArtwork.handIsVisible(at: time - start, reducedMotion: model.reduceMotion)
+        model.trackPatHand(show)
+        if show && !patCursorHidden { NSCursor.hide(); patCursorHidden = true }
+        else if !show { restorePatCursor() }
+    }
+
+    func cancelPendingHeadTap() {
+        pendingHeadTap?.cancel()
+        pendingHeadTap = nil
+    }
+
+    private func resetHeadInput() {
+        cancelPendingHeadTap()
+        headPressOrigin = nil
+        petMouseDown = false
+        model.cancelHeadPat()
     }
 
     func requestsPetMenu(_ event: NSEvent) -> Bool {
@@ -167,6 +245,7 @@ final class PetWindow: NSPanel {
 
     func showPetMenu() {
         guard let host = contentView else { return }
+        resetHeadInput()
         model.closeTasks()
         model.cancelCuriosity()
         model.soloIdle.interrupt()
@@ -479,6 +558,7 @@ final class PetWindow: NSPanel {
 
     /// Use the same input path for timer tracking and native interaction tests.
     func updatePointer(at point: CGPoint, time: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        updatePatCursor(at: point, time: time)
         model.updateGaze(at: point, time: time)
         let insideWindow = CGRect(origin: .zero, size: model.size).contains(point)
         let onCard = model.showPanel && model.cardRect.contains(point)
@@ -494,7 +574,7 @@ final class PetWindow: NSPanel {
         let onFace = pose == .full ? (onPet && hitsPet(at: point, pose: pose, faceOnly: true))
                                    : (onPet || (model.pointerOnFace && onRestingPet))
         model.updateFaceHover(!model.roaming && insideWindow && !onCard && !onBubble && !onStar && onFace)
-        let active = insideWindow && (onPet || onStar || onBubble || onRestingPet || onRestingBubble || onCard)
+        let active = headPressOrigin != nil || (insideWindow && (onPet || onStar || onBubble || onRestingPet || onRestingBubble || onCard))
         ignoresMouseEvents = !active
         if active != lastActive {
             lastActive = active

@@ -78,7 +78,7 @@ final class PetModel: ObservableObject {
     private var awakeTail = AwakeTail()
     @Published private(set) var tailMotion = TailMotion.still
     func updateTail(at now: TimeInterval, visible: Bool) {
-        let moving = visible && pose == .full && !reduceMotion && !isNapping && napFrame == 0
+        let moving = headPatStartedAt == nil && visible && pose == .full && !reduceMotion && !isNapping && napFrame == 0
         let next = awakeTail.sample(at:now,enabled:moving)
         if next != tailMotion { tailMotion = next }
     }
@@ -108,12 +108,43 @@ final class PetModel: ObservableObject {
     @Published private(set) var gaze: PetGaze = .center
     private var lastGazeSample: TimeInterval?
     private(set) var pointerOnFace = false
+    @Published private(set) var headPatStartedAt: TimeInterval?
+    @Published private(set) var showPatHand = false
+    private var endHeadPat: Task<Void, Never>?
+
+    var canPatHead: Bool { isOnDesktop && !roaming && !dragging && !isNapping && napFrame == 0 && window?.fetchGame == nil }
+
+    func startHeadPat(showHand: Bool) {
+        guard canPatHead else { return }
+        touchPet()
+        stopBlink()
+        centerGaze()
+        self.showPatHand = showHand
+        headPatStartedAt = ProcessInfo.processInfo.systemUptime
+        let duration = HeadPatArtwork.duration(reducedMotion: reduceMotion)
+        endHeadPat = Task { @MainActor [weak self] in
+            do { try await Task.sleep(for: .seconds(duration)) } catch { return }
+            self?.cancelHeadPat()
+        }
+    }
+
+    func trackPatHand(_ visible: Bool) {
+        if headPatStartedAt != nil && showPatHand != visible { showPatHand = visible }
+    }
+
+    func cancelHeadPat() {
+        endHeadPat?.cancel()
+        endHeadPat = nil
+        if headPatStartedAt != nil { headPatStartedAt = nil }
+        if showPatHand { showPatHand = false }
+        window?.restorePatCursor()
+    }
     private var curiousGesture = CuriousHeadTilt()
     @Published private(set) var curiousTilt: CGFloat = 0
     var artworkTilt: CGFloat { walkMirrored ? -curiousTilt : curiousTilt }
 
     func trackCuriosity(_ point: CGPoint?, at time: TimeInterval, nearDog: Bool = false) {
-        guard isOnDesktop, !roaming, !dragging, !isNapping, napFrame == 0,
+        guard headPatStartedAt == nil, isOnDesktop, !roaming, !dragging, !isNapping, napFrame == 0,
               !reduceMotion, window?.fetchGame == nil else { cancelCuriosity(); return }
         let next = curiousGesture.sample(point, at: time, nearDog: nearDog)
         if next != curiousTilt { curiousTilt = next }
@@ -130,7 +161,14 @@ final class PetModel: ObservableObject {
     static let defaultScale: CGFloat = 1.5
     @Published var demo: PetMood?
     @Published var reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-        didSet { if reduceMotion { cancelCuriosity(); stopBlink(); updateTail(at:ProcessInfo.processInfo.systemUptime,visible:false) } }
+        didSet {
+            if reduceMotion != oldValue { cancelHeadPat() }
+            if reduceMotion {
+                cancelCuriosity()
+                stopBlink()
+                updateTail(at: ProcessInfo.processInfo.systemUptime, visible: false)
+            }
+        }
     }
     weak var window: PetWindow?
     let preferences: UserDefaults?
@@ -231,6 +269,8 @@ final class PetModel: ObservableObject {
     }
 
     func touchPet(at now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        window?.cancelPendingHeadTap()
+        cancelHeadPat()
         cancelCuriosity()
         soloIdle.interrupt()
         touched = now
@@ -345,6 +385,11 @@ final class PetModel: ObservableObject {
             pin = CGPoint(x: edge == .left ? side / 2 : size.width - side / 2, y: pet.maxY - side / 2)
         } else if roaming {
             pin = BeretPins.walking(self, in: pet)
+        } else if let start = headPatStartedAt {
+            let offset = HeadPatArtwork.beretOffset(at: ProcessInfo.processInfo.systemUptime - start, reducedMotion: reduceMotion)
+            let x = (99 + offset.width) / 330
+            pin = CGPoint(x: pet.minX + pet.width * (walkMirrored ? 1 - x : x),
+                          y: pet.maxY - pet.height * (26 + offset.height) / 189)
         } else {
             let angle = artworkTilt * .pi / 180
             let x = 76 + 23*cos(angle) + 106*sin(angle)
@@ -394,7 +439,7 @@ final class PetModel: ObservableObject {
         petBlink()
     }
     private func petBlink() {
-        guard !reduceMotion, !isNapping, napFrame == 0, blink == nil else { return }
+        guard headPatStartedAt == nil, !reduceMotion, !isNapping, napFrame == 0, blink == nil else { return }
         awakeBlinkSchedule = AwakeBlinkSchedule()
         blinkTask?.cancel()
         let clock = ContinuousClock()
@@ -410,7 +455,7 @@ final class PetModel: ObservableObject {
     }
 
     func updateGaze(at point: CGPoint, time: TimeInterval = ProcessInfo.processInfo.systemUptime) {
-        guard isOnDesktop, !roaming, !dragging, napFrame == 0 else { return }
+        guard headPatStartedAt == nil, isOnDesktop, !roaming, !dragging, napFrame == 0 else { return }
         let target = PetGaze.direction(to: point, in: petRect, mirrored: edge == .left)
         let elapsed = lastGazeSample.map { time - $0 } ?? 0.05
         lastGazeSample = time

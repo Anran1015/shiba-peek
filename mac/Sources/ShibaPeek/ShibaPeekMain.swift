@@ -179,6 +179,8 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         i.target = self; menu.addItem(i)
     }
     func menuWillOpen(_ menu: NSMenu) {
+        petWindow.cancelPendingHeadTap()
+        model.cancelHeadPat()
         model.soloIdle.interrupt()
         petWindow.releaseReminders.refresh(in: menu)
         petWindow.refreshModes(in: menu)

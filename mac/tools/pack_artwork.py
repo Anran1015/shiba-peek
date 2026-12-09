@@ -83,7 +83,8 @@ def pack(source, dest, windows):
             output = dest/path.name
             output.write_bytes(original)
         return output.name
-    paths = [p for p in source.iterdir() if p.suffix in ('.png','.json') and p.name not in omit]
+    paths = [p for p in source.iterdir() if p.name not in omit and not (windows and p.name.startswith('head-pat'))
+             and (p.suffix in ('.png', '.json') or (p.name.startswith('head-pat') and p.suffix == '.webp'))]
     with ThreadPoolExecutor(max_workers=3) as executor:
         expected = set(executor.map(one,paths))
     # Old builds may have stored the same image as an ordinary PNG.
