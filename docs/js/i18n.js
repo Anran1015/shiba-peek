@@ -5,9 +5,9 @@ window.SHIBA_I18N = {
     navFetch: 'Play Fetch',
     navCodex: 'Task status',
     navDownloadBtn: 'Get the App',
-    heroTitlePre: 'A Shiba',
-    heroTitleEm: 'for your desktop',
-    heroSub: 'Shiba peeks out from the edge of your Mac or Windows screen. Give it a pat or toss it a ball.',
+    heroTitlePre: 'Play fetch with Shiba.',
+    heroTitleEm: 'Get task reminders.',
+    heroSub: 'Shiba keeps you company on Mac or Windows. When a Codex or GitHub Copilot chat needs a reply, click the bubble above Shiba to see which one.',
     heroMac: 'Download for Mac',
     heroWindows: 'Download for Windows',
     heroInstall: 'Mac opening guide',
@@ -31,7 +31,7 @@ window.SHIBA_I18N = {
 
 
     fetchEyebrow: 'Play Fetch & Solo Play',
-    fetchTitle: 'Toss the ball. Shiba fetches!',
+    fetchTitle: 'Got a minute? Toss Shiba a ball.',
     fetchLead: 'Drag the ball from Shiba’s paws and release to throw. In solo play, Shiba bats it around.',
     arenaHint: 'Drag the orange ball beside its paws & release to throw',
     arenaInvite: 'Call Shiba to the mat',
@@ -124,9 +124,9 @@ window.SHIBA_I18N = {
     navFetch: '接球试玩',
     navCodex: '任务状态',
     navDownloadBtn: '下载桌面版',
-    heroTitlePre: '在桌面养一只',
-    heroTitleEm: '柴柴',
-    heroSub: '柴柴从你的 Mac 或 Windows 屏幕边探出头来。摸摸它的头，或扔个球陪它玩。',
+    heroTitlePre: '柴柴陪你接球，',
+    heroTitleEm: '提醒你回消息',
+    heroSub: '柴柴趴在你的 Mac 或 Windows 屏幕边。Codex 或 GitHub Copilot 有聊天等你回复时，点开柴柴头顶的气泡就能查看。',
     heroMac: '下载 Mac 版',
     heroWindows: '下载 Windows 版',
     heroInstall: 'Mac 首次打开说明',
@@ -150,7 +150,7 @@ window.SHIBA_I18N = {
 
 
     fetchEyebrow: '接球 & 自己玩球',
-    fetchTitle: '扔个球，柴柴给你叼回来！',
+    fetchTitle: '摸鱼一分钟，给柴柴扔个球',
     fetchLead: '拖动柴柴爪边的球，松手就能抛出。也可以让它自己拨着球玩。',
     arenaHint: '按住柴柴爪边的橙球拖动，松手扔出去',
     arenaInvite: '叫柴柴到垫子上来',

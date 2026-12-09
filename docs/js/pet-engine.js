@@ -244,7 +244,8 @@
       // State
       this.coat = 'black';
       this.scale = 1.5;
-      this.mode = 'edge'; // edge | rest | wander | nap | fetch | solo
+      this.portrait = opts.portrait || null;
+      this.mode = this.portrait ? 'rest' : 'edge';
       this.edge = 'right';
       this.dockHover = false;
       this.dockY = Math.min(280, Math.max(140, window.innerHeight * 0.34));
@@ -292,11 +293,10 @@
 
       this._lastTs = performance.now();
       this._raf = 0;
-      this.portrait = null;
-      this.ready = this._init();
+      this.ready = this._init(this.portrait);
     }
 
-    async _init() {
+    async _init(home) {
       this.assets.prefetchCoatCore(this.coat);
       const [ledgeBounds, walkBlinkOffsets, siteData] = await Promise.all([
         this.assets.getJson(`${ASSET_BASE}/ledge-bounds.json`),
@@ -308,20 +308,21 @@
       this.walkBlinkOffsets = walkBlinkOffsets;
       this.hasPat = Boolean(siteData?.pat);
       this.lastInteraction = performance.now();
-      const home = document.querySelector('[data-portrait-coat]');
       if (home) home.style.opacity = '0';
-      if (home && this.mode === 'edge' && window.scrollY < 40) this.attachPortrait(home);
       this._bindEvents();
       this.onChange();
       this._loop(performance.now());
     }
 
     attachPortrait(image) {
-      this.detachPortrait();
       this.mode = 'rest';
       this.portrait = image;
       this.mirrored = false;
-      image.style.opacity = '0';
+      this.inverted = false;
+      this.dockHover = false;
+      this.napRequested = false;
+      this.napLevel = 0;
+      this.lastInteraction = performance.now();
     }
 
     detachPortrait() {
@@ -549,14 +550,13 @@
     }
 
     setHiddenForFetch(hidden) {
-      if (hidden) { this.cancelPat(); this.detachPortrait(); }
+      if (hidden) this.cancelPat();
       this.hiddenForFetch = hidden;
       this.actor.style.visibility = hidden ? 'hidden' : 'visible';
       if (hidden && this.bubbleEl) this.bubbleEl.classList.remove('visible');
     }
 
     dockToEdge(side, y) {
-      this.detachPortrait();
       this.cancelPat();
       this.curious.cancel();
       this.napRequested = false;
@@ -572,6 +572,7 @@
     }
 
     leaveEdge() {
+      this.detachPortrait();
       this.lastInteraction = performance.now();
       this.mode = 'rest';
       this.dockHover = false;
@@ -632,7 +633,7 @@
     }
 
     setMode(nextMode) {
-      this.detachPortrait();
+      if (nextMode !== 'rest' && nextMode !== 'nap') this.detachPortrait();
       this.lastInteraction = performance.now();
       if (nextMode === 'edge') {
         this.dockToEdge();
@@ -943,8 +944,16 @@
     _render(now) {
       if (this.portrait) {
         const rect = this.portrait.getBoundingClientRect();
-        if (rect.bottom < 72 || rect.top >= innerHeight) this.dockToEdge('right');
-        else this.pos = {x:rect.left + rect.width / 2, y:rect.top + rect.height / 2};
+        // Scrolling only docks Shiba until its spot on the desk is visible again.
+        if (rect.bottom < 72 || rect.top >= innerHeight) {
+          if (this.mode !== 'edge') this.dockToEdge('right');
+        } else {
+          if (this.mode === 'edge') {
+            this.attachPortrait(this.portrait);
+            this.onChange();
+          }
+          this.pos = {x: rect.left + rect.width / 2, y: rect.top + rect.height / 2};
+        }
       }
       const ctx = this.ctx;
       const blinkPhase = blinkPhaseAt(now - this.blinkStart);

@@ -33,6 +33,7 @@
   // ---------- Live Floating Pet ----------
   const pet = new window.ShibaPetEngine({
     actor: $('#pet-actor'),
+    portrait: $('[data-portrait-coat]'),
     canvas: $('#pet-canvas'),
     bubbleEl: $('#pet-bubble'),
     onChange: () => syncUI(),
