@@ -7,6 +7,7 @@ using System.Linq;
 using System.Net.WebSockets;
 using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
@@ -16,6 +17,9 @@ namespace ShibaPeek {
     // The caller supplies one alias explicitly chosen by the user and cancels when consent or the live connection ends.
     internal static class ExplicitDevBoxApprovals {
         static readonly Entry[] Empty = new Entry[0];
+#if NETFRAMEWORK
+        static readonly object ProxyStartLock = new object();
+#endif
         internal static bool ValidAlias(string alias) => alias != null && Regex.IsMatch(alias, @"\A[A-Za-z0-9][A-Za-z0-9._-]{0,252}\z");
 
         internal static ProcessStartInfo StartInfo(string alias) {
@@ -33,6 +37,25 @@ namespace ShibaPeek {
             };
         }
 
+        internal static Process StartProxy(ProcessStartInfo info) {
+#if NETFRAMEWORK
+            // Framework autoflushes a StreamWriter using Console.InputEncoding during
+            // Process.Start, before the binary protocol can access the underlying pipe.
+            lock (ProxyStartLock) {
+                var previous = Console.InputEncoding;
+                if (previous.CodePage != Encoding.UTF8.CodePage || previous.GetPreamble().Length == 0)
+                    return Process.Start(info);
+                // Same Windows code page. Restore the caller's encoding as soon as the pipe exists.
+                Console.InputEncoding = new UTF8Encoding(false);
+                try { return Process.Start(info); }
+                finally { Console.InputEncoding = previous; }
+            }
+#else
+            info.StandardInputEncoding = new UTF8Encoding(false);
+            return Process.Start(info);
+#endif
+        }
+
         internal static Task RunAsync(string userSelectedAlias, Action<IReadOnlyList<Entry>,bool> snapshot, CancellationToken token) {
             if (snapshot==null) throw new ArgumentNullException("snapshot");
             var info=StartInfo(userSelectedAlias);
@@ -40,7 +63,7 @@ namespace ShibaPeek {
                 int delay=2;
                 while (!token.IsCancellationRequested) {
                     try {
-                        using (var process=Process.Start(info))
+                        using (var process=StartProxy(info))
                             await ObserveProcess(userSelectedAlias,process,(rows,ready)=>{delay=2;snapshot(rows,ready);},token).ConfigureAwait(false);
                     } catch (Exception ex) when (ex is IOException || ex is Win32Exception || ex is OperationCanceledException ||
                         ex is UnauthorizedAccessException || ex is InvalidOperationException || ex is WebSocketException ||

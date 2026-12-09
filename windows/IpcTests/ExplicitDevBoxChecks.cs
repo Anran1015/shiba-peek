@@ -39,7 +39,11 @@ internal static class ExplicitDevBoxChecks {
                         info.FileName=Environment.GetEnvironmentVariable("SHIBA_FIXTURE_PYTHON");
                         info.Arguments="-B -u \"" + Environment.GetEnvironmentVariable("SHIBA_FIXTURE_SCRIPT") + "\" " + mode;
                     }
-                    using (var process=Process.Start(info)) {
+                    var previousEncoding = Console.InputEncoding;
+                    using (var process=ExplicitDevBoxApprovals.StartProxy(info)) {
+                        Check(Console.InputEncoding.CodePage==previousEncoding.CodePage &&
+                              Console.InputEncoding.GetPreamble().SequenceEqual(previousEncoding.GetPreamble()),
+                              "Starting the binary proxy preserves the console encoding");
                         if(mode=="--cancel-child") stop.CancelAfter(600);
                         try { await ExplicitDevBoxApprovals.ObserveProcess(alias,process,consume,stop.Token); }
                         catch(Exception ex) when(mode=="--cancel-child" && stop.IsCancellationRequested &&
