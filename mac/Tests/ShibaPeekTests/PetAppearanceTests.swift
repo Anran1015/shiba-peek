@@ -22,20 +22,25 @@ struct PetAppearanceTests {
         let model = PetModel(preferences: nil)
         let coat = PetCoatControl(model: model)
         let scale = PetScaleControl(model: model)
-        let picker = try #require(coat.subviews.compactMap { $0 as? NSSegmentedControl }.first)
-        let label = try #require(scale.subviews.compactMap { $0 as? NSTextField }.first { $0.stringValue == "大小" })
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 231, height: 100),
+        let source = PetTaskSourceControl(model: model)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 310, height: 110),
                               styleMask: .borderless, backing: .buffered, defer: false)
         let host = try #require(window.contentView)
-        host.addSubview(coat)
-        host.addSubview(scale)
-        scale.setFrameOrigin(NSPoint(x: 0, y: coat.frame.height))
+        for (index, row) in [source, coat, scale].enumerated() {
+            host.addSubview(row)
+            row.setFrameOrigin(NSPoint(x: 0, y: index * 32))
+        }
         host.layoutSubtreeIfNeeded()
-        let segments = picker.convert(picker.bounds, to: host)
-        let track = scale.slider.convert(scale.slider.bounds, to: host)
-        #expect(segments.minX == track.minX && segments.maxX == track.maxX)
-        #expect(segments.midX == host.bounds.midX && segments.width > 150)
-        #expect(scale.convert(label.alignmentRect(forFrame: label.frame), to: host).minX == track.minX)
+        func x(_ control: NSView) -> CGFloat { control.convert(control.bounds, to: host).minX }
+        #expect(x(source.control) == x(coat.control) && x(coat.control) == x(scale.slider))
+        #expect(coat.control.frame.width == source.control.frame.width)
+        let captions = [source, coat, scale].compactMap { $0.subviews.compactMap { $0 as? NSTextField }.first }
+        #expect(captions.map(\.stringValue) == ["任务来源", "毛色", "大小"])
+        let captionLeft = captions.map { $0.convert($0.bounds, to: host).minX }
+        #expect(Set(captionLeft).count == 1 && x(source.control) > captionLeft[0])
+        let choiceRight = coat.control.convert(coat.control.bounds, to: host).maxX
+        #expect(abs(choiceRight - (host.bounds.maxX - menuColumn(in: coat).minX)) < 1)
+
     }
 
     @Test(arguments: [PetModel.Edge.left, .right], [PetCoat.white, .golden])
@@ -64,7 +69,7 @@ struct PetAppearanceTests {
         let menu = window.makePetMenu()
         menu.update()
         #expect(menu.items.first?.title == "任务来源")
-        #expect(menu.items[1].isSeparatorItem)
+        #expect(menu.items[1].view is PetCoatControl && menu.items[2].view is PetScaleControl)
         let coatView = try #require(menu.items.compactMap { $0.view as? PetCoatControl }.first)
         let switcher = try #require(coatView.subviews.compactMap { $0 as? NSSegmentedControl }.first)
         let coats = Array(PetCoat.allCases)

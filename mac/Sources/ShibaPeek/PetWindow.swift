@@ -259,17 +259,20 @@ final class PetWindow: NSPanel {
     func makePetMenu() -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
-        menu.addItem(makeTaskSetting())
-        menu.addItem(.separator())
+        let source = NSMenuItem(title: "任务来源", action: nil, keyEquivalent: "")
+        source.view = PetTaskSourceControl(model: model)
+        menu.addItem(source)
         addAppearance(to: menu)
         menu.addItem(.separator())
-        addModes(to: menu)
+        let modes = NSMenuItem(title: "活动模式", action: nil, keyEquivalent: "")
+        modes.view = PetModeControl(selected: currentMode) { [weak self] mode in self?.chooseMode(mode) }
+        menu.addItem(modes)
         menu.addItem(.separator())
         releaseReminders.addItems(to: menu)
         return menu
     }
 
-    func addAppearance(to menu: NSMenu) {
+    private func addAppearance(to menu: NSMenu) {
         let coat = NSMenuItem()
         coat.view = PetCoatControl(model: model)
         menu.addItem(coat)
@@ -278,23 +281,7 @@ final class PetWindow: NSPanel {
         menu.addItem(scale)
     }
 
-    func addModes(to menu: NSMenu) {
-        for mode in PetMode.allCases {
-            let item = menu.addItem(withTitle: mode.rawValue, action: #selector(chooseMode(_:)), keyEquivalent: "")
-            item.representedObject = mode.rawValue
-            item.target = self
-            item.state = mode == currentMode ? .on : .off
-        }
-    }
-
-    func refreshModes(in menu: NSMenu) {
-        for item in menu.items where item.action == #selector(chooseMode(_:)) {
-            item.state = (item.representedObject as? String) == currentMode.rawValue ? .on : .off
-        }
-    }
-
-    @objc private func chooseMode(_ sender: NSMenuItem) {
-        guard let value = sender.representedObject as? String, let mode = PetMode(rawValue: value) else { return }
+    private func chooseMode(_ mode: PetMode) {
         model.soloIdle.interrupt()
         if mode == .solo { fetchGame?.keepPlayingSolo() }
         if mode != currentMode {
@@ -322,26 +309,8 @@ final class PetWindow: NSPanel {
             }
         }
         if let game = fetchGame { game.present() } else { orderFrontRegardless() }
-        if let menu = sender.menu { refreshModes(in: menu) }
     }
 
-    func makeTaskSetting() -> NSMenuItem {
-        let item = NSMenuItem(title: "任务来源", action: nil, keyEquivalent: "")
-        let choices = NSMenu(title: item.title)
-        for source in TaskSource.allCases {
-            let choice = choices.addItem(withTitle: source.title, action: #selector(chooseTaskSource(_:)), keyEquivalent: "")
-            choice.target = self
-            choice.representedObject = source.rawValue
-            choice.state = source == model.taskSource ? .on : .off
-        }
-        item.submenu = choices
-        return item
-    }
-
-    @objc private func chooseTaskSource(_ sender: NSMenuItem) {
-        guard let value = sender.representedObject as? String, let source = TaskSource(rawValue: value) else { return }
-        model.selectTaskSource(source)
-    }
     private func startFetch(_ mode: FetchSessionMode) {
         model.touchPet()
         guard let screen = self.screen ?? NSScreen.main else { return }

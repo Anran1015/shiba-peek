@@ -51,7 +51,8 @@ struct ReleaseRemindersTests {
         let first = NSMenu(), second = NSMenu()
         checker.addItems(to: first); checker.addItems(to: second)
         let row = try #require(first.items.first)
-        #expect(row.title == "检查更新" && row.offStateImage == nil && checker.start() == nil)
+        #expect(row.title == "检查更新" && row.offStateImage != nil && row.accessibilityLabel() == "检查更新" && checker.start() == nil)
+        let idleGutter = row.offStateImage
         first.performActionForItem(at: 0)
         #expect(row.title == "正在检查更新…" && !row.isEnabled)
         await checker.check()?.value
@@ -63,7 +64,8 @@ struct ReleaseRemindersTests {
         tag = "v0.7.13"
         await checker.check(manually: true)?.value
         #expect(notices.last == .found("v0.7.13") && row.title == "更新到 v0.7.13" && row.offStateImage != nil)
-        #expect(second.items.first?.title == row.title && second.items.first?.offStateImage != nil)
+        #expect(row.offStateImage !== idleGutter && row.offStateImage?.size == idleGutter?.size)
+        #expect(second.items.first?.title == row.title && second.items.first?.offStateImage === row.offStateImage)
     }
 
     @Test func automaticAndManualChecksCoalesceAndOfflineIsSilent() async {
@@ -105,7 +107,7 @@ struct ReleaseRemindersTests {
         #expect(attempts == 2 && restarts == 1)
         let restarted = ReleaseReminders(defaults: defaults, version: "0.7.14")
         let post = NSMenu(); restarted.addItems(to: post)
-        #expect(post.items.first?.offStateImage == nil && post.items.first?.title == "检查更新")
+        #expect(post.items.first?.accessibilityLabel() == "检查更新" && post.items.first?.title == "检查更新")
     }
 
     @Test func isolatedPreviewUsesPinnedPackageAndBothNativeMenus() async throws {

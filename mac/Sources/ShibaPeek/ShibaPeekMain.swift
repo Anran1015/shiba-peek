@@ -143,19 +143,9 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func setupMenu() {
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         item.button?.image = PetMenuIcon.image()
-        let menu = NSMenu()
-        let setting = petWindow.makeTaskSetting()
-        menu.addItem(setting)
-        menu.addItem(.separator())
-        let title = menu.addItem(withTitle: "Shiba Peek", action: nil, keyEquivalent: "")
-        model.$coat.sink { title.title = "Shiba Peek · " + $0.title }.store(in: &subscriptions)
-        petWindow.addAppearance(to: menu)
-        menu.addItem(.separator())
-        petWindow.addModes(to: menu)
+        let menu = petWindow.makePetMenu()
         menu.addItem(.separator())
         add("显示桌宠", #selector(toggleVisible), to: menu)
-        petWindow.releaseReminders.addItems(to: menu)
-        menu.addItem(.separator())
         let demoItem = NSMenuItem(title: "预览动作", action: nil, keyEquivalent: "")
         let demo = NSMenu()
         for (title, state) in [("安静趴着", PetMood.idle), ("正在工作", .working), ("3 个任务需要你", .attention), ("完成 ✅", .complete)] {
@@ -168,9 +158,6 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
         add("退出", #selector(quit), to: menu, key: "q")
         model.$taskSource.sink { source in
-            for choice in setting.submenu?.items ?? [] {
-                choice.state = (choice.representedObject as? String) == source.rawValue ? .on : .off
-            }
             demoItem.isHidden = source == .off
         }.store(in: &subscriptions)
         menu.delegate = self
@@ -184,9 +171,9 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         petWindow.cancelPendingHeadTap()
         model.cancelHeadPat()
         model.soloIdle.interrupt()
-        petWindow.refreshModes(in: menu)
         for item in menu.items {
-            (item.view as? PetCoatControl)?.refresh()
+            (item.view as? PetModeControl)?.refresh(selected: petWindow.currentMode)
+            (item.view as? PetChoiceControl)?.refresh()
             (item.view as? PetScaleControl)?.refresh()
             switch item.action {
             case #selector(toggleVisible): item.state = (petWindow.isVisible || petWindow.fetchGame != nil) ? .on : .off

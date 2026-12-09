@@ -1,42 +1,26 @@
 import AppKit
 
-// AppKit can make the popup wider than the custom item view to fit its other rows.
-// Measure from the popup edges so the two controls stay centered on the menu itself.
+// Custom views and standard menu items share the same title column, even if AppKit widens the popup.
 @MainActor
-private func menuColumn(in row: NSView) -> CGRect {
+func menuColumn(in row: NSView) -> CGRect {
     let menuBounds = row.window?.contentView.map { row.convert($0.bounds, from: $0) } ?? row.bounds
-    let inset: CGFloat = 31 // leading edge of a standard menu item's text
+    let inset: CGFloat = 31
     let left = max(row.bounds.minX, menuBounds.minX + inset)
     let right = min(row.bounds.maxX, menuBounds.maxX - inset)
     return CGRect(x: left, y: 0, width: max(0, right - left), height: row.bounds.height)
 }
 
 @MainActor
-final class PetScaleControl: NSView {
-    let slider: NSSlider
-    private let model: PetModel
-    private let label = NSTextField(labelWithString: "大小")
-    private let percent = NSTextField(labelWithString: "")
+class PetSettingRow: NSView {
+    private let caption: NSTextField
+    static let focusGold = NSColor(srgbRed: 149/255, green: 101/255, blue: 0, alpha: 1)
 
-    private static let scaleAt100Percent = PetModel.scaleRange.lowerBound
-
-    init(model: PetModel) {
-        self.model = model
-        let base = Self.scaleAt100Percent
-        slider = NSSlider(value: model.scale / base * 100, minValue: 100,
-                          maxValue: PetModel.scaleRange.upperBound / base * 100, target: nil, action: nil)
-        super.init(frame: NSRect(x: 0, y: 0, width: 216, height: 54))
-        percent.alignment = .right
-        percent.textColor = .secondaryLabelColor
-        percent.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
-        slider.isContinuous = true
-        slider.target = self
-        slider.action = #selector(changeSize)
-        slider.setAccessibilityLabel("桌宠大小（百分比）")
-        addSubview(label)
-        addSubview(percent)
-        addSubview(slider)
-        updatePercent()
+    init(title: String) {
+        caption = NSTextField(labelWithString: title)
+        super.init(frame: NSRect(x: 0, y: 0, width: 310, height: 32))
+        caption.font = .systemFont(ofSize: 12, weight: .medium)
+        caption.textColor = .secondaryLabelColor
+        addSubview(caption)
     }
 
     required init?(coder: NSCoder) { nil }
@@ -49,10 +33,147 @@ final class PetScaleControl: NSView {
     override func layout() {
         super.layout()
         let column = menuColumn(in: self)
-        let header = NSRect(x: column.minX, y: 30, width: column.width / 2, height: 18)
-        label.frame = label.frame(forAlignmentRect: header)
-        percent.frame = percent.frame(forAlignmentRect: header.offsetBy(dx: header.width, dy: 0))
-        slider.frame = NSRect(x: column.minX, y: 6, width: column.width, height: 21)
+        caption.frame = caption.frame(forAlignmentRect: NSRect(x: column.minX, y: 8, width: 54, height: 16))
+    }
+
+    var valueFrame: NSRect {
+        let column = menuColumn(in: self)
+        return NSRect(x: column.minX + 58, y: 4, width: max(0, column.width - 58), height: 24)
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        guard let focused = window?.firstResponder as? NSControl, focused.superview === self else { return }
+        Self.focusGold.setStroke()
+        let ring = NSBezierPath(roundedRect: focused.frame.insetBy(dx: -1, dy: -1), xRadius: 6, yRadius: 6)
+        ring.lineWidth = 2
+        ring.stroke()
+    }
+}
+
+private final class MenuSegments: NSSegmentedControl {
+    override func becomeFirstResponder() -> Bool { defer { superview?.needsDisplay = true }; return super.becomeFirstResponder() }
+    override func resignFirstResponder() -> Bool { defer { superview?.needsDisplay = true }; return super.resignFirstResponder() }
+}
+
+private final class MenuSliderCell: NSSliderCell {
+    private static let accent = NSColor(srgbRed: 197/255, green: 147/255, blue: 23/255, alpha: 1)
+
+    override func drawBar(inside rect: NSRect, flipped: Bool) {
+        let bar = NSRect(x: rect.minX, y: rect.midY - 2, width: rect.width, height: 4)
+        let track = NSBezierPath(roundedRect: bar, xRadius: 2, yRadius: 2)
+        NSColor.quaternaryLabelColor.setFill()
+        track.fill()
+        let fill = NSRect(x: rect.minX, y: bar.minY, width: max(0, knobRect(flipped: flipped).midX - rect.minX), height: bar.height)
+        Self.accent.setFill()
+        NSBezierPath(roundedRect: fill, xRadius: 2, yRadius: 2).fill()
+    }
+
+    override func drawKnob(_ knobRect: NSRect) {
+        let circle = NSRect(x: knobRect.midX - 7, y: knobRect.midY - 7, width: 14, height: 14)
+        Self.accent.setFill()
+        NSBezierPath(ovalIn: circle).fill()
+    }
+}
+
+private final class MenuSlider: NSSlider {
+    override class var cellClass: AnyClass? { get { MenuSliderCell.self } set {} }
+    override func becomeFirstResponder() -> Bool { defer { superview?.needsDisplay = true }; return super.becomeFirstResponder() }
+    override func resignFirstResponder() -> Bool { defer { superview?.needsDisplay = true }; return super.resignFirstResponder() }
+}
+
+@MainActor
+class PetChoiceControl: PetSettingRow {
+    let control: NSSegmentedControl
+    private let selectedIndex: () -> Int
+    private let select: (Int) -> Void
+
+    init(title: String, labels: [String], distribution: NSSegmentedControl.Distribution,
+         selectedIndex: @escaping () -> Int, select: @escaping (Int) -> Void) {
+        self.selectedIndex = selectedIndex
+        self.select = select
+        control = MenuSegments(labels: labels, trackingMode: .selectOne, target: nil, action: nil)
+        super.init(title: title)
+        control.segmentDistribution = distribution
+        control.segmentStyle = .rounded
+        control.font = .systemFont(ofSize: 12)
+        control.focusRingType = .none
+        control.target = self
+        control.action = #selector(change)
+        control.setAccessibilityLabel(title)
+        addSubview(control)
+        refresh()
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func layout() {
+        super.layout()
+        control.frame = valueFrame
+    }
+
+    @objc private func change() {
+        let index = control.selectedSegment
+        if (0..<control.segmentCount).contains(index) { select(index) }
+        refresh()
+    }
+
+    func refresh() { control.selectedSegment = selectedIndex() }
+}
+
+@MainActor
+final class PetTaskSourceControl: PetChoiceControl {
+    init(model: PetModel) {
+        let sources = TaskSource.allCases
+        super.init(title: "任务来源", labels: sources.map(\.title), distribution: .fillProportionally,
+                   selectedIndex: { sources.firstIndex(of: model.taskSource)! }, select: { model.selectTaskSource(sources[$0]) })
+    }
+    required init?(coder: NSCoder) { nil }
+}
+
+@MainActor
+final class PetCoatControl: PetChoiceControl {
+    init(model: PetModel) {
+        let coats = PetCoat.allCases
+        super.init(title: "毛色", labels: coats.map(\.title), distribution: .fillEqually,
+                   selectedIndex: { coats.firstIndex(of: model.coat)! }, select: { model.selectCoat(coats[$0]) })
+    }
+    required init?(coder: NSCoder) { nil }
+}
+
+@MainActor
+final class PetScaleControl: PetSettingRow {
+    let slider: NSSlider
+    private let model: PetModel
+    private let percent = NSTextField(labelWithString: "")
+    private static let scaleAt100Percent = PetModel.scaleRange.lowerBound
+
+    init(model: PetModel) {
+        self.model = model
+        let base = Self.scaleAt100Percent
+        slider = MenuSlider(value: model.scale / base * 100, minValue: 100,
+                            maxValue: PetModel.scaleRange.upperBound / base * 100, target: nil, action: nil)
+        super.init(title: "大小")
+        percent.alignment = .right
+        percent.textColor = .secondaryLabelColor
+        percent.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+        slider.focusRingType = .none
+        slider.isContinuous = true
+        slider.target = self
+        slider.action = #selector(changeSize)
+        slider.setAccessibilityLabel("桌宠大小（百分比）")
+        addSubview(percent)
+        addSubview(slider)
+        updatePercent()
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func layout() {
+        super.layout()
+        let value = valueFrame
+        percent.frame = percent.frame(forAlignmentRect: NSRect(x: value.maxX - 36, y: 9, width: 36, height: 14))
+        slider.frame = NSRect(x: value.minX, y: 5, width: max(1, value.width - 44), height: 22)
     }
 
     @objc private func changeSize() {
@@ -70,45 +191,4 @@ final class PetScaleControl: NSView {
         slider.doubleValue = model.scale / Self.scaleAt100Percent * 100
         updatePercent()
     }
-}
-
-
-@MainActor
-final class PetCoatControl: NSView {
-    private let model: PetModel
-    private let coats = Array(PetCoat.allCases)
-    private let control: NSSegmentedControl
-
-    init(model: PetModel) {
-        self.model = model
-        control = NSSegmentedControl(labels: PetCoat.allCases.map { $0.title }, trackingMode: .selectOne, target: nil, action: nil)
-        super.init(frame: NSRect(x: 0, y: 0, width: 216, height: 38))
-        control.segmentDistribution = .fillEqually
-        control.segmentStyle = .rounded
-        control.selectedSegment = coats.firstIndex(of: model.coat) ?? 0
-        control.target = self
-        control.action = #selector(changeCoat)
-        control.setAccessibilityLabel("柴犬颜色")
-        addSubview(control)
-    }
-
-    required init?(coder: NSCoder) { nil }
-
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        needsLayout = true
-    }
-
-    override func layout() {
-        super.layout()
-        let column = menuColumn(in: self)
-        control.frame = NSRect(x: column.minX, y: 7, width: column.width, height: 24)
-    }
-
-    @objc private func changeCoat() {
-        guard coats.indices.contains(control.selectedSegment) else { return }
-        model.selectCoat(coats[control.selectedSegment])
-    }
-
-    func refresh() { control.selectedSegment = coats.firstIndex(of: model.coat) ?? 0 }
 }

@@ -100,6 +100,8 @@ final class ReleaseReminders: NSObject, NSMenuItemValidation {
     typealias Install = (String, ReleaseInstaller.Preview?, @escaping @MainActor (String) -> Void) async throws -> Void
     typealias Present = (UpdateFeedback, @escaping () -> Void) -> Void
 
+    // Without a state image AppKit collapses the gutter in a menu of custom controls.
+    private static let emptyGutter = NSImage(size: NSSize(width: 14, height: 14), flipped: false) { _ in true }
     private static let unreadDot = NSImage(size: NSSize(width: 14, height: 14), flipped: false) { _ in
         NSColor.systemRed.setFill()
         NSBezierPath(ovalIn: NSRect(x: 3.5, y: 3.5, width: 7, height: 7)).fill()
@@ -226,7 +228,7 @@ final class ReleaseReminders: NSObject, NSMenuItemValidation {
             item.title = title
             item.isEnabled = validateMenuItem(item)
             // The state gutter lines up with mode checkmarks without indenting this action’s title.
-            item.offStateImage = showsDot ? Self.unreadDot : nil
+            item.offStateImage = showsDot ? Self.unreadDot : Self.emptyGutter
             item.setAccessibilityLabel(showsDot ? title + "，有可用更新" : title)
         }
     }

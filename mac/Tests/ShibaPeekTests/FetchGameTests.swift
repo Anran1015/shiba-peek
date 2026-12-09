@@ -42,8 +42,8 @@ struct FetchGameTests {
     let pet = PetWindow(model:model)
     pet.orderFrontRegardless()
     defer { pet.close() }
-    let menu=pet.makePetMenu(), item=try #require(menu.item(withTitle:PetMode.fetch.rawValue))
-    menu.performActionForItem(at:menu.index(of:item))
+    let menu = pet.makePetMenu()
+    try menu.modeControl().button(for: .fetch).performClick(nil)
     let game=try #require(pet.fetchGame)
     try await waitFor("painted desktop dog ready",game:game){game.ready && game.ball.isVisible}
     let measured = try await game.webView.callAsyncJavaScript("""
@@ -118,8 +118,7 @@ struct FetchGameTests {
     defer { pet.close() }
     pet.orderFrontRegardless()
     let menu = pet.makePetMenu()
-    let soloItem = try #require(menu.item(withTitle: PetMode.solo.rawValue))
-    menu.performActionForItem(at: menu.index(of: soloItem))
+    try menu.modeControl().button(for: .solo).performClick(nil)
     let game = try #require(pet.fetchGame)
     try await waitFor("manual solo ready", game: game) { game.ready && game.playing && game.ball.isVisible }
     #expect(pet.currentMode == .solo && game.scene.ignoresMouseEvents)
@@ -159,8 +158,8 @@ struct FetchGameTests {
     }
     let thrownFrom = try await game.webView.evaluateJavaScript("[throwStart.x,throwStart.y]") as? [Double]
     #expect(thrownFrom == aimedFrom && pet.fetchGame === game)
-    let checkmarks = game.makeMenu()?.items.filter { $0.representedObject is String && $0.state == .on }
-    #expect(checkmarks?.map { $0.title } == [PetMode.fetch.rawValue])
+    let modes = try #require(game.makeMenu()).modeControl()
+    #expect(PetMode.allCases.filter { modes.button(for: $0).state == .on } == [.fetch])
   }
 
   @Test(arguments: [1, 2])
@@ -180,8 +179,7 @@ struct FetchGameTests {
       game = try await startAutomaticPlay(pet)
     } else {
       let menu = pet.makePetMenu()
-      let item = try #require(menu.item(withTitle: PetMode.solo.rawValue))
-      menu.performActionForItem(at: menu.index(of: item))
+      try menu.modeControl().button(for: .solo).performClick(nil)
       game = try #require(pet.fetchGame)
       try await waitFor("manual solo ready", game: game) { game.ready && game.playing }
     }
@@ -243,9 +241,9 @@ struct FetchGameTests {
     pet.orderFrontRegardless()
     let game = try await startAutomaticPlay(pet)
     let menu = try #require(game.makeMenu())
-    let item = try #require(menu.item(withTitle: PetMode.solo.rawValue))
+    let item = try menu.modeControl().button(for: .solo)
     let remaining = try await game.webView.evaluateJavaScript("solo.roundsRemaining") as? Int
-    menu.performActionForItem(at: menu.index(of: item))
+    item.performClick(nil)
     let manual = try await game.webView.evaluateJavaScript("playing==='solo' && !solo.automatic") as? Bool
     #expect(pet.fetchGame === game && game.mode == .manualSolo && manual == true)
     let afterSelection = try await game.webView.evaluateJavaScript("solo.roundsRemaining") as? Int
@@ -279,12 +277,12 @@ struct FetchGameTests {
     defer { pet.close() }
     pet.orderFrontRegardless()
     let menu = pet.makePetMenu()
-    let item = try #require(menu.item(withTitle: mode.rawValue))
-    menu.performActionForItem(at: menu.index(of: item))
+    try menu.modeControl().button(for: mode).performClick(nil)
     let game = try #require(pet.fetchGame)
     try await waitFor("game ready", game: game) { game.ready }
     let controls = try #require(game.makeMenu())
-    #expect(controls.item(withTitle: PetMode.solo.rawValue) != nil && controls.item(withTitle: PetMode.nap.rawValue) != nil)
+    let modes = try controls.modeControl()
+    #expect(modes.button(for: .solo).title == "自己玩球" && modes.button(for: .nap).title == "打个盹")
     let coat = try #require(controls.items.compactMap { $0.view as? PetCoatControl }.first)
     let segments = try #require(coat.subviews.compactMap { $0 as? NSSegmentedControl }.first)
     let scale = try #require(controls.items.compactMap { $0.view as? PetScaleControl }.first)
@@ -337,8 +335,7 @@ struct FetchGameTests {
       pet.close()
     }
     let menu = pet.makePetMenu()
-    let item = try #require(menu.item(withTitle: "接球"))
-    menu.performActionForItem(at: menu.index(of: item))
+    try menu.modeControl().button(for: .fetch).performClick(nil)
     let game = try #require(pet.fetchGame)
     try await waitFor("initial artwork and ball", game: game) { game.ready && game.ball.isVisible }
     #expect(!pet.isVisible && game.scene.isVisible)
@@ -348,9 +345,9 @@ struct FetchGameTests {
       !game.scene.canBecomeKey && !game.scene.isKeyWindow && game.scene.ignoresMouseEvents
         && !game.scene.isOpaque)
     let gameMenu = try #require(game.makeMenu())
-    let selected = try #require(gameMenu.item(withTitle: "接球"))
+    let selected = try gameMenu.modeControl().button(for: .fetch)
     #expect(selected.state == .on)
-    gameMenu.performActionForItem(at: gameMenu.index(of: selected))
+    selected.performClick(nil)
     #expect(pet.fetchGame === game && game.ready)
     let coat = try await game.webView.evaluateJavaScript("selected") as? String
     #expect(coat == "golden")
