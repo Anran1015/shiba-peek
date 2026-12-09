@@ -77,11 +77,12 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         model = PetModel()
-        let reminders = ReleaseReminders(interactivePreview: CommandLine.arguments.contains("--preview-update-menu"))
+        let reminders = ReleaseReminders(preview: ReleaseReminders.localPreview(arguments: CommandLine.arguments))
         petWindow = PetWindow(model: model, releaseReminders: reminders)
         petWindow.orderFrontRegardless()
         setupMenu()
         petWindow.releaseReminders.start()
+        if CommandLine.arguments.contains("--shiba-update-rolled-back") { reminders.showRecovery() }
         observeTaskStatus(for: model)
         model.$threads.combineLatest(model.$connected, model.$taskSource, model.$demo).sink { [weak self] threads, connected, source, demo in
             guard let button = self?.item.button else { return }

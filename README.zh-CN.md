@@ -47,7 +47,7 @@ Mac 和 Windows 都可以选「一边儿去」，让柴犬贴到离自己较近�
 
 ## 订阅更新
 
-在 GitHub 仓库顶部选 **Watch → Custom → Releases**，或用阅读器订阅 [main 分支的提交](https://github.com/Anran1015/shiba-peek/commits/main.atom)。Mac 和 Windows 桌宠每天自动检查一次。右键柴犬可见「版本更新」；有新版时，「查看新版」旁会出现红点。打开发布页后，该版本的红点就会消失。
+在 GitHub 仓库顶部选 **Watch → Custom → Releases**，或用阅读器订阅 [main 分支的提交](https://github.com/Anran1015/shiba-peek/commits/main.atom)。支持应用内更新的桌宠每天检查一次。也可以随时右键柴犬，点「检查更新」。有新版时，菜单会显示带红点的「更新到 v…」。点一下即可下载、校验和安装，柴犬重启后会保留你的设置。
 
 ## 可选的任务状态提醒
 

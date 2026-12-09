@@ -47,7 +47,7 @@ On Mac or Windows, choose **一边儿去** to dock at the nearer edge of the scr
 
 ## Get release updates
 
-Choose **Watch → Custom → Releases** on GitHub, or subscribe to [commits on main](https://github.com/Anran1015/shiba-peek/commits/main.atom) in a feed reader. On Mac and Windows, Shiba Peek checks for releases automatically, at most once a day. Right-click the pet to find **版本更新**. A new release shows a red dot beside **查看新版**. Opening its release page clears the dot for that version.
+Choose **Watch → Custom → Releases** on GitHub, or subscribe to [commits on main](https://github.com/Anran1015/shiba-peek/commits/main.atom) in a feed reader. In builds with in-app updates, the pet checks daily. Choose **检查更新** (Check for updates) at any time. When a release is available, a red dot appears beside **更新到 v…** (Update to v…). Click it to download, verify and install the update. The pet restarts with your settings.
 
 ## Optional task status
 

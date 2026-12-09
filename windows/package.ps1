@@ -22,6 +22,7 @@ try {
     if ($LASTEXITCODE) { throw 'Release reminder tests did not compile.' }
     & "$work/release-tests/ReleaseTests.exe"
     if ($LASTEXITCODE) { throw 'Release reminder tests failed.' }
+    & "$PSScriptRoot/UpdateProcessTests/run.ps1" -Work (Join-Path $work 'process-checks')
     dotnet build "$PSScriptRoot/Tests/NapSmoke.csproj" -c Release -o $verify
     if ($LASTEXITCODE) { throw 'WPF smoke test compilation failed.' }
     dotnet build "$PSScriptRoot/GameTests/GameSmoke.csproj" -c Release -o "$work/game-tests"

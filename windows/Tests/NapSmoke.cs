@@ -245,7 +245,7 @@ internal static class NapSmoke {
             Func<Window> launch = () => (Window)Activator.CreateInstance(app.GetType("ShibaPeek.PetWindow"),
                 Instance,null,new object[]{path},null);
             pet = launch(); pet.Show(); pet.UpdateLayout();
-            var row=pet.ContextMenu.Items.OfType<MenuItem>().Single(i=>Equals(i.Header,"查看新版 v999.0.0"));
+            var row=pet.ContextMenu.Items.OfType<MenuItem>().Single(i=>Equals(i.Header,"更新到 v999.0.0"));
             Check(!row.IsCheckable && row.Icon is System.Windows.Shapes.Ellipse,"New version marks the menu row, even for an old opt-out");
             Check(!pet.ContextMenu.Items.OfType<MenuItem>().Any(i=>Equals(i.Header,"提醒我有新版本")),"No notification toggle");
         } finally { if(pet!=null)pet.Close(); Registry.CurrentUser.DeleteSubKeyTree(path,false); }
@@ -262,6 +262,7 @@ internal static class NapSmoke {
         WanderArtworkChecks.Verify(app);
         var application = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         CheckReleaseMenu(app);
+        ReleaseMenuChecks.Verify(app);
         string prefs=@"Software\ShibaPeek\Tests\"+Guid.NewGuid().ToString("N");
         Func<Window> newPet=()=>(Window)Activator.CreateInstance(app.GetType("ShibaPeek.PetWindow"),
             Instance,null,new object[]{prefs},null);

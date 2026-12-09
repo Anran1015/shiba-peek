@@ -16,12 +16,25 @@ using Microsoft.Win32;
 
 namespace ShibaPeek {
     internal static class Program {
-        [STAThread] public static void Main() {
-            bool first;
-            using(var mutex=new Mutex(true,@"Local\ShibaPeek.Windows.Preview",out first)) {
-                if(!first) return;
-                try { new Application().Run(new PetWindow()); }
-                catch(Exception e) { MessageBox.Show("柴犬启动失败。请先完整解压 ZIP。\n"+e.Message,"Shiba Peek"); }
+        [STAThread] public static void Main(string[] args) {
+            if (args.Length > 0 && args[0] == "--apply-release") {
+                ReleaseInstaller.ApplyAsHelper(args, text => MessageBox.Show(text, "Shiba Peek"));
+                return;
+            }
+            RunPet(args);
+        }
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static void RunPet(string[] args) {
+            using (var mutex = new Mutex(false, ReleaseInstaller.AppMutex)) {
+                try { if (!mutex.WaitOne(0)) return; } catch (AbandonedMutexException) { }
+                try {
+                    var application = new Application();
+                    var pet = new PetWindow();
+                    pet.Loaded += (s,e) => ReleaseInstaller.WindowReady(args);
+                    application.Run(pet);
+                } catch (Exception e) {
+                    if (!ReleaseInstaller.IsRestart(args)) MessageBox.Show("柴犬启动失败。请先完整解压 ZIP。\n" + e.Message, "Shiba Peek");
+                } finally { mutex.ReleaseMutex(); }
             }
         }
     }

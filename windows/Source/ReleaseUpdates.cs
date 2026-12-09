@@ -13,6 +13,8 @@ using System.Xml;
 
 namespace ShibaPeek {
     internal static class ReleaseFeed {
+        internal const string WindowsZip = "Shiba-Peek-Windows.zip";
+        internal const string Checksums = "SHA256SUMS.txt";
         const string Api = "https://api.github.com/repos/Anran1015/shiba-peek/releases/latest";
         const string TagPages = "https://github.com/Anran1015/shiba-peek/releases/tag/v";
         const int MaxBytes = 512 * 1024;
@@ -51,7 +53,7 @@ namespace ShibaPeek {
                 if (release == null || release.Draft || release.Prerelease ||
                     !DateTimeOffset.TryParse(release.Published, CultureInfo.InvariantCulture, DateTimeStyles.None, out published) ||
                     release.Tag == null || !release.Tag.StartsWith("v", StringComparison.Ordinal) || release.Assets == null ||
-                    !release.Assets.Any(a => a != null && a.Name == "Shiba-Peek-Windows.zip" && a.State == "uploaded" && a.Size > 0)) return null;
+                    !(new[] { WindowsZip, Checksums }).All(name => release.Assets.Count(a => a != null && a.Name == name && a.State == "uploaded" && a.Size > 0) == 1)) return null;
                 return ParseVersion(release.Tag.Substring(1));
             } catch (SerializationException) { return null; }
             catch (XmlException) { return null; }
@@ -59,19 +61,28 @@ namespace ShibaPeek {
         }
 
         internal static async Task<Version> Latest(CancellationToken cancellation) {
-            // Exactly one anonymous GET. Do not follow redirects or use URLs from the response.
-            using (var handler = new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false, UseDefaultCredentials = false })
-            using (var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(10), MaxResponseContentBufferSize = MaxBytes })
-            using (var request = new HttpRequestMessage(HttpMethod.Get, Api)) {
-                request.Headers.UserAgent.ParseAdd("Shiba-Peek");
-                request.Headers.Accept.ParseAdd("application/vnd.github+json");
-                using (var response = await client.SendAsync(request, cancellation).ConfigureAwait(false)) {
-                    if (!response.IsSuccessStatusCode) return null;
-                    using (var json = await response.Content.ReadAsStreamAsync().ConfigureAwait(false)) return Parse(json);
-                }
+            using (var client = ReleaseAssets.Client(TimeSpan.FromSeconds(10))) {
+                client.MaxResponseContentBufferSize = MaxBytes;
+                try {
+                    using (var request = new HttpRequestMessage(HttpMethod.Get, Api)) {
+                        request.Headers.Accept.ParseAdd("application/vnd.github+json");
+                        using (var response = await client.SendAsync(request, cancellation).ConfigureAwait(false)) {
+                            if (response.IsSuccessStatusCode) {
+                                using (var json = await response.Content.ReadAsStreamAsync().ConfigureAwait(false)) return Parse(json);
+                            }
+                            int status = (int)response.StatusCode;
+                            if (status != 403 && status != 429 && status < 500) return null;
+                        }
+                    }
+                } catch (HttpRequestException) { }
+                catch (TaskCanceledException) when (!cancellation.IsCancellationRequested) { }
+                cancellation.ThrowIfCancellationRequested();
+                return await ReleaseAssets.Fallback(client, cancellation).ConfigureAwait(false);
             }
         }
     }
+
+    internal enum CheckResult { Skipped, Current, Available, Failed }
 
     // Owned by the UI dispatcher. Await restores its context before any preference or UI change.
     internal sealed class ReleaseChecks : IDisposable {
@@ -81,6 +92,7 @@ namespace ShibaPeek {
         readonly Func<ReleaseChecks,bool> save;
         readonly Action<Version> notify;
         CancellationTokenSource request;
+        Task<CheckResult> pending;
         bool disposed;
         internal Version LastNotified { get; private set; }
         internal Version LastDismissed { get; private set; }
@@ -98,23 +110,28 @@ namespace ShibaPeek {
             var age = utc - LastCheckUtc;
             return age < TimeSpan.Zero || age >= Interval ? TimeSpan.Zero : Interval - age;
         }
-        internal async Task Check(DateTime utc) {
-            if (disposed || installed == null || request != null || UntilNext(utc) > TimeSpan.Zero) return;
+        internal Task<CheckResult> Check(DateTime utc, bool manual = false) {
+            if (disposed || installed == null) return Task.FromResult(CheckResult.Failed);
+            if (pending != null && !pending.IsCompleted) return pending;
+            if (!manual && UntilNext(utc) > TimeSpan.Zero) return Task.FromResult(CheckResult.Skipped);
+            return pending = Query(utc);
+        }
+        async Task<CheckResult> Query(DateTime utc) {
             using (var current = new CancellationTokenSource()) {
                 request = current;
                 try {
                     LastCheckUtc = utc;
                     save(this);
                     var latest = await query(current.Token);
-                    if (disposed || !ReferenceEquals(current, request) || latest == null || latest <= installed ||
-                        (LastNotified != null && latest <= LastNotified)) return;
+                    if (disposed || current.IsCancellationRequested || latest == null) return CheckResult.Failed;
                     var previous = LastNotified;
-                    LastNotified = latest;
-                    if (save(this)) notify(latest);
-                    else LastNotified = previous;
-                } catch (OperationCanceledException) { }
-                catch (HttpRequestException) { }
-                catch (IOException) { }
+                    LastNotified = latest > installed ? latest : null;
+                    save(this);
+                    if (HasNewer && LastNotified != previous) notify(LastNotified);
+                    return HasNewer ? CheckResult.Available : CheckResult.Current;
+                } catch (OperationCanceledException) { return CheckResult.Failed; }
+                catch (HttpRequestException) { return CheckResult.Failed; }
+                catch (IOException) { return CheckResult.Failed; }
                 finally { if (ReferenceEquals(request, current)) request = null; }
             }
         }

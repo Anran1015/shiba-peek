@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 using ShibaPeek;
 
 internal static class Program {
-    const string Valid = "{\"tag_name\":\"v0.7.11\",\"draft\":false,\"prerelease\":false,\"published_at\":\"2026-12-03T13:20:34Z\",\"html_url\":\"https://example.invalid\",\"assets\":[{\"name\":\"Shiba-Peek-Windows.zip\",\"state\":\"uploaded\",\"size\":1024}]}";
+    const string Valid = "{\"tag_name\":\"v0.7.11\",\"draft\":false,\"prerelease\":false,\"published_at\":\"2026-12-03T13:20:34Z\",\"html_url\":\"https://example.invalid\",\"assets\":[{\"name\":\"Shiba-Peek-Windows.zip\",\"state\":\"uploaded\",\"size\":1024},{\"name\":\"SHA256SUMS.txt\",\"state\":\"uploaded\",\"size\":128}]}";
     static readonly Version Installed = new Version(0,7,10), Newer = new Version(0,7,11);
     static int checks;
     static void Check(bool value, string message) { if (!value) throw new Exception(message); checks++; }
@@ -56,5 +56,5 @@ internal static class Program {
             int before=calls;await missing.Check(now);Check(calls==before,"Missing installed tag skips checks");
         }
     }
-    static int Main() { try { Test().GetAwaiter().GetResult();Console.WriteLine(checks+" Windows release reminder checks passed.");return 0; } catch(Exception e) { Console.Error.WriteLine(e);return 1; } }
+    static int Main(string[] args) { try { Test().GetAwaiter().GetResult(); InstallerChecks.Run(Check,args).GetAwaiter().GetResult();Console.WriteLine(checks+" Windows release and installer checks passed.");return 0; } catch(Exception e) { Console.Error.WriteLine(e);return 1; } }
 }
