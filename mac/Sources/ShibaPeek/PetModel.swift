@@ -132,6 +132,7 @@ final class PetModel: ObservableObject {
     @Published var reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
         didSet { if reduceMotion { cancelCuriosity(); stopBlink(); updateTail(at:ProcessInfo.processInfo.systemUptime,visible:false) } }
     }
+    var usage: UsageTelemetry?
     weak var window: PetWindow?
     let preferences: UserDefaults?
     private var hideTask: Task<Void, Never>?
@@ -252,6 +253,7 @@ final class PetModel: ObservableObject {
         // Task activity resets the automatic idle timer; an explicit nap can coexist with its badge.
         if !parked || (mood != .idle && mood != .disconnected) { touched = now }
         let sleeping = parked && (napRequested || now - touched >= 180)
+        if sleeping && !isNapping { usage?.record(napRequested ? .nap : .automaticNap) }
         isNapping = sleeping
         napLevel = reduceMotion ? (sleeping ? 1 : 0) : min(1, max(0, napLevel + (sleeping ? dt / 0.79 : -dt / 0.30)))
         // A menu action can arrive immediately after a tracking tick. Show its first frame now.
@@ -468,6 +470,7 @@ final class PetModel: ObservableObject {
             updateFaceHover(false)
             stopBlink()
             roaming = true
+            usage?.record(.wander)
             walkFacesRight = edge == .left
             preferences?.set(walkFacesRight, forKey: "petRoamingHeadingRight")
             if wasDocked { window?.leaveEdge(from: previousPose) }
@@ -516,10 +519,12 @@ final class PetModel: ObservableObject {
 
     func openTasks() {
         guard taskStatusEnabled else { return }
+        let opening = !showPanel
         touchPet()
         stayOnDesktop()
         if !showPanel { completionsInOpenCard = [] }
         presentation = .tasks
+        if opening { usage?.record(.card) }
         acknowledgeOpenCardIfVisible()
     }
 
@@ -527,6 +532,7 @@ final class PetModel: ObservableObject {
         guard taskStatusEnabled, presentation == .docked else { return }
         completionsInOpenCard = []
         presentation = .dockedTasks
+        usage?.record(.hoverCard)
         acknowledgeOpenCardIfVisible()
     }
 

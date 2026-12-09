@@ -4,3 +4,5 @@ __pycache__/
 .vs/
 [Bb]in/
 [Oo]bj/
+/usage.sqlite*
+/synthetic.sqlite*

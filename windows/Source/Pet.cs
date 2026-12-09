@@ -92,8 +92,13 @@ namespace ShibaPeek {
         const double BadgeHeight=28;
         static double Clamp(double x,double low,double high) { return Math.Min(Math.Max(x,low),Math.Max(low,high)); }
         string Pose { get {return desktop?"full":hover?"hover":"rest";} }
-        public PetWindow() : this(DefaultPrefs) { }
-        internal PetWindow(string preferencesPath) {
+        readonly UsageTelemetry usage;
+        readonly DispatcherTimer usageTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
+        public PetWindow() : this(DefaultPrefs, UsageTelemetry.Installed()) { }
+        internal PetWindow(string preferencesPath) : this(preferencesPath, null) { }
+        internal PetWindow(string preferencesPath, UsageTelemetry usage) {
+            this.usage = usage;
+            usageTimer.Tick += async (s,e) => { if (usage != null) await usage.Heartbeat(); };
             Prefs=preferencesPath;
             Title="Shiba Peek";WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;AllowsTransparency=true;
             Background=Brushes.Transparent;Topmost=true;ShowInTaskbar=false;ShowActivated=false;SizeToContent=SizeToContent.Manual;
@@ -141,6 +146,7 @@ namespace ShibaPeek {
             animation.Interval=TimeSpan.FromMilliseconds(40);animation.Tick+=(s,e)=>RenderDog();
             poll.Interval=TimeSpan.FromSeconds(4);poll.Tick+=(s,e)=>Refresh();
             Loaded+=(s,e)=>{
+                if (usage != null) { usageTimer.Start(); _ = usage.Heartbeat(); }
                 if(tray==null) tray=new PetTray(OpenTrayMenu);
                 LayoutPet();
                 if(resumeWander) { resumeWander=false; StartWandering(savedHeading ?? left); }
@@ -148,6 +154,8 @@ namespace ShibaPeek {
                 if(taskStatusEnabled) { poll.Start(); Refresh(); }
             };
             Closing+=(s,e)=>{
+                usageTimer.Stop();
+                if (usage != null) usage.Dispose();
                 StopOutsideCardListener();
                 closed=true;animation.Stop();poll.Stop();CancelStatusRead();
                 if(GameOpen) StopDesktopGame();
@@ -189,7 +197,9 @@ namespace ShibaPeek {
             TrackDockedTasks(elapsed);
             if(RoamingActive) { CancelCurious(); RenderWandering(elapsed);return; }
             walkLids.Visibility = Visibility.Hidden;
+            bool wasSleeping = nap.Sleeping;
             nap.Advance(elapsed, desktop && card == null && !(held && dragged), tasksActive, motion);
+            if (!wasSleeping && nap.Sleeping) usage?.Record(UsageAction.AutomaticNap);
             if (!CanTilt) CancelCurious();
             bool showMarks = desktop && nap.MarksFrame.HasValue;
             sleepMarks.Visibility = showMarks ? Visibility.Visible : Visibility.Hidden;
@@ -440,6 +450,7 @@ namespace ShibaPeek {
                 }
             };
             ShowRows();PlaceCard();opened.Show();WatchCard(opened);
+            usage?.Record(fromDockHover ? UsageAction.HoverCard : UsageAction.Card);
         }
         void StopOutsideCardListener() {
             if(outsideCard!=null) { outsideCard.Dispose();outsideCard=null; }

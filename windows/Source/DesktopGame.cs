@@ -107,6 +107,8 @@ namespace ShibaPeek {
             if(disposed || !MatchesPage(e.Source))return;
             object data=json.DeserializeObject(e.WebMessageAsJson);
             if(data is string) {
+                if((string)data=="throwSucceeded")pet.GameAction(this,UsageAction.Throw);
+                if((string)data=="automaticNap")pet.GameAction(this,UsageAction.AutomaticNap);
                 if((string)data=="soloTaken") { Solo=false;Automatic=false; }
                 if((string)data=="soloEnded" && Solo)pet.GameFinished(this);
                 return;

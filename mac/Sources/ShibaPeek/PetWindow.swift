@@ -187,6 +187,7 @@ final class PetWindow: NSPanel {
         addModes(to: menu)
         menu.addItem(.separator())
         releaseReminders.addItems(to: menu)
+        menu.addItem(makeUsageSetting())
         return menu
     }
 
@@ -244,6 +245,24 @@ final class PetWindow: NSPanel {
         }
         if let game = fetchGame { game.present() } else { orderFrontRegardless() }
         if let menu = sender.menu { refreshModes(in: menu) }
+    }
+
+    func makeUsageSetting() -> NSMenuItem {
+        let item = NSMenuItem(title: "匿名使用统计", action: #selector(toggleUsage(_:)), keyEquivalent: "")
+        item.target = self
+        item.state = model.usage?.enabled == true ? .on : .off
+        item.toolTip = "按天统计桌宠运行和动作次数，配置接收服务后发送。关闭会清空待发送计数。"
+        return item
+    }
+
+    func refreshUsage(in menu: NSMenu) {
+        menu.items.first { $0.action == #selector(toggleUsage(_:)) }?.state = model.usage?.enabled == true ? .on : .off
+    }
+
+    @objc private func toggleUsage(_ item: NSMenuItem) {
+        guard let usage = model.usage else { return }
+        do { try usage.setEnabled(!usage.enabled) } catch { NSAlert(error: error).runModal() }
+        item.state = usage.enabled ? .on : .off
     }
 
     func makeTaskSetting() -> NSMenuItem {

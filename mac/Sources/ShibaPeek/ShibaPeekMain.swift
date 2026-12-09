@@ -76,6 +76,13 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         model = PetModel()
+        let usage = UsageTelemetry.installed()
+        model.usage = usage
+        usage.heartbeat()
+        let timer = Timer(timeInterval: 60, repeats: true) { [weak usage] _ in
+            MainActor.assumeIsolated { usage?.heartbeat() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
         petWindow = PetWindow(model: model)
         petWindow.orderFrontRegardless()
         setupMenu()
@@ -111,6 +118,8 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         monitor.$attentionAvailable.assign(to: \.attentionAvailable, on: pet).store(in: &taskSubscriptions)
         monitor.connect()
     }
+    func applicationWillTerminate(_ notification: Notification) { model?.usage?.noteRunning() }
+
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if let game = petWindow.fetchGame { game.present() } else { petWindow.orderFrontRegardless() }
         return false
@@ -130,6 +139,7 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
         add("显示桌宠", #selector(toggleVisible), to: menu)
         petWindow.releaseReminders.addItems(to: menu)
+        menu.addItem(petWindow.makeUsageSetting())
         menu.addItem(.separator())
         let demoItem = NSMenuItem(title: "预览动作", action: nil, keyEquivalent: "")
         let demo = NSMenu()
@@ -157,6 +167,7 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         model.soloIdle.interrupt()
         petWindow.releaseReminders.refresh(in: menu)
         petWindow.refreshModes(in: menu)
+        petWindow.refreshUsage(in: menu)
         for item in menu.items {
             (item.view as? PetCoatControl)?.refresh()
             (item.view as? PetScaleControl)?.refresh()

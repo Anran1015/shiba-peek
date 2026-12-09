@@ -113,7 +113,11 @@ namespace ShibaPeek {
         }
         internal void GameReady(DesktopGame session) {
             if (session != game) return;
+            usage?.Record(!session.Solo ? UsageAction.Fetch : session.Automatic ? UsageAction.AutomaticSolo : UsageAction.Solo);
             Hide(); SyncDesktopGame();
+        }
+        internal void GameAction(DesktopGame session, UsageAction action) {
+            if (session == game && session.Ready) usage?.Record(action);
         }
         internal void GameFinished(DesktopGame session) { if (game == session) StopDesktopGame(); }
         internal void GameBadgeClicked() { StopDesktopGame(); OpenCard(); }

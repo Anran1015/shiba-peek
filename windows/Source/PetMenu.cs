@@ -42,10 +42,16 @@ namespace ShibaPeek {
             if (!desktop) { desktop = true; x = Left; y = Top; }
             LayoutPet();
             switch (mode) {
-                case PetMode.Wander: StartWandering(); break;
+                case PetMode.Wander:
+                    StartWandering();
+                    if (RoamingActive) usage?.Record(UsageAction.Wander);
+                    break;
                 case PetMode.Fetch:
                 case PetMode.Solo: StartDesktopGame(mode == PetMode.Solo); break;
-                case PetMode.Nap: nap.Start(now); break;
+                case PetMode.Nap:
+                    nap.Start(now);
+                    usage?.Record(UsageAction.Nap);
+                    break;
             }
             RenderDog();
             Save();
@@ -97,6 +103,17 @@ namespace ShibaPeek {
             visible.IsCheckable = true;
             visible.IsChecked = !manuallyHidden;
             releases.AddTo(menu);
+            var stats = new MenuItem { Header = "匿名使用统计", IsCheckable = true, IsChecked = usage?.Enabled == true,
+                ToolTip = "按天统计桌宠运行和动作次数，配置接收服务后发送。关闭会清空待发送计数。" };
+            stats.Click += async (s,e) => {
+                if (usage == null) return;
+                try { usage.SetEnabled(!usage.Enabled); }
+                catch (System.IO.IOException) { MessageBox.Show("无法保存统计设置，请检查本地目录的写入权限。"); }
+                catch (UnauthorizedAccessException) { MessageBox.Show("无法保存统计设置，请检查本地目录的写入权限。"); }
+                stats.IsChecked = usage.Enabled;
+                await usage.Heartbeat();
+            };
+            menu.Items.Add(stats);
             menu.Items.Add(new Separator());
             Add(menu, "退出柴犬", Close);
         }

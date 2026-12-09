@@ -4,5 +4,5 @@
     <UseWPF>true</UseWPF>
     <OutputType>Exe</OutputType>
   </PropertyGroup>
-  <ItemGroup><Reference Include="System.Drawing" /></ItemGroup>
+  <ItemGroup><Reference Include="System.Drawing" /><Reference Include="System.Web.Extensions" /></ItemGroup>
 </Project>

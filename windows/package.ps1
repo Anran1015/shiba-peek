@@ -15,6 +15,8 @@ $env:CODEX_HOME = Join-Path $work 'sample-codex'
 try {
     dotnet build "$PSScriptRoot/Source/ShibaPeek.csproj" -c Release -o $staged "-p:ShibaProductVersion=$productVersion"
     if ($LASTEXITCODE) { throw 'Windows pet compilation failed.' }
+    $endpoint = Join-Path $PSScriptRoot '../telemetry/telemetry-endpoint.txt'
+    if (Test-Path $endpoint) { Copy-Item $endpoint -Destination $staged }
     $binary = [System.Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $staged 'ShibaPeek.exe'))
     if ($binary.ProductVersion -cne $productVersion) { throw 'The packaged EXE must identify its release tag.' }
     dotnet build "$PSScriptRoot/ReleaseTests/ReleaseTests.csproj" -c Release -o "$work/release-tests"

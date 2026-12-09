@@ -8,6 +8,10 @@ A little Shiba Inu in a painter’s beret lives at the edge of your screen. Hove
 
 Release **v0.7.12** includes **Mac 0.7.12** and **Windows 0.1.8**. [Release notes and checksums](https://github.com/Anran1015/shiba-peek/releases/tag/v0.7.12)
 
+## Optional usage statistics
+
+Mac and Windows users can opt in from the pet menu. Daily reports show running installations, interacting installations and action counts by platform. [Collector and report instructions](telemetry/README.md)
+
 ## Pick your Shiba
 
 Choose **black and tan, red, or white**. Right-click your Shiba to switch coats or adjust its size. Move the pointer back and forth over a resting Shiba and it tilts its head to the right, holds for two seconds, then straightens up.

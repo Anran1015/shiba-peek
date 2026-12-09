@@ -238,6 +238,8 @@ final class FetchGameWindow: NSWindowController, WKNavigationDelegate, WKScriptM
     guard !closed, message.frameInfo.isMainFrame else { return }
     if let event = message.body as? String {
       switch event {
+      case "throwSucceeded" where ready: model.usage?.record(.toss)
+      case "automaticNap" where ready: model.usage?.record(.automaticNap)
       case "soloTaken" where mode != .fetch: mode = .fetch
       case "soloEnded" where mode != .fetch: close()
       default: break
@@ -263,6 +265,7 @@ final class FetchGameWindow: NSWindowController, WKNavigationDelegate, WKScriptM
     }
     if !ready {
       ready = true
+      model.usage?.record(mode == .fetch ? .fetch : (mode == .automaticSolo ? .automaticSolo : .solo))
       updateAppearance()
       if mode == .manualSolo { keepPlayingSolo() }
       onReady?()

@@ -28,6 +28,11 @@ shutil.copy2(binary_dir / "ShibaPeek", macos / "ShibaPeek")
 shutil.copy2(root / "tools/shiba_status_hook.py", resources)
 subprocess.run([sys.executable, "-B", str(root / "tools/pack_artwork.py"), str(root / "Sources/ShibaPeek/Heads"), str(resources / "Heads")], check=True)
 shutil.copytree(root / "Sources/ShibaPeek/Games", resources / "Games", dirs_exist_ok=True)
+endpoint = root.parent / "telemetry" / "telemetry-endpoint.txt"
+if endpoint.is_file():
+    shutil.copyfile(endpoint, resources / endpoint.name)
+else:
+    (resources / endpoint.name).unlink(missing_ok=True)
 shutil.copytree(root / "Notices", resources / "Notices", dirs_exist_ok=True)
 with open(app / "Contents/Info.plist", "wb") as f:
     plistlib.dump({

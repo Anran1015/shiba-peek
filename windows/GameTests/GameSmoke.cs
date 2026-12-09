@@ -12,6 +12,8 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
+using Microsoft.Win32;
+using System.Web.Script.Serialization;
 
 // Runs against the extracted release on a disposable Windows desktop, like NapSmoke.
 internal static class GameSmoke {
@@ -62,7 +64,11 @@ internal static class GameSmoke {
         }
     }
     static async Task Run(Window pet){
-        pet.Show();Click(pet,"趴下休息");
+        pet.Show();
+        Click(pet,"匿名使用统计");
+        Click(pet,"找自由"); Click(pet,"找自由");
+        Click(pet,"打个盹"); Click(pet,"打个盹");
+        Click(pet,"趴下休息");
         var game=await Started(pet,"自己玩球");var scene=(Window)Field(game,"scene");
         Check((GetWindowLongW(new WindowInteropHelper(scene).Handle,-20)&0x20)!=0,"full-screen window is not click-through");
         var badge=(Window)Field(game,"badge");
@@ -127,12 +133,28 @@ internal static class GameSmoke {
     }
     [STAThread]static int Main(){
         var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};int code=1;Window pet=null,backdrop=null;
+        var id = Guid.NewGuid().ToString("N");
+        var prefs = @"Software\ShibaPeek\Tests\" + id;
+        var store = Path.Combine(Path.GetTempPath(), "shiba-usage-" + id + ".json");
         app.Startup+=async (s,e)=>{try{
             var a=SystemParameters.WorkArea;
             backdrop=new Window{Left=a.Left,Top=a.Top,Width=a.Width,Height=a.Height,ShowActivated=false,ShowInTaskbar=false,WindowStyle=WindowStyle.None,Background=Brushes.SlateGray};backdrop.Show();
-            var asm=Assembly.LoadFrom(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"ShibaPeek.exe"));pet=(Window)Activator.CreateInstance(asm.GetType("ShibaPeek.PetWindow"),true);
-            await Run(pet);code=0;
-        }catch(Exception ex){Console.Error.WriteLine(ex);}finally{if(pet!=null)pet.Close();if(backdrop!=null)backdrop.Close();app.Shutdown(code);}};
+            var asm=Assembly.LoadFrom(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"ShibaPeek.exe"));
+            var usage=Activator.CreateInstance(asm.GetType("ShibaPeek.UsageTelemetry"), Members, null, new object[]{store,null,null}, null);
+            pet=(Window)Activator.CreateInstance(asm.GetType("ShibaPeek.PetWindow"), Members, null, new object[]{prefs,usage}, null);
+            await Run(pet);
+            var state=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(File.ReadAllText(store));
+            var days=(Dictionary<string,object>)state["Days"];
+            var totals=new Dictionary<string,int>();
+            foreach(Dictionary<string,object> day in days.Values) {
+                foreach(var pair in (Dictionary<string,object>)day["Counts"]) {
+                    int count; totals.TryGetValue(pair.Key,out count); totals[pair.Key]=count+(int)pair.Value;
+                }
+            }
+            Check(totals["wander"]==1 && totals["nap"]==1 && totals["solo"]==3 && totals["throw"]==1,
+                "Each completed native action must be counted once despite repeated selections and game frames");
+            code=0;
+        }catch(Exception ex){Console.Error.WriteLine(ex);}finally{if(pet!=null)pet.Close();if(backdrop!=null)backdrop.Close();File.Delete(store);Registry.CurrentUser.DeleteSubKeyTree(prefs,false);app.Shutdown(code);}};
         return app.Run();
     }
 }

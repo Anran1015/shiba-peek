@@ -90,7 +90,10 @@
             if(playing) return;
             wakeDog();
             if(soloPress && Math.hypot(x-soloPress.x,y-soloPress.y)<4) reset();
-            else launch(toArt(x,y));
+            else {
+                launch(toArt(x,y));
+                if(playing==='fetch') post('throwSucceeded');
+            }
             soloPress=null;
             if(playing && attention) reviewHeld=true;
             publish(performance.now(),true);
@@ -122,6 +125,7 @@
         tick(){const now=performance.now(); animate(now); publish(now);},
         update(){publish(performance.now(),true);}
     };
+    window.shibaAutomaticNap = () => post('automaticNap');
     window.shibaSoloTaken = () => post('soloTaken');
     window.shibaSoloEnded = () => post('soloEnded');
     if(size.mode==='manualSolo' || size.mode==='automaticSolo') startSoloPlay(size.mode==='automaticSolo');
