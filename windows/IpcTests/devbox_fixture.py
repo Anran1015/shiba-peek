@@ -10,6 +10,7 @@ import subprocess
 import sys
 import time
 import threading
+import traceback
 
 
 PENDING = '11111111-1111-1111-1111-111111111111'
@@ -44,7 +45,8 @@ def send(pipe, data):
 
 
 def respond(source, sink, mode):
-    assert source.readline() == b'GET / HTTP/1.1\r\n'
+    request_line = source.readline()
+    assert request_line == b'GET / HTTP/1.1\r\n', 'unexpected fixture handshake bytes: ' + request_line[:24].hex()
     headers = {}
     while True:
         line = source.readline()
@@ -93,9 +95,16 @@ def exercise(command, root, env, mode):
 def verify(command, root, env):
     for mode in ('--devbox-ok', '--devbox-rejected'):
         exercise(command, root, env, mode)
-    fixture_env = dict(env, SHIBA_FIXTURE_PYTHON=sys.executable, SHIBA_FIXTURE_SCRIPT=str(Path(__file__).resolve()))
+    diagnostic = root / 'synthetic-child-error.txt'
+    fixture_env = dict(env, SHIBA_FIXTURE_PYTHON=sys.executable, SHIBA_FIXTURE_SCRIPT=str(Path(__file__).resolve()),
+                       SHIBA_FIXTURE_DIAGNOSTIC=str(diagnostic))
     for mode in ('--fixture-child', '--cancel-child'):
-        subprocess.run([*command, mode], cwd=root, env=fixture_env, timeout=15, check=True)
+        try:
+            subprocess.run([*command, mode], cwd=root, env=fixture_env, timeout=15, check=True)
+        finally:
+            if diagnostic.exists():
+                print(diagnostic.read_text(encoding='utf-8'), file=sys.stderr, flush=True)
+                diagnostic.unlink()
     print('Passed explicit Dev Box observer: fixed SSH command, selected alias, framed official RPC, loaded approvals, pagination, atomic rejection and cancellation.')
 
 
@@ -124,6 +133,13 @@ if __name__ == '__main__':
     if sys.argv[1:] == ['--cancel-child']:
         time.sleep(20)
     elif sys.argv[1:] == ['--fixture-child']:
-        respond(sys.stdin.buffer, sys.stdout.buffer, '--devbox-ok')
+        try:
+            respond(sys.stdin.buffer, sys.stdout.buffer, '--devbox-ok')
+        except Exception:
+            import os
+            diagnostic = os.environ.get('SHIBA_FIXTURE_DIAGNOSTIC')
+            if diagnostic:
+                Path(diagnostic).write_text(traceback.format_exc(), encoding='utf-8')
+            raise
     else:
         raise SystemExit('Expected test input mode')
