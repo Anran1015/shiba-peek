@@ -424,7 +424,7 @@ internal static class NapSmoke {
 
     static void VerifyPackage(string[] args) {
         var app = Assembly.LoadFrom(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ShibaPeek.exe"));
-        Check(app.GetName().Version == new Version(0, 1, 10, 0), "Wrong Windows executable version");
+        Check(app.GetName().Version == new Version(0, 1, 11, 0), "Wrong Windows executable version");
         LanguageChecks.Verify(app);
         Console.WriteLine("Checking packaged artwork and motion...");
         CheckPackagedArt(app, args.Single());
