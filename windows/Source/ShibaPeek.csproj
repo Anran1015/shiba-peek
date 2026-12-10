@@ -5,7 +5,7 @@
     <OutputType>WinExe</OutputType>
     <StartupObject>ShibaPeek.Program</StartupObject>
     <!-- Info.cs owns the Windows binary identity. GitHub tags use the shared product version. -->
-    <ShibaProductVersion Condition="'$(ShibaProductVersion)' == ''">0.7.16</ShibaProductVersion>
+    <ShibaProductVersion Condition="'$(ShibaProductVersion)' == ''">0.7.17</ShibaProductVersion>
     <InformationalVersion>$(ShibaProductVersion)</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <GenerateAssemblyTitleAttribute>false</GenerateAssemblyTitleAttribute>

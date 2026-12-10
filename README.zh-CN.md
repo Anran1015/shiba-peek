@@ -8,7 +8,7 @@
 
 [下载 Mac 版](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Mac.zip) · [下载 Windows 版](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Windows.zip)
 
-**v0.7.16** 包含 **Mac 0.7.16** 和 **Windows 0.1.12**。[更新说明与校验值](https://github.com/Anran1015/shiba-peek/releases/tag/v0.7.16) <!-- published-release -->
+**v0.7.17** 包含 **Mac 0.7.17** 和 **Windows 0.1.13**。[更新说明与校验值](https://github.com/Anran1015/shiba-peek/releases/tag/v0.7.17) <!-- published-release -->
 
 ## 选一只柴柴
 
