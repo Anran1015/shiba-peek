@@ -156,7 +156,7 @@ namespace ShibaPeek {
             TrySave();
         }
         public void Record(UsageAction action) { Observe(Name(action)); }
-        internal void RecordCoat(string value) { if (value=="black" || value=="golden" || value=="white") Observe("coat_"+value); }
+        internal void RecordCoat(string value) { if (value=="black" || value=="golden" || value=="sesame" || value=="white") Observe("coat_"+value); }
         internal void RecordSize(int value) { if (value>=100 && value<=200) Observe("size_"+value.ToString(CultureInfo.InvariantCulture)); }
         internal void RecordSource(string value) { if (value=="off" || value=="codex" || value=="copilot") Observe("source_"+value); }
         internal void RecordLanguage(string value) { if (value=="system" || value=="en" || value=="zh") Observe("language_"+value); }

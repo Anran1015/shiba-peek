@@ -390,7 +390,8 @@ final class PetModel: ObservableObject {
             let size = PetArtworkScale.walkingSize(width: sprite.pixelsWide, height: sprite.pixelsHigh)
             return CGSize(width: size.width * scale, height: size.height * scale)
         }
-        return CGSize(width: pose.size.width * scale, height: pose.size.height * scale)
+        let size = pose.size(for: coat)
+        return CGSize(width: size.width * scale, height: size.height * scale)
     }
 
     func headRect(for pose: HeadPose) -> CGRect {
@@ -399,7 +400,7 @@ final class PetModel: ObservableObject {
             return CGRect(origin: origin, size: petSize)
         }
         let inset: CGFloat = pose == .full ? 7 : 0
-        let rightX = size.width - inset - pose.exposedWidth * scale
+        let rightX = size.width - inset - pose.exposedWidth(for: coat) * scale
         let x = edge == .right ? rightX : size.width - rightX - petSize.width
         return CGRect(origin: CGPoint(x: x, y: 12), size: petSize)
     }

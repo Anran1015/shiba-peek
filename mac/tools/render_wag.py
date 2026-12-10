@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / 'Sources/ShibaPeek/Heads'
 COAT_HEADS = {'black': ('shiba-fine-outline.svg', 'icon-master.png'),
               'golden': ('golden-head.svg', 'golden-master.png'),
+              'sesame': ('sesame-head.svg', 'sesame-master.png'),
               'white': ('white-shiba-brown-eyes.svg', 'white-master.png')}
 SVG = '{http://www.w3.org/2000/svg}'
 ET.register_namespace('', SVG[1:-1])
@@ -88,7 +89,8 @@ class DogDrawing:
         self.shorten = shorten
         self.coat = coat
         if artwork is None:
-            artwork = ROOT / 'Artwork' / ('golden-body.svg' if coat == 'golden' else 'body.svg')
+            body_file = f'{coat}-body.svg' if coat in ('golden', 'sesame') else 'body.svg'
+            artwork = ROOT / 'Artwork' / body_file
         drawing = ET.parse(artwork).getroot()
         if coat == 'white':
             for shape in drawing.iter():
@@ -106,14 +108,15 @@ class DogDrawing:
         if shorten:
             for path in drawing.iter(SVG+'path'):
                 path.set('d', PAIRS.sub(shorten_body, path.get('d')))
-        self.body = render(drawing)
+        self.underlay = render(drawing)
+        self.body = self.underlay.copy()
         self.head = Image.open(ASSETS / COAT_HEADS[coat][1]).convert('RGBA')
         place_head(self.body, self.head)
         self.canvas = ET.Element(drawing.tag, drawing.attrib)
 
-    def frame(self, index):
+    def frame(self, index, *, include_head=True, tail_angle=angle_at):
         time = index/FPS
-        base, mid, tip = (angle_at(time-delay) for delay in (0,.032,.072))
+        base, mid, tip = (tail_angle(time-delay) for delay in (0,.032,.072))
         def bend(match):
             x, y = map(float, match.groups())
             reach = smooth((138-y)/37)
@@ -130,7 +133,7 @@ class DogDrawing:
                 path.set('d', PAIRS.sub(bend,path.get('d')))
             svg.append(group)
             layers.append(render(svg))
-        animal = Image.alpha_composite(layers[0], self.body)
+        animal = Image.alpha_composite(layers[0], self.body if include_head else self.underlay)
         animal.alpha_composite(layers[1])
         crop = tuple(n*SAMPLE_SCALE for n in CROP)
         left, top, right, bottom = animal.getbbox()
@@ -142,6 +145,8 @@ class DogDrawing:
         for name, angle in [('rest',10), ('hover',6)]:
             edge_head(self.head, angle).save(ASSETS/(prefix+name+'.png'))
         width, height = frame_size()
+        underlay = self.frame(0, include_head=False).resize((width, height), RESAMPLE)
+        underlay.save(ASSETS / (prefix + 'curious-underlay.png'), optimize=True)
         atlas = Image.new('RGBA',(width*COLUMNS,height*math.ceil(FRAME_COUNT/COLUMNS)))
         for index in range(FRAME_COUNT):
             frame = self.frame(index).resize((width,height),RESAMPLE)

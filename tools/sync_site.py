@@ -13,7 +13,7 @@ from pathlib import Path
 
 from PIL import Image, __version__ as pillow_version
 
-COATS = {"black": "", "golden": "golden-", "white": "white-"}
+COATS = {"black": "", "golden": "golden-", "sesame": "sesame-", "white": "white-"}
 PET = Path("docs/assets/pet")
 PAT = PET / "pat"
 REPO_URL = "https://github.com/Anran1015/shiba-peek"

@@ -42,7 +42,7 @@ internal static class HeadPatArtworkChecks {
         var hashes = new HashSet<string>();
         var head = new Int32Rect(0, 0, 188, 221);
         var tail = new Int32Rect(212, 74, 118, 110);
-        foreach (var color in new[] { "black", "golden", "white" }) {
+        foreach (var color in new[] { "black", "golden", "sesame", "white" }) {
             var baseArt = Activator.CreateInstance(artType, new object[] { color });
             var renderer = Activator.CreateInstance(type, new[] { baseArt, color });
             var frame = (Func<double, bool, bool, bool, ImageSource>)Delegate.CreateDelegate(
@@ -87,11 +87,11 @@ internal static class HeadPatArtworkChecks {
             for (int i = 0; i < 1000; i++) Check(Object.ReferenceEquals(frame(.234, false, true, false), cached), "reuse drawing on repeated tick");
             Console.WriteLine("Head pat " + color + ": 1,000 cached ticks " + timer.Elapsed.TotalMilliseconds.ToString("0.0") + " ms.");
         }
-        Check(hashes.Count == 3, "three distinct coats");
+        Check(hashes.Count == 4, "four distinct coats");
         var art = Activator.CreateInstance(artType, new object[] { "black" });
         var missing = Activator.CreateInstance(type, new[] { art, "missing-test-coat" });
         Check((double)type.GetMethod("Duration").Invoke(missing, new object[] { false }) == 0 &&
               type.GetMethod("Frame").Invoke(missing, new object[] { .2, false, true, false }) == null, "missing asset disables gesture safely");
-        Console.WriteLine("PASS: head pat WPF pixels, both orientations, three coats, reduced motion and resting registration.");
+        Console.WriteLine("PASS: head pat WPF pixels, both orientations, four coats, reduced motion and resting registration.");
     }
 }

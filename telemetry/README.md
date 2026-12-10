@@ -65,7 +65,7 @@ python3 telemetry/usage.py report --db usage.sqlite > usage.csv
 | source_off / source_codex / source_copilot | 切换到指定任务来源。 |
 | preview_idle / preview_working / preview_attention / preview_complete / preview_live | 选择状态预览或返回实时。预览使用模拟状态。 |
 | language_system / language_en / language_zh | 用户切换语言选项。 |
-| coat_black / coat_golden / coat_white | 成功改为黑、赤、白柴。 |
+| coat_black / coat_golden / coat_sesame / coat_white | 成功改为黑柴、赤柴、胡麻柴或白柴。 |
 | size_100 … size_200 | 用户提交最终大小的整数百分比。同一拖动的中间值、拖回原值均不计。 |
 | hide / show / quit | 用户通过桌宠菜单隐藏、显示或退出。 |
 | update_check / update_check_auto / update_handoff | 成功完成手动或自动版本查询，或成功把更新交给安装器。失败重试和安装过程内部的重新确认不计。 |

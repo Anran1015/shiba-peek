@@ -2,7 +2,7 @@
   'use strict';
 
   const ASSET_BASE = 'assets/pet';
-  const COATS = ['black', 'golden', 'white'];
+  const COATS = ['black', 'golden', 'sesame', 'white'];
   const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)');
 
   // Native metrics from PetArtworkScale.swift & ShibaArt.swift

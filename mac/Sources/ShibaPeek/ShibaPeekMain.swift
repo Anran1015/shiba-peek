@@ -26,7 +26,7 @@ enum ShibaPeekMain {
             return
         }
         if let index = args.firstIndex(of: "--render-icon"), args.count > index + 1 {
-            let renderer = ImageRenderer(content: ShibaArt(icon: true).frame(width: 512, height: 512))
+            let renderer = ImageRenderer(content: ShibaArt(coat: .black, icon: true).frame(width: 512, height: 512))
             renderer.scale = 2
             if let image = renderer.cgImage,
                let data = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) {
@@ -207,6 +207,7 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for item in menu.items {
             (item.view as? PetModeControl)?.refresh(selected: petWindow.currentMode)
             (item.view as? PetChoiceControl)?.refresh()
+            (item.view as? PetCoatControl)?.refresh()
             (item.view as? PetScaleControl)?.refresh()
             switch item.action {
             case #selector(toggleVisible): item.state = (petWindow.isVisible || petWindow.fetchGame != nil) ? .on : .off
@@ -262,11 +263,12 @@ struct PreviewSheet: View {
             VStack(alignment: .leading, spacing: 18) {
                 Text(L10n.text("画家小黑柴", "The little Shiba artist")).font(.title2.bold())
                 ForEach(HeadPose.allCases, id: \.self) { pose in
+                    let size = pose.size(for: .black)
                     HStack {
                         Text(pose == .rest ? L10n.text("平时", "Resting") : (pose == .hover ? L10n.text("悬停", "On hover") : L10n.text("桌面停驻", "On the desktop")))
                         Spacer()
-                        ShibaArt(pose: pose).frame(width: pose.size.width, height: pose.size.height)
-                            .offset(x: pose.size.width - pose.exposedWidth - (pose == .full ? 7 : 0))
+                        ShibaArt(pose: pose, coat: .black).frame(width: size.width, height: size.height)
+                            .offset(x: size.width - pose.exposedWidth(for: .black) - (pose == .full ? 7 : 0))
                     }
                     .padding(.leading, 14).frame(height: pose == .full ? 78 : 62)
                     .background(Color(red: 0.89, green: 0.92, blue: 0.90)).clipped()

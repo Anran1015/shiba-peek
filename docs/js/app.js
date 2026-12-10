@@ -334,7 +334,11 @@
     $$('[data-i18n-html]').forEach((el) => {
       el.innerHTML = t(el.dataset.i18nHtml);
     });
-    $$('[data-i18n-aria]').forEach(el => el.setAttribute('aria-label', t(el.dataset.i18nAria)));
+    $$('[data-i18n-aria]').forEach(el => {
+      const label = t(el.dataset.i18nAria);
+      el.setAttribute('aria-label', label);
+      if (el.hasAttribute('title')) el.title = label;
+    });
     const langBtn = $('#lang-toggle');
     if (langBtn) langBtn.textContent = lang === 'en' ? '中文' : 'EN';
     ball.labels();
@@ -375,6 +379,7 @@
     });
 
     $$('[data-scale-input]').forEach((input) => {
+      input.setAttribute('aria-valuetext', pct);
       if (Math.abs(parseFloat(input.value) - pet.scale) > 0.005) {
         input.value = String(pet.scale);
       }

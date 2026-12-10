@@ -151,15 +151,130 @@ final class PetTaskSourceControl: PetChoiceControl {
 }
 
 @MainActor
-final class PetCoatControl: PetChoiceControl {
+final class PetCoatControl: PetSettingRow {
+    private let model: PetModel
+    private let swatches = PetCoat.allCases.map(CoatSwatch.init)
+
     init(model: PetModel) {
-        let coats = PetCoat.allCases
-        super.init(title: L10n.text("毛色", "Coat"), labels: coats.map(\.title),
-                   selectedIndex: { coats.firstIndex(of: model.coat)! }, select: { model.selectCoat(coats[$0]) })
-        // CJK glyphs fill more of the em than the Latin source names beside them.
-        if AppLanguage.language == .chinese { control.font = .systemFont(ofSize: 10.75) }
+        self.model = model
+        let title = PetCoat.menuTitle
+        super.init(title: title)
+        for button in swatches {
+            button.target = self
+            button.action = #selector(selectCoat(_:))
+            addSubview(button)
+        }
+        setAccessibilityElement(true)
+        setAccessibilityRole(.radioGroup)
+        setAccessibilityLabel(title)
+        setAccessibilityChildren(swatches)
+        refresh()
     }
+
     required init?(coder: NSCoder) { nil }
+
+    override func layout() {
+        super.layout()
+        let frame = valueFrame
+        let width = frame.width / CGFloat(swatches.count)
+        for (index, button) in swatches.enumerated() {
+            button.frame = NSRect(x: frame.minX + CGFloat(index) * width, y: frame.minY,
+                                  width: width, height: frame.height)
+        }
+    }
+
+    @objc private func selectCoat(_ sender: CoatSwatch) {
+        model.selectCoat(sender.coat)
+        refresh()
+    }
+
+    fileprivate func selectAdjacent(to coat: PetCoat, offset: Int) {
+        guard let index = swatches.firstIndex(where: { $0.coat == coat }) else { return }
+        let next = swatches[(index + offset + swatches.count) % swatches.count]
+        window?.makeFirstResponder(next)
+        next.performClick(nil)
+    }
+
+    func refresh() {
+        for button in swatches {
+            button.state = button.coat == model.coat ? .on : .off
+        }
+    }
+}
+
+private final class CoatSwatch: NSButton {
+    let coat: PetCoat
+    private let fill: NSColor
+    private let outline: NSColor
+    private static let honey = color(0xA47921)
+
+    init(_ coat: PetCoat) {
+        self.coat = coat
+        let palette: (fill: Int, outline: Int)
+        switch coat {
+        case .black:  palette = (0x333333, 0x303030)
+        case .golden: palette = (0xF3B546, 0xCE972E)
+        case .sesame: palette = (0xA3907B, 0x746354)
+        case .white:  palette = (0xFFFFFF, 0xB9B0A4)
+        }
+        fill = Self.color(palette.fill)
+        outline = Self.color(palette.outline)
+        super.init(frame: .zero)
+        setButtonType(.radio)
+        isBordered = false
+        focusRingType = .none
+        title = coat.title
+        toolTip = title
+        setAccessibilityElement(true)
+        setAccessibilityRole(.radioButton)
+        setAccessibilityLabel(title)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    private static func color(_ rgb: Int) -> NSColor {
+        NSColor(srgbRed: CGFloat(rgb >> 16) / 255, green: CGFloat((rgb >> 8) & 255) / 255,
+                blue: CGFloat(rgb & 255) / 255, alpha: 1)
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let circle = NSRect(x: bounds.midX - 7.5, y: bounds.midY - 7.5, width: 15, height: 15)
+        if state == .on {
+            let ring = NSBezierPath(ovalIn: circle.insetBy(dx: -3, dy: -3))
+            Self.honey.setStroke()
+            ring.lineWidth = 1.5
+            ring.stroke()
+        }
+        let dot = NSBezierPath(ovalIn: circle)
+        (isHighlighted ? fill.shadow(withLevel: 0.12) ?? fill : fill).setFill()
+        dot.fill()
+        outline.setStroke()
+        dot.lineWidth = 0.5
+        dot.stroke()
+    }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func keyDown(with event: NSEvent) {
+        switch event.specialKey {
+        case .leftArrow: (superview as? PetCoatControl)?.selectAdjacent(to: coat, offset: -1)
+        case .rightArrow: (superview as? PetCoatControl)?.selectAdjacent(to: coat, offset: 1)
+        default:
+            if event.charactersIgnoringModifiers == " " || event.charactersIgnoringModifiers == "\r" {
+                performClick(nil)
+            } else {
+                super.keyDown(with: event)
+            }
+        }
+    }
+
+    override func accessibilityValue() -> Any? { NSNumber(value: state == .on) }
+    override func accessibilityPerformPress() -> Bool {
+        guard isEnabled else { return false }
+        performClick(nil)
+        return true
+    }
+    override func becomeFirstResponder() -> Bool { defer { superview?.needsDisplay = true }; return super.becomeFirstResponder() }
+    override func resignFirstResponder() -> Bool { defer { superview?.needsDisplay = true }; return super.resignFirstResponder() }
 }
 
 @MainActor

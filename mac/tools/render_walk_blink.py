@@ -16,6 +16,10 @@ WALK_CROP = (77, 51, 405, 365)
 WALK_SIZE = (328, 314)
 
 
+def source_coat(coat):
+    return 'golden' if coat == 'sesame' else coat
+
+
 def register_head(head, placement):
     """The archive's image rectangle is in SVG units. Runtime crops a 2× render."""
     if placement.get('transform'):
@@ -40,17 +44,21 @@ def blink_heads(coat, drawing):
             for v in OPENNESS]
 
 
-def register(walk_archive, output=ASSETS):
-    rows = {coat: [] for coat in COAT_HEADS}
+def register(walk_archive, output=ASSETS, *, sesame_only=False):
+    rows = {coat: [] for coat in (('sesame',) if sesame_only else COAT_HEADS)}
     offsets = []
+    if sesame_only:
+        offsets = json.loads((ASSETS / 'walk-blink-offsets.json').read_text())
+        with Image.open(ASSETS / 'golden-walk-blink.png') as reference:
+            tile_w, tile_h = reference.width // len(OPENNESS), reference.height // len(WALK_NAMES)
     with zipfile.ZipFile(walk_archive) as source:
         heads = {coat: [Image.open(ASSETS / master).convert('RGBA'), *blink_heads(coat, drawing)]
-                 for coat, (drawing, master) in COAT_HEADS.items()}
-        for name in WALK_NAMES:
+                 for coat, (drawing, master) in COAT_HEADS.items() if coat in rows}
+        for row, name in enumerate(WALK_NAMES):
             poses = {}
             boxes = []
             for coat, variants in heads.items():
-                drawing = ET.fromstring(source.read(f'{coat}/{name}.svg'))
+                drawing = ET.fromstring(source.read(f'{source_coat(coat)}/{name}.svg'))
                 placement = drawing.find(SVG + 'image')
                 opened, *phases = [register_head(head, placement) for head in variants]
                 patches = []
@@ -61,16 +69,26 @@ def register(walk_archive, output=ASSETS):
                     if box is None or phase.getchannel('A').crop(box).getextrema() != (255, 255):
                         raise ValueError(f'Blink escaped the face in {coat}-{name}')
                     phase.putalpha(mask)
-                    boxes.append(box)
+                    if coat != 'sesame':
+                        boxes.append(box)
                     patches.append(phase)
                 poses[coat] = patches
-            box = (min(b[0] for b in boxes), min(b[1] for b in boxes),
-                   max(b[2] for b in boxes), max(b[3] for b in boxes))
-            offsets.append(box[:2])
+            if sesame_only:
+                x, y = offsets[row]
+                box = (x, y, x + tile_w, y + tile_h)
+            else:
+                box = (min(b[0] for b in boxes), min(b[1] for b in boxes),
+                       max(b[2] for b in boxes), max(b[3] for b in boxes))
+                offsets.append(box[:2])
             for coat, patches in poses.items():
+                for patch in patches:
+                    l, t, r, b = patch.getbbox()
+                    if l < box[0] or t < box[1] or r > box[2] or b > box[3]:
+                        raise ValueError(f'Blink exceeds registered placement in {coat}-{name}')
                 rows[coat].append([p.crop(box) for p in patches])
-    tile_w = max(row[0].width for row in rows['black'])
-    tile_h = max(row[0].height for row in rows['black'])
+    if not sesame_only:
+        tile_w = max(row[0].width for row in rows['black'])
+        tile_h = max(row[0].height for row in rows['black'])
     for coat, poses in rows.items():
         sheet = Image.new('RGBA', (len(OPENNESS) * tile_w, len(WALK_NAMES) * tile_h))
         for j, phases in enumerate(poses):
@@ -78,11 +96,14 @@ def register(walk_archive, output=ASSETS):
                 # Discard RGB beneath zero-alpha pixels so the atlas compresses well.
                 sheet.alpha_composite(patch, (i * tile_w, j * tile_h))
         sheet.save(output / f'{coat}-walk-blink.png', optimize=True)
-    (output / 'walk-blink-offsets.json').write_text(json.dumps(offsets, separators=(',', ':')) + '\n')
+    if not sesame_only:
+        (output / 'walk-blink-offsets.json').write_text(json.dumps(offsets, separators=(',', ':')) + '\n')
     print(f'{len(WALK_NAMES)} registered walking blink rows, {len(OPENNESS)} phases, {tile_w}×{tile_h} tiles')
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('walk_source', type=Path)
-    register(parser.parse_args().walk_source)
+    parser.add_argument('--sesame-only', action='store_true')
+    args = parser.parse_args()
+    register(args.walk_source, sesame_only=args.sesame_only)

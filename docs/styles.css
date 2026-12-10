@@ -17,6 +17,7 @@
   --status-attention: #a64c35;
   --beret: #2b2724;
   --gold: #d6963a;
+  --coat-ring: #a47921;
   --shadow-sm: 0 2px 8px rgba(45, 32, 18, 0.06);
   --shadow-md: 0 12px 32px rgba(45, 32, 18, 0.09);
   --shadow-lg: 0 24px 54px rgba(45, 32, 18, 0.14);
@@ -545,7 +546,7 @@ input:focus-visible,
 /* ---------- Coats & Scale Section ---------- */
 .coats-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 18px;
 }
 
@@ -569,8 +570,7 @@ input:focus-visible,
 }
 
 .coat-card.selected {
-  border-color: var(--terracotta);
-  box-shadow: 0 12px 30px rgba(200, 90, 46, 0.14);
+  border-color: var(--coat-ring);
 }
 
 .coat-preview {
@@ -586,8 +586,10 @@ input:focus-visible,
 }
 
 .coat-preview img {
-  max-height: 112px;
+  max-height: 100%;
+  max-width: 100%;
   width: auto;
+  height: auto;
   object-fit: contain;
   transition: transform 0.22s ease;
 }
@@ -608,16 +610,36 @@ input:focus-visible,
   font-size: 17px;
 }
 
-.coat-swatches {
-  display: inline-flex;
-  gap: 5px;
+[data-set-coat="black"]  { --coat-fur: #333333; --coat-edge: #303030; }
+[data-set-coat="golden"] { --coat-fur: #f3b546; --coat-edge: #ce972e; }
+[data-set-coat="sesame"] { --coat-fur: #a3907b; --coat-edge: #746354; }
+[data-set-coat="white"]  { --coat-fur: #ffffff; --coat-edge: #b9b0a4; }
+
+.coat-swatch {
+  display: grid;
+  place-items: center;
+  flex: none;
 }
 
-.coat-swatches i {
-  width: 12px;
-  height: 12px;
+.coat-swatch::before {
+  content: "";
+  width: 18px;
+  height: 18px;
+  box-sizing: border-box;
+  border: 1px solid var(--coat-edge);
   border-radius: 50%;
-  border: 1px solid rgba(0, 0, 0, 0.14);
+  background: var(--coat-fur);
+}
+
+.coat-swatch[aria-pressed="true"]::before,
+.coat-card[aria-pressed="true"] .coat-swatch::before {
+  outline: 2px solid var(--coat-ring);
+  outline-offset: 3px;
+}
+
+.coat-card .coat-swatch {
+  width: 28px;
+  height: 28px;
 }
 
 .coat-desc {
@@ -645,11 +667,12 @@ input:focus-visible,
   align-items: center;
   gap: 14px;
   flex: 1;
-  min-width: 240px;
+  min-width: min(240px, 100%);
 }
 
 .scale-control-group input[type="range"] {
   flex: 1;
+  min-width: 0;
   accent-color: var(--terracotta);
   cursor: pointer;
 }
@@ -933,34 +956,15 @@ input:focus-visible,
   color: #fffdf8;
 }
 
-.dock-coat {
-  display: grid;
-  place-items: center;
-  width: 32px;
+.dock-coat,
+.pm-coat-btn {
+  min-width: 32px;
   height: 32px;
-  flex: none;
   padding: 0;
   background: transparent;
   border: 0;
   border-radius: 50%;
 }
-
-.dock-coat::before {
-  content: "";
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  border: 1px solid #806c54;
-  background: linear-gradient(135deg, var(--coat-fur) 56%, var(--coat-markings) 56%);
-}
-
-.dock-coat.is-active::before {
-  box-shadow: 0 0 0 2px #fffdf6, 0 0 0 4px #764528;
-}
-
-.dock-coat[data-set-coat="black"] { --coat-fur: #302d2d; --coat-markings: #d7a268; }
-.dock-coat[data-set-coat="golden"] { --coat-fur: #c97a39; --coat-markings: #f4dfbb; }
-.dock-coat[data-set-coat="white"] { --coat-fur: #fffaf0; --coat-markings: #ddcbb1; }
 
 /* ---------- Live Floating Pet Overlay ---------- */
 #pet-layer {
@@ -1297,23 +1301,13 @@ input:focus-visible,
 
 .pm-coats {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 5px;
+  grid-template-columns: auto repeat(4, minmax(0, 1fr));
+  align-items: center;
+  gap: 4px;
 }
 
-.pm-coat-btn {
-  border: 1px solid var(--line);
-  background: var(--card-warm);
-  border-radius: 8px;
-  padding: 5px 4px;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.pm-coat-btn.is-active {
-  background: var(--beret);
-  color: #fff;
-  border-color: var(--beret);
+.pm-coats .pm-label {
+  margin: 0 6px 0 0;
 }
 
 .pm-slider {
@@ -1378,7 +1372,9 @@ input:focus-visible,
 
 /* ---------- Responsive ---------- */
 @media (max-width: 960px) {
-  .coats-grid,
+  .coats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .download-grid {
     grid-template-columns: 1fr;
   }
@@ -1415,6 +1411,10 @@ input:focus-visible,
 }
 
 @media (max-width: 480px) {
+  .coats-grid { gap: 10px; }
+  .coat-card { padding: 12px; gap: 8px; }
+  .coat-preview { height: 90px; padding: 4px; }
+  .coat-name { font-size: 15px; }
   .topbar-inner { gap: 8px; }
   .brand, .lang-toggle, .nav-cta { white-space: nowrap; }
   .brand { gap: 6px; }

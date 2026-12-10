@@ -13,7 +13,7 @@ from pathlib import Path
 
 LEGACY_MANUAL = ('wander', 'fetch', 'throw', 'solo', 'nap', 'card')
 LEGACY = LEGACY_MANUAL + ('solo_auto', 'nap_auto', 'card_hover')
-COATS = ('black', 'golden', 'white')
+COATS = ('black', 'golden', 'sesame', 'white')
 AUTO = ('solo_auto', 'nap_auto', 'card_hover', 'update_check_auto')
 SIZES = tuple(f'size_{n}' for n in range(100, 201))
 MANUAL = LEGACY_MANUAL + (

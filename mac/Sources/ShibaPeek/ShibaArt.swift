@@ -2,12 +2,15 @@ import AppKit
 import SwiftUI
 
 enum PetCoat: String, CaseIterable {
-    case black, golden, white
+    case black, golden, sesame, white
+
+    static var menuTitle: String { L10n.text("毛色", "Coat") }
 
     var title: String {
         switch self {
         case .black: return L10n.text("黑柴", "Black")
         case .golden: return L10n.text("赤柴", "Red")
+        case .sesame: return L10n.text("胡麻柴", "Sesame")
         case .white: return L10n.text("白柴", "White")
         }
     }
@@ -54,17 +57,17 @@ enum HeadPose: String, CaseIterable {
 
     static let headWidth = PetArtworkScale.headWidth
 
-    var size: CGSize {
-        let bitmap = HeadArtwork.sprite(for: self, coat: .black)
+    func size(for coat: PetCoat) -> CGSize {
+        let bitmap = HeadArtwork.sprite(for: self, coat: coat)
         let width = self == .full ? CGFloat(bitmap.pixelsWide) / 3 : Self.headWidth
         return CGSize(width: width, height: width * CGFloat(bitmap.pixelsHigh) / CGFloat(bitmap.pixelsWide))
     }
 
-    var exposedWidth: CGFloat {
+    func exposedWidth(for coat: PetCoat) -> CGFloat {
         switch self {
         case .rest: return 24
         case .hover: return 34.4
-        case .full: return size.width
+        case .full: return size(for: coat).width
         }
     }
 }
@@ -162,7 +165,7 @@ enum HeadArtwork {
 
 struct ShibaArt: View {
     var pose: HeadPose = .full
-    var coat: PetCoat = .black
+    var coat: PetCoat
     var tailFrame = 0
     var icon = false
     var blink: HoverBlink?

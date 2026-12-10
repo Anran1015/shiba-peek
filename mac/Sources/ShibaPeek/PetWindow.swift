@@ -314,7 +314,7 @@ final class PetWindow: NSPanel {
     }
 
     private func addAppearance(to menu: NSMenu) {
-        let coat = NSMenuItem()
+        let coat = NSMenuItem(title: PetCoat.menuTitle, action: nil, keyEquivalent: "")
         coat.view = PetCoatControl(model: model)
         menu.addItem(coat)
         let scale = NSMenuItem()

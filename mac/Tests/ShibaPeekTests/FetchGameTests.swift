@@ -284,16 +284,14 @@ struct FetchGameTests {
     let modes = try controls.modeControl()
     #expect(modes.button(for: .solo).title == PetMode.solo.title && modes.button(for: .nap).title == PetMode.nap.title)
     let coat = try #require(controls.items.compactMap { $0.view as? PetCoatControl }.first)
-    let segments = try #require(coat.subviews.compactMap { $0 as? NSSegmentedControl }.first)
     let scale = try #require(controls.items.compactMap { $0.view as? PetScaleControl }.first)
     _ = try await game.webView.evaluateJavaScript("""
       if(!playing)launch({x:home.x+((home.x<world.viewBox.baseVal.width/2)?240:-240),y:home.y-20});
       reviewHeld=true;playhead=playing==='solo'?solo.rolls[0].at+.2:labels.bite+.1;sample(playhead);
       window.savedTimeline=timeline;window.savedTime=playhead;shibaDesktop.update();
       """)
-    for (color, percent) in [(PetCoat.golden, 200.0), (.white, 100.0)] {
-      segments.selectedSegment = try #require(PetCoat.allCases.firstIndex(of: color))
-      #expect(segments.sendAction(segments.action, to: segments.target))
+    for (color, percent) in [(PetCoat.golden, 200.0), (.sesame, 150.0), (.white, 100.0)] {
+      try coat.swatch(for: color).performClick(nil)
       scale.slider.doubleValue = percent
       #expect(scale.slider.sendAction(scale.slider.action, to: scale.slider.target))
       let geometry = try await game.webView.evaluateJavaScript("""
@@ -325,7 +323,7 @@ struct FetchGameTests {
   @Test func desktopThrowUsesTheScreenAndReturnsToTheSamePet() async throws {
     _ = NSApplication.shared
     let model = PetModel(preferences: nil)
-    model.selectCoat(.golden)
+    model.selectCoat(.sesame)
     model.resize(to: 1.75)
     #expect(!model.taskStatusEnabled)
     let pet = PetWindow(model: model)
@@ -350,7 +348,7 @@ struct FetchGameTests {
     selected.performClick(nil)
     #expect(pet.fetchGame === game && game.ready)
     let coat = try await game.webView.evaluateJavaScript("selected") as? String
-    #expect(coat == "golden")
+    #expect(coat == "sesame")
     #expect(abs(game.artScale * 86 - HeadPose.headWidth * model.scale) < 0.001)
     let renderedHeadWidths =
       try await game.webView.evaluateJavaScript(

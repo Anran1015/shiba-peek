@@ -20,7 +20,7 @@ internal static class WanderArtworkChecks {
         int[][] rows;
         using(var file=File.OpenRead(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Heads","tail-twitch.json")))
             rows=(int[][])new DataContractJsonSerializer(typeof(int[][])).ReadObject(file);
-        foreach(string coat in new[]{"black","golden","white"}) {
+        foreach(string coat in new[]{"black","golden","sesame","white"}) {
             var baseArt=Activator.CreateInstance(app.GetType("ShibaPeek.Art",true),new object[]{coat});
             var art=Activator.CreateInstance(type,new object[]{baseArt,coat});
             var pose=Activator.CreateInstance(poseType,true);
@@ -61,6 +61,6 @@ internal static class WanderArtworkChecks {
             var a=Pixels((BitmapSource)action.Invoke(art,new object[]{pose,6}));var b=Pixels((BitmapSource)action.Invoke(art,new object[]{pose,11}));
             Check(!a.SequenceEqual(b),"Corner keeps registered tail motion");
         }
-        Console.WriteLine("PASS: three Windows coats, registered walking/climbing tail patches, ceiling-turn compositing.");
+        Console.WriteLine("PASS: four Windows coats, registered walking/climbing tail patches, ceiling-turn compositing.");
     }
 }

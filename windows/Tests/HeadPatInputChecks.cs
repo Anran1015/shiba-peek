@@ -54,7 +54,7 @@ internal static class HeadPatInputChecks {
             var dog=(Grid)Field(pet,"dog");
             var timer=(DispatcherTimer)Field(pet,"singleHeadTap");
             var image=(Image)Field(pet,"headPatVisual");
-            foreach(var coat in new[]{"black","golden","white"}) {
+            foreach(var coat in new[]{"black","golden","sesame","white"}) {
                 Set(pet,"coat",coat); Set(pet,"art",Activator.CreateInstance(app.GetType("ShibaPeek.Art"),new object[]{coat}));
                 foreach(bool left in new[]{false,true}) foreach(double zoom in new[]{1.25,2.50}) {
                     Set(pet,"left",left); Set(pet,"zoom",zoom); Call(pet,"AppearanceChanged"); pet.UpdateLayout();
@@ -89,7 +89,7 @@ internal static class HeadPatInputChecks {
             Call(pet,"BeginHeadPress",head,2);Require(!(bool)Call(pet,"FinishHeadPress",head),"Sleeping face keeps original wake behavior");
             Call(pet,"SelectMode",Enum.Parse(mode,"Edge"));Call(pet,"BeginHeadPress",head,2);
             Require(!(bool)Call(pet,"FinishHeadPress",head),"An edge-docked dog keeps its usual click");
-            Console.WriteLine("PASS: head-pat hit/click arbitration, cancellation, mirrored registration and 100/200% for all three coats");
+            Console.WriteLine("PASS: head-pat hit/click arbitration, cancellation, mirrored registration and 100/200% for all four coats");
         } finally { if (pet!=null) pet.Close(); Registry.CurrentUser.DeleteSubKeyTree(keyPath,false); }
     }
 }

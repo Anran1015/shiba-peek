@@ -65,6 +65,9 @@ def check_upgrade(db):
     usage.ingest(db, dict(old, counts={}, coat='white', size=180, revision=5))
     assert usage.dashboard_data(db)['appearance'] == [(day, 'mac', 'black', 120, 1)]
     assert usage.report(db, action='size_155')[1] == (day, 'mac', 1, 1, 1)
+    usage.ingest(db, dict(old, part=2, counts={'coat_sesame': 1}, coat='sesame', size=120, revision=1))
+    assert usage.dashboard_data(db)['appearance'] == [(day, 'mac', 'sesame', 120, 1)]
+    assert usage.report(db, action='coat_sesame')[1] == (day, 'mac', 1, 1, 1)
 
 
 def fixture(db, platforms, folder):

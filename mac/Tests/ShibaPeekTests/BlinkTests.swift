@@ -123,10 +123,11 @@ struct BlinkTests {
 
     @Test(arguments: PetCoat.allCases, HeadPose.allCases)
     func nativeArtworkDrawsDistinctClosingAndOpeningFrames(_ coat: PetCoat, _ pose: HeadPose) throws {
+        let size = pose.size(for: coat)
         var frames = Set<Data>()
         for phase in 0...5 {
             let renderer = ImageRenderer(content: ShibaArt(pose: pose, coat: coat).artwork(eyelidPhase: phase)
-                .frame(width: pose.size.width, height: pose.size.height))
+                .frame(width: size.width, height: size.height))
             renderer.scale = 3
             let bitmap = NSBitmapImageRep(cgImage: try #require(renderer.cgImage))
             frames.insert(try #require(bitmap.representation(using: .png, properties: [:])))

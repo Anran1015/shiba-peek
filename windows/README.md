@@ -2,7 +2,7 @@
 
 Extract the whole ZIP and open **ShibaPeek.exe**. Keep the included folders beside it. This unsigned build targets Windows 11 with .NET Framework 4.8. The desktop ball games use the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
 
-Right-click the Shiba or open its paw icon in the system tray. The six modes are arranged in three rows. The highlighted button shows the current mode. Choose a black and tan, red or white coat and adjust the size from 100% to 200%.
+Right-click the Shiba or open its paw icon in the system tray. The six modes are arranged in three rows. The highlighted button shows the current mode. The coat swatches show black and tan, red, Sesame, and white from left to right. A honey-colored ring marks your selection. Use the slider to adjust the size from 100% to 200%.
 
 Double-click the head or beret while your Shiba is lying awake to pat it. It closes its eyes, folds its ears, shakes its head, then wags its tail. With Windows animations turned off, it briefly closes its eyes.
 
@@ -25,7 +25,7 @@ To see approvals from an SSH Dev Box even when the desktop stream is unavailable
 
 完整解压 ZIP，保留随包文件夹，双击 **ShibaPeek.exe**。适用于 Windows 11 和 .NET Framework 4.8。玩球使用 Microsoft Edge WebView2 Runtime。此包未签名。
 
-右键柴犬或点系统托盘的爪印，可选黑柴、赤柴、白柴，大小可调至 100%–200%，玩球时也能当场调。选「找自由」会沿桌面、窗口和屏幕边缘漫游；选「趴下休息」即可停下。「一边儿去」会贴到较近的屏幕边缘。
+右键柴犬或点系统托盘的爪印，可选黑柴、赤柴、胡麻柴或白柴，蜜黄色外圈标出当前毛色。大小可调至 100%–200%，玩球时也能当场调。选「找自由」会沿桌面、窗口和屏幕边缘漫游；选「趴下休息」即可停下。「一边儿去」会贴到较近的屏幕边缘。
 
 柴柴醒着趴在桌面时，双击脑袋或贝雷帽就能拍拍它。它会闭眼压低耳朵，甩甩头，再摇尾巴。关掉 Windows 动画效果后，它会短暂闭眼。
 

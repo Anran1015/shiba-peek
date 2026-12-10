@@ -65,62 +65,61 @@
       </div>
     </section>
 
-    <!-- 2. Three Coats & Live Scale -->
+    <!-- 2. Coats & Live Scale -->
     <section id="coats" class="section">
       <div class="section-head">
         <div>
           <div class="eyebrow" data-i18n="coatsEyebrow">Coat & size</div>
           <h2 class="section-title" data-i18n="coatsTitle">Pick a coat for Shiba</h2>
           <p class="section-lead" data-i18n="coatsLead">
-            Switch coats or resize your companion at any time from the right-click menu. Click a swatch below to change the live Shiba on this page immediately.
+            Choose one of four coats to try it on the live Shiba. You can also change the coat and size in Shiba’s right-click menu.
           </p>
         </div>
       </div>
 
       <div class="coats-grid">
         <button class="coat-card selected" type="button" data-set-coat="black" data-ledge="coat-black" aria-pressed="true">
-          <div class="coat-preview">
-            <img src="assets/pet/black-full.webp" alt="Black and tan Shiba">
-          </div>
-          <div class="coat-meta">
+          <span class="coat-preview">
+            <img src="assets/pet/black-full.webp" width="330" height="189" alt="">
+          </span>
+          <span class="coat-meta">
             <span class="coat-name" data-i18n="coatBlackName">Black &amp; Tan</span>
-            <span class="coat-swatches" aria-hidden="true">
-              <i style="background:#2d2825"></i>
-              <i style="background:#d69a5c"></i>
-              <i style="background:#f4ece1"></i>
-            </span>
-          </div>
-          <p class="coat-desc" data-i18n="coatBlackDesc">A charcoal coat with warm tan eyebrows.</p>
+            <span class="coat-swatch" aria-hidden="true"></span>
+          </span>
+          <span class="coat-desc" data-i18n="coatBlackDesc">A charcoal coat with warm tan eyebrows.</span>
         </button>
 
         <button class="coat-card" type="button" data-set-coat="golden" data-ledge="coat-golden" aria-pressed="false">
-          <div class="coat-preview">
-            <img src="assets/pet/golden-full.webp" alt="Red Shiba">
-          </div>
-          <div class="coat-meta">
+          <span class="coat-preview">
+            <img src="assets/pet/golden-full.webp" width="330" height="189" alt="">
+          </span>
+          <span class="coat-meta">
             <span class="coat-name" data-i18n="coatGoldenName">Red Shiba</span>
-            <span class="coat-swatches" aria-hidden="true">
-              <i style="background:#cf7e3d"></i>
-              <i style="background:#f5e5cc"></i>
-              <i style="background:#3a312c"></i>
-            </span>
-          </div>
-          <p class="coat-desc" data-i18n="coatGoldenDesc">Toasted sesame-ginger fur with soft cream cheeks.</p>
+            <span class="coat-swatch" aria-hidden="true"></span>
+          </span>
+          <span class="coat-desc" data-i18n="coatGoldenDesc">Ginger fur with soft cream cheeks.</span>
+        </button>
+
+        <button class="coat-card" type="button" data-set-coat="sesame" data-ledge="coat-sesame" aria-pressed="false">
+          <span class="coat-preview">
+            <img src="assets/pet/sesame-full.webp" width="330" height="189" alt="">
+          </span>
+          <span class="coat-meta">
+            <span class="coat-name" data-i18n="coatSesameName">Sesame</span>
+            <span class="coat-swatch" aria-hidden="true"></span>
+          </span>
+          <span class="coat-desc" data-i18n="coatSesameDesc">Warm gray fur with cream cheeks and paws.</span>
         </button>
 
         <button class="coat-card" type="button" data-set-coat="white" data-ledge="coat-white" aria-pressed="false">
-          <div class="coat-preview">
-            <img src="assets/pet/white-full.webp" alt="Cream white Shiba">
-          </div>
-          <div class="coat-meta">
+          <span class="coat-preview">
+            <img src="assets/pet/white-full.webp" width="330" height="189" alt="">
+          </span>
+          <span class="coat-meta">
             <span class="coat-name" data-i18n="coatWhiteName">Cream White</span>
-            <span class="coat-swatches" aria-hidden="true">
-              <i style="background:#f7f2e8"></i>
-              <i style="background:#e2cfb5"></i>
-              <i style="background:#3b342f"></i>
-            </span>
-          </div>
-          <p class="coat-desc" data-i18n="coatWhiteDesc">An ivory coat with soft pink ears.</p>
+            <span class="coat-swatch" aria-hidden="true"></span>
+          </span>
+          <span class="coat-desc" data-i18n="coatWhiteDesc">An ivory coat with soft pink ears.</span>
         </button>
       </div>
 
@@ -131,7 +130,7 @@
         </div>
         <div class="scale-control-group">
           <span style="font-size:12px;color:var(--ink-muted)">S</span>
-          <input type="range" min="1.25" max="2.5" step="0.0125" value="1.5" data-scale-input aria-label="Pet size">
+          <input type="range" min="1.25" max="2.5" step="0.0125" value="1.5" data-scale-input data-i18n-aria="menuSize" aria-label="Size" aria-valuetext="120%">
           <span style="font-size:16px;color:var(--ink-muted)">L</span>
           <span class="scale-readout" data-scale-readout>120%</span>
         </div>
@@ -280,9 +279,10 @@ open "mac/.build/app/Shiba Peek.app"</pre>
 
   <!-- Floating Bottom Pet Dock (Discoverable Mirror of Right-Click Menu) -->
   <div class="pet-dock" role="toolbar" aria-label="Live Shiba controls">
-    <button class="dock-coat is-active" type="button" data-set-coat="black" title="Black & Tan" aria-label="Black and tan coat"></button>
-    <button class="dock-coat" type="button" data-set-coat="golden" title="Red Shiba" aria-label="Red coat"></button>
-    <button class="dock-coat" type="button" data-set-coat="white" title="Cream White" aria-label="White coat"></button>
+    <button class="dock-coat coat-swatch is-active" type="button" data-set-coat="black" data-i18n-aria="coatBlackName" aria-label="Black &amp; Tan" title="Black &amp; Tan" aria-pressed="true"></button>
+    <button class="dock-coat coat-swatch" type="button" data-set-coat="golden" data-i18n-aria="coatGoldenName" aria-label="Red Shiba" title="Red Shiba" aria-pressed="false"></button>
+    <button class="dock-coat coat-swatch" type="button" data-set-coat="sesame" data-i18n-aria="coatSesameName" aria-label="Sesame" title="Sesame" aria-pressed="false"></button>
+    <button class="dock-coat coat-swatch" type="button" data-set-coat="white" data-i18n-aria="coatWhiteName" aria-label="Cream White" title="Cream White" aria-pressed="false"></button>
     <span class="dock-sep" aria-hidden="true"></span>
     <button class="dock-btn" type="button" data-run-mode="edge" data-dock-mode="edge" data-i18n="dockEdge">Edge</button>
     <button class="dock-btn is-active" type="button" data-run-mode="rest" data-dock-mode="rest" data-i18n="dockRest">Rest</button>
@@ -337,13 +337,12 @@ open "mac/.build/app/Shiba Peek.app"</pre>
   <!-- Native-Style Right-Click Context Menu -->
   <div id="pet-menu" role="menu" aria-label="Shiba Peek Menu">
     <div class="pm-block">
-      <div class="pm-label">
-        <span data-i18n="menuCoat">Coat</span>
-      </div>
-      <div class="pm-coats">
-        <button class="pm-coat-btn is-active" type="button" data-set-coat="black" data-i18n="coatBlackName">Black &amp; Tan</button>
-        <button class="pm-coat-btn" type="button" data-set-coat="golden" data-i18n="coatGoldenName">Red Shiba</button>
-        <button class="pm-coat-btn" type="button" data-set-coat="white" data-i18n="coatWhiteName">Cream White</button>
+      <div class="pm-coats" role="group" aria-labelledby="pm-coat-label">
+        <span id="pm-coat-label" class="pm-label" data-i18n="menuCoat">Coat</span>
+        <button class="pm-coat-btn coat-swatch is-active" type="button" data-set-coat="black" data-i18n-aria="coatBlackName" aria-label="Black &amp; Tan" title="Black &amp; Tan" aria-pressed="true"></button>
+        <button class="pm-coat-btn coat-swatch" type="button" data-set-coat="golden" data-i18n-aria="coatGoldenName" aria-label="Red Shiba" title="Red Shiba" aria-pressed="false"></button>
+        <button class="pm-coat-btn coat-swatch" type="button" data-set-coat="sesame" data-i18n-aria="coatSesameName" aria-label="Sesame" title="Sesame" aria-pressed="false"></button>
+        <button class="pm-coat-btn coat-swatch" type="button" data-set-coat="white" data-i18n-aria="coatWhiteName" aria-label="Cream White" title="Cream White" aria-pressed="false"></button>
       </div>
     </div>
     <div class="pm-block">
@@ -351,7 +350,7 @@ open "mac/.build/app/Shiba Peek.app"</pre>
         <span data-i18n="menuSize">Size</span>
         <span data-scale-readout>120%</span>
       </div>
-      <input class="pm-slider" type="range" min="1.25" max="2.5" step="0.0125" value="1.5" data-scale-input aria-label="Pet size">
+      <input class="pm-slider" type="range" min="1.25" max="2.5" step="0.0125" value="1.5" data-scale-input data-i18n-aria="menuSize" aria-label="Size" aria-valuetext="120%">
     </div>
     <div class="pm-divider"></div>
     <button class="pm-item" type="button" data-run-mode="edge"><span data-i18n="menuEdge">Dock to edge</span><span class="pm-check" data-menu-check="edge">✓</span></button>

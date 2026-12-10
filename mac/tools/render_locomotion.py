@@ -1,6 +1,7 @@
-"""Render the three coats from current faces/masters and the original articulated pose sources.
+"""Render the coats from current faces/masters and the original articulated pose sources.
 
 python3 tools/render_locomotion.py round-brow-walk-assets.zip climb-072
+Add --sesame-only to reuse the shipped placements and write just the sesame PNGs.
 climb-072 contains crest/{coat}/000..104.svg and wall/{coat}/105..128.svg.
 Requires Pillow, PyMuPDF and Node Playwright with Chromium (or set CHROMIUM_EXECUTABLE).
 Run render_head_master.py first. Walk blink generation shares its macOS portrait renderer.
@@ -20,7 +21,8 @@ import zipfile
 from PIL import Image, ImageChops, ImageFilter
 from render_awake_tails import main as render_tails
 from render_wag import ASSETS, COAT_HEADS, ROOT, SVG
-from render_walk_blink import WALK_CROP, WALK_NAMES, register as render_blinks, register_head
+from render_walk_blink import WALK_CROP, WALK_NAMES, register as render_blinks, register_head, source_coat
+from sesame import PALETTE, recolor
 
 # The rig turns a clipped cheek towards this profile. Its nine cubic segments
 # correspond to the canonical frontal cheek's upper boundary.
@@ -114,19 +116,29 @@ def climb_path(climbs, coat, i):
     return climbs / ('crest' if i < 105 else 'wall') / coat / f'{i:03}.svg'
 
 
-def render_sources(walk, climbs, scratch):
+def render_sources(walk, climbs, scratch, coats):
     jobs = []
-    for coat, (drawing, _) in COAT_HEADS.items():
+    for coat in coats:
+        rig = source_coat(coat)
+        drawing, _ = COAT_HEADS[coat]
         canonical = ET.parse(ROOT / 'Artwork' / drawing).getroot()
-        original = ET.fromstring(walk.read(f'heads/{coat}.svg'))
+        original = ET.fromstring(walk.read(f'heads/{rig}.svg'))
         for name in WALK_NAMES:
-            svg = ET.fromstring(walk.read(f'{coat}/{name}.svg'))
+            svg = ET.fromstring(walk.read(f'{rig}/{name}.svg'))
             svg.remove(svg.find(SVG+'image'))  # The head sits above all articulated body layers.
+            if coat == 'sesame':
+                recolor(svg)
             key = f'{coat}-{name}'
             (scratch / f'{key}.svg').write_bytes(ET.tostring(svg))
             jobs.append((key, 480, 402))
         for i in range(129):
-            svg = ET.parse(climb_path(climbs, coat, i)).getroot()
+            svg = ET.parse(climb_path(climbs, rig, i)).getroot()
+            if coat == 'sesame':
+                recolor(svg)
+                # The climb rig paints the body outline and joint creases with SVG filters.
+                for flood in svg.iter(SVG + 'feFlood'):
+                    color = flood.get('flood-color')
+                    flood.set('flood-color', PALETTE['#b97e38' if color == '#986831' else color])
             registered_face(svg[-1], canonical, original)
             key = f'{coat}-climb-{i:03}'
             (scratch / f'{key}.svg').write_bytes(ET.tostring(svg))
@@ -135,19 +147,25 @@ def render_sources(walk, climbs, scratch):
     subprocess.run(['node', Path(__file__).with_name('rasterize_locomotion.cjs'), scratch], check=True)
 
 
-def walking(walk, scratch, out):
-    for coat, (_, master) in COAT_HEADS.items():
+def walking(walk, scratch, out, coats):
+    for coat in coats:
+        rig = source_coat(coat)
+        _, master = COAT_HEADS[coat]
         current = Image.open(ASSETS / master).convert('RGBA')
-        previous = Image.open(io.BytesIO(walk.read(f'heads/{coat}.png'))).convert('RGBA')
+        if coat != 'sesame':
+            previous = Image.open(io.BytesIO(walk.read(f'heads/{rig}.png'))).convert('RGBA')
         for name in WALK_NAMES:
             key = f'{coat}-{name}'
-            placement = ET.fromstring(walk.read(f'{coat}/{name}.svg')).find(SVG+'image')
+            placement = ET.fromstring(walk.read(f'{rig}/{name}.svg')).find(SVG+'image')
             new_head = register_head(current, placement)
-            old_head = register_head(previous, placement)
             body = Image.open(scratch / f'{key}.png').convert('RGBA').crop(WALK_CROP)
             body.alpha_composite(new_head)
+            if coat == 'sesame':
+                body.save(out / f'{key}.png')
+                continue
             # The archive has hand-finished ankle pixels in its PNGs. Replace only
             # the combined footprint of the old/new head (including its resampling fringe).
+            old_head = register_head(previous, placement)
             mask = ImageChops.lighter(old_head.getchannel('A'), new_head.getchannel('A'))
             mask = mask.point(lambda p: 255 if p else 0).filter(ImageFilter.MaxFilter(5))
             sprite = Image.open(io.BytesIO(walk.read(f'{coat}/{name}.png'))).convert('RGBA').crop(WALK_CROP)
@@ -159,9 +177,10 @@ def union(boxes):
     return min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes)
 
 
-def ledges(scratch, out):
+def ledges(scratch, out, coats):
     bounds = [[] for _ in range(129)]
-    for coat in COAT_HEADS:
+    sesame_boxes = []
+    for coat in coats:
         for first in range(0, 129, 24):
             atlas = Image.new('RGBA', (398 * 6, 322 * 4))
             for i in range(first, min(129, first + 24)):
@@ -170,25 +189,36 @@ def ledges(scratch, out):
                 box = tile.getbbox()
                 if not box or min(box[0], box[1], 397-box[2], 322-box[3]) < 5:
                     raise ValueError(f'Clipped ledge pose: {coat} frame {i}')
-                bounds[i].append(box)
+                if coat == 'sesame':
+                    sesame_boxes.append(box)
+                else:
+                    bounds[i].append(box)
                 atlas.paste(tile, (398 * (i % 6), 322 * ((i-first) // 6)))
             atlas.save(out / f'{coat}-ledge-{first // 24}.png')
-    boxes = [union(pose) for pose in bounds]
-    boxes[105:] = [union(boxes[105:])] * 24  # Stable wall anchor throughout the vertical stride.
-    records = [[x,y,r-x,b-y] for x,y,r,b in boxes]
-    (out / 'ledge-bounds.json').write_text(json.dumps(records, separators=(',', ':')))
+    if bounds[0]:
+        boxes = [union(pose) for pose in bounds]
+        boxes[105:] = [union(boxes[105:])] * 24  # Stable wall anchor throughout the vertical stride.
+        records = [[x,y,r-x,b-y] for x,y,r,b in boxes]
+        (out / 'ledge-bounds.json').write_text(json.dumps(records, separators=(',', ':')))
+    else:
+        records = json.loads((ASSETS / 'ledge-bounds.json').read_text())
+        boxes = [(x, y, x + w, y + h) for x, y, w, h in records]
+    for i, box in enumerate(sesame_boxes):
+        if union((box, boxes[i])) != boxes[i]:
+            raise ValueError(f'Sesame ledge {i} extends beyond registered bounds: {box}, {boxes[i]}')
 
 
-def main(walk_source, climbs, output):
+def main(walk_source, climbs, output, sesame_only=False):
+    coats = ('sesame',) if sesame_only else tuple(COAT_HEADS)
     with TemporaryDirectory() as temp, zipfile.ZipFile(walk_source) as walk:
         scratch = Path(temp)
         staged = scratch / 'heads'
         staged.mkdir()
-        render_sources(walk, climbs, scratch)
-        walking(walk, scratch, staged)
-        ledges(scratch, staged)
-        render_blinks(walk_source, staged)
-        render_tails(walk_source, climbs, staged)
+        render_sources(walk, climbs, scratch, coats)
+        walking(walk, scratch, staged, coats)
+        ledges(scratch, staged, coats)
+        render_blinks(walk_source, staged, sesame_only=sesame_only)
+        render_tails(walk_source, climbs, staged, sesame_only=sesame_only)
         output.mkdir(exist_ok=True, parents=True)
         for sprite in staged.iterdir():
             shutil.copyfile(sprite, output / sprite.name)
@@ -199,5 +229,6 @@ if __name__ == '__main__':
     parser.add_argument('walk_source', type=Path)
     parser.add_argument('climbs', type=Path)
     parser.add_argument('--output', type=Path, default=ASSETS)
+    parser.add_argument('--sesame-only', action='store_true')
     args = parser.parse_args()
-    main(args.walk_source, args.climbs, args.output)
+    main(args.walk_source, args.climbs, args.output, args.sesame_only)

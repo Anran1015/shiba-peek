@@ -47,8 +47,7 @@ struct UsageTelemetryTests {
         model.cancelHeadPat()
         let coatRow = PetCoatControl(model: model)
         for coat in [PetCoat.white, .white, .golden] {
-            coatRow.control.selectedSegment = try #require(PetCoat.allCases.firstIndex(of: coat))
-            coatRow.control.sendAction(coatRow.control.action, to: coatRow.control.target)
+            try coatRow.swatch(for: coat).performClick(nil)
         }
         // Live resize uses intermediate values. The control commits only the released value.
         model.resize(to: 1.65); model.resize(to: 1.875); model.commitSize()

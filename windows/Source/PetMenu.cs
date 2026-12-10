@@ -9,6 +9,7 @@ using System.Windows.Input;
 namespace ShibaPeek {
     internal sealed partial class PetWindow {
         enum PetMode { Edge, Rest, Wander, Fetch, Solo, Nap }
+        static readonly string[] CoatKeys = { "black", "golden", "sesame", "white" };
         const double ScaleAt100 = 1.25;
         bool manuallyHidden;
         int committedSize;
@@ -89,12 +90,13 @@ namespace ShibaPeek {
         static void SetMenuStyles(ContextMenu menu) {
             if (!menu.Resources.MergedDictionaries.Contains(menuStyles.Value))
                 menu.Resources.MergedDictionaries.Add(menuStyles.Value);
-            foreach (var key in new[]{"Honey", "Gold", "Ink", "FocusGold"}) menu.Resources.Remove(key);
+            foreach (var key in new[]{"Honey", "Gold", "Ink", "FocusGold", "CoatRingBrush"}) menu.Resources.Remove(key);
             if (SystemParameters.HighContrast) {
                 menu.Resources["Honey"] = SystemColors.HighlightBrush;
                 menu.Resources["Gold"] = SystemColors.ControlTextBrush;
                 menu.Resources["Ink"] = SystemColors.HighlightTextBrush;
                 menu.Resources["FocusGold"] = SystemColors.ControlTextBrush;
+                menu.Resources["CoatRingBrush"] = SystemColors.HighlightBrush;
             }
         }
 
@@ -165,7 +167,7 @@ namespace ShibaPeek {
             return new TextBlock { Text=title, Width=60, VerticalAlignment=VerticalAlignment.Center };
         }
 
-        static void AddChoiceRow<T>(StackPanel panel, string title, string id, T selected, T[] values,
+        static ListBox AddChoiceRow<T>(StackPanel panel, string title, string id, T selected, T[] values,
             Func<T,string> displayName, Func<T,string> fullName, Action<T> select) {
             var label = SettingLabel(title);
             var selector = new ListBox { Height=27, BorderThickness=new Thickness(1), Padding=new Thickness(0),
@@ -173,6 +175,7 @@ namespace ShibaPeek {
                 HorizontalContentAlignment=HorizontalAlignment.Stretch };
             AutomationProperties.SetAutomationId(selector,id);
             AutomationProperties.SetLabeledBy(selector,label);
+            KeyboardNavigation.SetTabNavigation(selector, KeyboardNavigationMode.Once);
             ScrollViewer.SetVerticalScrollBarVisibility(selector,ScrollBarVisibility.Disabled);
             ScrollViewer.SetHorizontalScrollBarVisibility(selector,ScrollBarVisibility.Disabled);
             var grid = new FrameworkElementFactory(typeof(UniformGrid));
@@ -198,22 +201,59 @@ namespace ShibaPeek {
             row.Children.Add(label);
             row.Children.Add(selector);
             panel.Children.Add(row);
+            return selector;
+        }
+
+        static string CoatName(string value) {
+            switch (value) {
+                case "black": return PetLanguage.Text("Black", "黑柴");
+                case "golden": return PetLanguage.Text("Red", "赤柴");
+                case "sesame": return PetLanguage.Text("Sesame", "胡麻柴");
+                case "white": return PetLanguage.Text("White", "白柴");
+                default: throw new ArgumentOutOfRangeException(nameof(value));
+            }
+        }
+
+        static void CoatKeyDown(object sender, KeyEventArgs e) {
+            if (Keyboard.Modifiers != ModifierKeys.None) return;
+            var selector = (ListBox)sender;
+            var focused = e.OriginalSource as ListBoxItem;
+            int index = focused == null ? selector.SelectedIndex : selector.Items.IndexOf(focused);
+            switch (e.Key) {
+                case Key.Left: index = Math.Max(0, index - 1); break;
+                case Key.Right: index = Math.Min(selector.Items.Count - 1, index + 1); break;
+                case Key.Home: index = 0; break;
+                case Key.End: index = selector.Items.Count - 1; break;
+                case Key.Enter: case Key.Space: break;
+                default: return;
+            }
+            e.Handled = true;
+            selector.SelectedIndex = index;
+            ((ListBoxItem)selector.SelectedItem).Focus();
         }
 
         void AddSelectors(ContextMenu menu) {
             var panel = new StackPanel { Width=MenuControlWidth };
-            AddChoiceRow(panel,PetLanguage.Text("Source", "任务来源"),"TaskSource",taskSource,
+            var sources = AddChoiceRow(panel,PetLanguage.Text("Source", "任务来源"),"TaskSource",taskSource,
                 new[]{TaskSource.Off,TaskSource.Codex,TaskSource.Copilot},
                 source=>source==TaskSource.Copilot ? "GHCP" : source.Title(),source=>source.Title(),SetTaskSource);
-            Func<string,string> coatName = value => value=="black" ? PetLanguage.Text("Black","黑柴")
-                : value=="golden" ? PetLanguage.Text("Red","赤柴") : PetLanguage.Text("White","白柴");
-            AddChoiceRow(panel,PetLanguage.Text("Coat","毛色"),"Coat",coat,new[]{"black","golden","white"},coatName,coatName,value=>{
+            var coats = AddChoiceRow(panel,PetLanguage.Text("Coat","毛色"),"Coat",coat,CoatKeys,CoatName,CoatName,value=>{
                 if (value==coat) return;
                 coat=value;
                 art=new Art(coat);
                 AppearanceChanged();
                 usage?.RecordCoat(coat);
             });
+            coats.ItemContainerStyle = (Style)menu.FindResource("CoatSwatch");
+            coats.BorderThickness = new Thickness(0);
+            coats.Background = SystemParameters.HighContrast ? SystemColors.WindowBrush : System.Windows.Media.Brushes.Transparent;
+            if (SystemParameters.HighContrast) {
+                foreach (ListBoxItem item in coats.Items) item.BorderBrush = SystemColors.WindowTextBrush;
+            }
+            coats.PreviewKeyDown += CoatKeyDown;
+            coats.SelectionChanged += (sender,e) => {
+                if (coats.SelectedItem == null && e.RemovedItems.Count > 0) coats.SelectedItem = e.RemovedItems[0];
+            };
             var label = SettingLabel(PetLanguage.Text("Size", "大小"));
             var percent = new TextBlock { Width=36, TextAlignment=TextAlignment.Right, VerticalAlignment=VerticalAlignment.Center };
             var slider = new Slider { Minimum = 100, Maximum = 200, Value = Math.Round(100 * zoom / ScaleAt100),
@@ -245,7 +285,16 @@ namespace ShibaPeek {
             sizeRow.Children.Add(percent);
             sizeRow.Children.Add(slider);
             panel.Children.Add(sizeRow);
-            menu.Items.Add(new MenuItem { Header = panel, StaysOpenOnClick = true });
+            var appearance = new MenuItem { Header = panel, StaysOpenOnClick = true };
+            AutomationProperties.SetName(appearance, PetLanguage.Text("Pet settings", "桌宠设置"));
+            KeyboardNavigation.SetTabNavigation(appearance, KeyboardNavigationMode.Continue);
+            appearance.PreviewKeyDown += (sender,e) => {
+                if (appearance.IsKeyboardFocused && (e.Key == Key.Enter || e.Key == Key.Space)) {
+                    ((ListBoxItem)(sources.SelectedItem ?? sources.Items[0])).Focus();
+                    e.Handled = true;
+                }
+            };
+            menu.Items.Add(appearance);
         }
 
         void AppearanceChanged() {

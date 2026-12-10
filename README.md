@@ -12,11 +12,11 @@ Release **v0.7.14** includes **Mac 0.7.14** and **Windows 0.1.10**. [Release not
 
 ## Pick your Shiba
 
-Choose **black and tan, red, or white**. Right-click your Shiba to switch coats or adjust its size. Move the pointer back and forth over a resting Shiba and it tilts its head to the right, holds for two seconds, then straightens up.
+Choose from four coats, **Black & Tan, Red Shiba, Sesame, and Cream White**. Sesame has warm gray fur and cream cheeks. Right-click your Shiba to pick a color swatch or adjust its size from 100% to 200%. Move the pointer back and forth over a resting Shiba and it tilts its head to the right, holds for two seconds, then straightens up.
 
 On Mac or Windows, double-click the head or beret while your Shiba is lying awake. It closes its eyes, folds its ears, shakes its head, then wags its tail. With reduced motion enabled, it briefly closes its eyes.
 
-![Black and tan, red, and white Shibas lying down](assets/readme/resting-coats.png)
+![Four Shibas lying down, from left to right in black and tan, red, sesame, and white](assets/readme/resting-coats.png)
 
 On Mac and Windows, menus follow your system language. Right-click the Shiba and open **Language / 语言** to choose **English**, **简体中文**, or the system language. Your choice is saved. To override it for one launch, quit the pet and start the executable with `--lang en` or `--lang zh`.
 

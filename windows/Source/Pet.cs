@@ -130,7 +130,8 @@ namespace ShibaPeek {
                 taskSource=TaskSources.Restore(k.GetValue("petTaskSource"), k.GetValue("showCodexTaskStatus"));
                 resumeWander=Equals(k.GetValue("wandering",0),1);
                 if(k.GetValue("wanderRight") is int) savedHeading=Equals(k.GetValue("wanderRight"),1);
-                coat=k.GetValue("coat","black") as string; if(coat!="white"&&coat!="golden")coat="black";
+                var savedCoat = k.GetValue("coat") as string;
+                if (CoatKeys.Contains(savedCoat)) coat = savedCoat;
                 zoom=Clamp(Convert.ToInt32(k.GetValue("percent",150))/100.0,1.25,2.50);left=Equals(k.GetValue("left",0),1);desktop=Equals(k.GetValue("desktop",0),1);
                 if(k.GetValue("x") is int) x=(int)k.GetValue("x");if(k.GetValue("y") is int)y=(int)k.GetValue("y");
             }

@@ -11,6 +11,8 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Input;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -60,7 +62,7 @@ internal static class NapSmoke {
         Check(from.X<first.X && first.X<next.X && next.X<target.X && target.X>0,"Gaze eases across the face and reaches the target immediately with reduced motion");
     }
 
-    static void CheckChoiceRows(Window window, string sourceLabel, string coatLabel) {
+    static void CheckChoiceRows(Window window, string sourceLabel, string coatLabel, string[] coatNames) {
         var menu = window.ContextMenu;
         menu.PlacementTarget = window;
         menu.IsOpen = true;
@@ -83,18 +85,74 @@ internal static class NapSmoke {
             Check(firstLabel.Text==sourceLabel && secondLabel.Text==coatLabel,"Source and coat labels match the language");
             Check(firstLabel.TranslatePoint(new Point(),menu).X==secondLabel.TranslatePoint(new Point(),menu).X,"Labels are left-aligned");
             Check(source.ActualWidth==coat.ActualWidth && source.ActualHeight==coat.ActualHeight && source.ActualWidth>0 && source.ActualHeight>0,"Tracks have equal visible dimensions");
-            var selectedSource = (ListBoxItem)source.SelectedItem;
-            var selectedCoat = (ListBoxItem)coat.SelectedItem;
-            var sourceFace = (FrameworkElement)VisualTreeHelper.GetChild(selectedSource,0);
-            var coatFace = (FrameworkElement)VisualTreeHelper.GetChild(selectedCoat,0);
-            Check(selectedSource.BorderThickness==selectedCoat.BorderThickness && selectedSource.Padding==selectedCoat.Padding &&
-                sourceFace.ActualHeight>0 && sourceFace.ActualHeight==coatFace.ActualHeight &&
-                sourceFace.TranslatePoint(new Point(),source).Y==coatFace.TranslatePoint(new Point(),coat).Y,"Selected segments fill the same vertical area");
-            foreach (var item in source.Items.Cast<ListBoxItem>().Concat(coat.Items.Cast<ListBoxItem>()))
-                Check(item.ActualWidth>0 && Math.Abs(item.ActualWidth-selectedSource.ActualWidth)<=1 && item.ActualHeight==selectedSource.ActualHeight,"All six segments have equal geometry within pixel rounding");
+            foreach (var selector in new[]{source,coat}) {
+                var selected=(ListBoxItem)selector.SelectedItem;
+                foreach (var item in selector.Items.Cast<ListBoxItem>())
+                    Check(item.ActualWidth>0 && Math.Abs(item.ActualWidth-selected.ActualWidth)<=1 && item.ActualHeight==selected.ActualHeight,"Equal hit targets in each row");
+            }
+            CheckCoatSwatches(coat, coatNames);
+            CheckCoatKeyboard(window, coat);
             var ghcp=source.Items.OfType<ListBoxItem>().Single(i=>i.Tag.ToString()=="Copilot");
             Check(Equals(ghcp.Content,"GHCP") && Equals(ghcp.ToolTip,"GitHub Copilot") && AutomationProperties.GetName(ghcp)=="GitHub Copilot","GHCP visible label with full accessible name");
         } finally { menu.IsOpen=false; }
+    }
+
+    static void CheckCoatSwatches(ListBox coats, string[] names) {
+        string[] keys = { "black", "golden", "sesame", "white" };
+        string[] fills = { "#FF333333", "#FFF3B546", "#FFA3907B", "#FFFFFFFF" };
+        var items = coats.Items.Cast<ListBoxItem>().ToArray();
+        var peers = UIElementAutomationPeer.CreatePeerForElement(coats).GetChildren();
+        Check(items.Select(item=>(string)item.Tag).SequenceEqual(keys) && peers.Count==items.Length,"Four coats in menu and UI Automation order");
+        for (int i=0; i<items.Length; i++) {
+            var item=items[i];
+            var dot=(System.Windows.Shapes.Ellipse)item.Template.FindName("Swatch",item);
+            var ring=(System.Windows.Shapes.Ellipse)item.Template.FindName("SelectionRing",item);
+            var choice=peers[i].GetPattern(PatternInterface.SelectionItem) as ISelectionItemProvider;
+            Check(peers[i].GetName()==names[i] && Equals(item.ToolTip,names[i]) && choice!=null && choice.IsSelected==item.IsSelected,
+                "Localized tooltip, accessible name and selection for "+keys[i]);
+            Check(((SolidColorBrush)dot.Fill).Color.ToString()==fills[i] && ring.Width-2*ring.StrokeThickness>dot.Width &&
+                ring.IsVisible==item.IsSelected,"Swatch fill and separated selection ring for "+keys[i]);
+            if (i==3 || SystemParameters.HighContrast) {
+                var edge=SystemParameters.HighContrast ? SystemColors.WindowTextColor.ToString() : "#FFB9B0A4";
+                Check(dot.StrokeThickness>0 && ((SolidColorBrush)dot.Stroke).Color.ToString()==edge,"Visible swatch outline for "+keys[i]);
+            }
+            var expectedRing=SystemParameters.HighContrast ? SystemColors.HighlightColor : Color.FromRgb(164,121,33);
+            Check(((SolidColorBrush)ring.Stroke).Color==expectedRing,"Selection ring follows the current contrast setting");
+        }
+    }
+
+    static void CheckCoatKeyboard(Window window, ListBox coats) {
+        var items=coats.Items.Cast<ListBoxItem>().ToArray();
+        coats.UnselectAll();
+        Check(coats.SelectedItem!=null && Equals(((ListBoxItem)coats.SelectedItem).Tag,Field(window,"coat")),"One swatch always indicates the active coat");
+        // Enter the appearance controls from the menu, then tab from the source to the swatches.
+        var appearance=window.ContextMenu.Items.OfType<MenuItem>().Single(row=>row.Header is StackPanel);
+        appearance.Focus();
+        PressKey(appearance,Key.Enter);
+        var source=(ListBoxItem)Appearance<ListBox>(window,"TaskSource").SelectedItem;
+        Check(source.IsKeyboardFocused && source.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next)) && coats.IsKeyboardFocusWithin,
+            "Keyboard reaches the coat row from the menu");
+        Action<Key,int> choose=(key,index)=>{
+            PressKey((UIElement)Keyboard.FocusedElement,key);
+            Check(items[index].IsKeyboardFocused && items[index].IsSelected && Equals(Field(window,"coat"),items[index].Tag),"Focused and applied coat after "+key);
+        };
+        choose(Key.End,3);
+        choose(Key.Left,2);
+        choose(Key.Home,0);
+        choose(Key.Right,1);
+        choose(Key.Right,2);
+        choose(Key.Space,2);
+        choose(Key.Enter,2);
+        var focus=(UIElement)items[2].Template.FindName("KeyboardFocus",items[2]);
+        var selectedRing=(UIElement)items[2].Template.FindName("SelectionRing",items[2]);
+        Check(items[2].IsKeyboardFocused && focus.IsVisible && selectedRing.IsVisible && Equals(Field(window,"coat"),"sesame"),
+            "Keyboard selection applies Sesame and displays both the focus cue and the selected ring");
+    }
+
+    static void PressKey(UIElement target, Key key) {
+        var press=new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(target),Environment.TickCount,key){RoutedEvent=Keyboard.PreviewKeyDownEvent};
+        target.RaiseEvent(press);
+        Check(press.Handled,"Handled appearance key "+key);
     }
 
     static void ChooseSource(Window window, string id) {
@@ -105,12 +163,12 @@ internal static class NapSmoke {
         } finally { menu.IsOpen=false; }
     }
 
-    static void ChooseCoat(Window window, string title) {
+    static void ChooseCoat(Window window, string key) {
         var menu=window.ContextMenu;
         menu.PlacementTarget=window;menu.IsOpen=true;
         try {
             var coats=Appearance<ListBox>(window,"Coat");
-            coats.SelectedItem=coats.Items.OfType<ListBoxItem>().Single(i=>Equals(i.Content,title));
+            coats.SelectedItem=coats.Items.OfType<ListBoxItem>().Single(i=>Equals(i.Tag,key));
         } finally { menu.IsOpen=false; }
     }
 
@@ -351,29 +409,30 @@ internal static class NapSmoke {
         string prefs=@"Software\ShibaPeek\Tests\"+Guid.NewGuid().ToString("N");
         Func<Window> newPet=()=>(Window)Activator.CreateInstance(app.GetType("ShibaPeek.PetWindow"),
             Instance,null,new object[]{prefs},null);
-        using (var key=Registry.CurrentUser.CreateSubKey(prefs)) key.SetValue("petLanguage","zh");
+        using (var key=Registry.CurrentUser.CreateSubKey(prefs)) {
+            key.SetValue("petLanguage","zh");
+            key.SetValue("coat","unknown-coat");
+        }
         var window = newPet();
         try {
+            Check(Equals(Field(window,"coat"),"black"),"Unknown saved coats fall back to black");
             window.Show();
             Click(window,"English");
             var languageMenu=(MenuItem)window.ContextMenu.Items[window.ContextMenu.Items.Count-1];
             Check(Equals(languageMenu.Header,"Language / 语言") && languageMenu.Items.OfType<MenuItem>().Single(i=>i.IsChecked).Header.Equals("English"),"Language selector switches immediately");
-            CheckChoiceRows(window,"Source","Coat");
-            var coats=Appearance<ListBox>(window,"Coat");
-            Check(coats.Items.OfType<ListBoxItem>().Select(i=>(string)i.Content).SequenceEqual(new[]{"Black","Red","White"}),"English coat choices");
+            CheckChoiceRows(window,"Source","Coat",new[]{"Black","Red","Sesame","White"});
             Check(Modes(window.ContextMenu).Any(i=>i.Tag.ToString()=="Edge" && Equals(i.Content,"Dock to edge")),"English mode titles keep their stable tags");
             var localizedPet=newPet();
-            try { Check(Modes(localizedPet.ContextMenu).Any(i=>Equals(i.Content,"Dock to edge")),"A new window restores English"); }
+            try { Check(Modes(localizedPet.ContextMenu).Any(i=>Equals(i.Content,"Dock to edge")) &&
+                      Equals(((ListBoxItem)Appearance<ListBox>(localizedPet,"Coat").SelectedItem).Tag,"sesame"),"A new window restores English and the selected Sesame coat"); }
             finally { localizedPet.Close(); }
             Click(window,"Use System Language");
             using (var key=Registry.CurrentUser.OpenSubKey(prefs)) Check(key.GetValue("petLanguage")==null,"Restores system language preference");
             Click(window,"简体中文");
-            CheckChoiceRows(window,"任务来源","毛色");
+            CheckChoiceRows(window,"任务来源","毛色",new[]{"黑柴","赤柴","胡麻柴","白柴"});
             var poll=(DispatcherTimer)Field(window,"poll");
             Check(!poll.IsEnabled && Field(window,"taskSource").ToString()=="Off" && !(bool)Field(window,"polling"),"New installation is a standalone pet");
             Call(window,"OpenCard");Check(Field(window,"card")==null,"Standalone pet does not open Codex tasks");
-            var coatOptions=Appearance<ListBox>(window,"Coat");
-            Check(coatOptions.Items.OfType<ListBoxItem>().Select(i=>(string)i.Content).SequenceEqual(new[]{"黑柴","赤柴","白柴"}),"Three coat choices");
             var slider=Appearance<Slider>(window);
             Check(slider.Minimum==100 && slider.Maximum==200 && slider.Value==120,"Displayed scale range and default");
             slider.Value=200;Check((double)Field(window,"zoom")==2.5,"200% keeps the supported physical maximum");
@@ -383,13 +442,17 @@ internal static class NapSmoke {
             Check(!window.IsVisible,"Hide pet from the shared menu");
             Call(window,"OpenTrayMenu");
             try {
-                Check(window.ContextMenu.IsOpen && Appearance<ListBox>(window,"Coat").Items.Count==3,"Tray opens the shared appearance menu while hidden");
+                Check(window.ContextMenu.IsOpen && Appearance<ListBox>(window,"Coat").Items.Count==4,"Tray opens the four coat choices while hidden");
                 window.ContextMenu.Items.OfType<MenuItem>().Single(i=>Equals(i.Header,"显示桌宠")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             } finally { window.ContextMenu.IsOpen=false; }
             Check(window.IsVisible,"Show pet from the tray");
+            ChooseCoat(window,"golden");
             Click(window,"找自由");
             var roaming=window.GetType().GetProperty("RoamingActive",Instance);
-            Check((bool)roaming.GetValue(window),"Wandering starts from the shared menu");
+            var oldArtwork=Field(window,"wanderArt");
+            ChooseCoat(window,"sesame");
+            Check((bool)roaming.GetValue(window) && !ReferenceEquals(oldArtwork,Field(window,"wanderArt")) &&
+                  Equals(Field(Field(window,"wanderArt"),"coat"),"sesame"),"Switching to Sesame refreshes the artwork while wandering");
             CheckWalkingBlink(window);
             Call(window,"DragWandering",window.Left+18,window.Top+5);
             Call(window,"FinishWanderingDrag");
@@ -406,7 +469,7 @@ internal static class NapSmoke {
             Console.WriteLine("Checking native single and double clicks with task cards...");
             HeadPatPointerChecks.VerifyTaskCardClicks(window);
             var sign = (TextBlock)Field(window, "sign");
-            foreach (var left in new[] {false,true}) foreach (var coat in new[] {"黑柴","赤柴","白柴"}) {
+            foreach (var left in new[] {false,true}) foreach (var coat in new[] {"black","golden","sesame","white"}) {
                 Click(window,"趴下休息");
                 var workArea = SystemParameters.WorkArea;
                 window.Left = left ? workArea.Left + 20 : workArea.Right - window.Width - 20;
@@ -425,7 +488,7 @@ internal static class NapSmoke {
                 Check(Frame(window)>0 && sign.Text=="✓", "Completion badge outranks concurrent running work during nap");
                 WaitFor(window, () => Frame(window)==8, "Eyes did not close");
                 var image = (CroppedBitmap)((Image)Field(window,"fur")).Source;
-                string prefix = coat=="黑柴" ? "" : coat=="白柴" ? "white-" : "golden-";
+                string prefix = coat=="black" ? "" : coat+"-";
                 string sheet = prefix + (left ? "full-nap-left.png" : "full-nap.png");
                 Check(ReferenceEquals(image.Source, Call(Field(window,"art"), "Load", Path.GetFileNameWithoutExtension(sheet))), "Sleep sprite " + sheet);
                 Check(image.SourceRect==new Int32Rect(990,189,330,189), "Last closed-eye frame");

@@ -48,3 +48,11 @@ extension NSMenu {
         try #require(items.compactMap { $0.view as? PetModeControl }.first)
     }
 }
+
+@MainActor
+extension PetCoatControl {
+    func swatch(for coat: PetCoat) throws -> NSButton {
+        let buttons = try #require(accessibilityChildren() as? [NSButton])
+        return try #require(buttons.first { $0.accessibilityLabel() == coat.title })
+    }
+}

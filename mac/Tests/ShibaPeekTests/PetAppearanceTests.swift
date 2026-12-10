@@ -32,19 +32,21 @@ struct PetAppearanceTests {
         }
         host.layoutSubtreeIfNeeded()
         func x(_ control: NSView) -> CGFloat { control.convert(control.bounds, to: host).minX }
-        #expect(x(source.control) == x(coat.control) && x(coat.control) == x(scale.slider))
-        #expect(coat.control.frame.size == source.control.frame.size)
-        func segments(of control: NSSegmentedControl) throws -> [NSAccessibilityProtocol] {
-            try #require(control.cell?.accessibilityChildren() as? [NSAccessibilityProtocol])
+        let buttons = try #require(coat.accessibilityChildren() as? [NSButton])
+        #expect(PetCoat.allCases.map(\.rawValue) == ["black", "golden", "sesame", "white"])
+        #expect(buttons.map { $0.accessibilityLabel() } == PetCoat.allCases.map(\.title))
+        #expect(coat.accessibilityRole() == .radioGroup)
+        #expect(buttons.allSatisfy { $0.accessibilityRole() == .radioButton && $0.toolTip == $0.accessibilityLabel() })
+        let first = try #require(buttons.first), last = try #require(buttons.last)
+        #expect(x(source.control) == x(first) && x(first) == x(scale.slider))
+        #expect(first.frame.width >= 24 && first.frame.height >= 24)
+        for (left, right) in zip(buttons, buttons.dropFirst()) {
+            #expect(left.frame.maxX == right.frame.minX && left.frame.size == right.frame.size)
         }
-        let sourceSegments = try segments(of: source.control), coatSegments = try segments(of: coat.control)
-        #expect(sourceSegments.count == 3 && coatSegments.count == 3)
+        let sourceSegments = try #require(source.control.cell?.accessibilityChildren() as? [NSAccessibilityProtocol])
+        #expect(sourceSegments.count == 3)
         let rects = sourceSegments.map { $0.accessibilityFrame() }
-        for (frame, other) in zip(rects, coatSegments.map({ $0.accessibilityFrame() })) {
-            #expect(frame.width > 0 && frame.height > 0)
-            #expect(frame.minX == other.minX && frame.size == other.size)
-            #expect(abs(frame.width - rects[0].width) <= 1)
-        }
+        #expect(rects.allSatisfy { $0.height > 0 && $0.width > 0 && abs($0.width - rects[0].width) <= 1 })
         #expect(sourceSegments.last?.accessibilityLabel() == "GitHub Copilot")
         #expect(sourceSegments.last?.accessibilityHelp() == "GitHub Copilot")
         let captions = [source, coat, scale].compactMap { $0.subviews.compactMap { $0 as? NSTextField }.first }
@@ -52,9 +54,66 @@ struct PetAppearanceTests {
         #expect(captions.allSatisfy { $0.fittingSize.width <= $0.frame.width + 1 })
         let captionLeft = captions.map { $0.convert($0.bounds, to: host).minX }
         #expect(Set(captionLeft).count == 1 && x(source.control) > captionLeft[0])
-        let choiceRight = coat.control.convert(coat.control.bounds, to: host).maxX
+        let choiceRight = last.convert(last.bounds, to: host).maxX
         #expect(abs(choiceRight - (host.bounds.maxX - menuColumn(in: coat).minX)) < 1)
+    }
 
+    @Test func swatchesDrawTheCoatColorWithAGapAndRingAroundTheSelection() throws {
+        _ = NSApplication.shared
+        let model = PetModel(preferences: nil)
+        let row = PetCoatControl(model: model)
+        let window = NSWindow(contentRect: row.bounds, styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = row
+        row.layoutSubtreeIfNeeded()
+        func render(_ button: NSButton) throws -> NSBitmapImageRep {
+            let context = try #require(CGContext(data: nil, width: Int(button.bounds.width * 4),
+                height: Int(button.bounds.height * 4), bitsPerComponent: 8, bytesPerRow: 0,
+                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.scaleBy(x: 4, y: 4)
+            button.displayIgnoringOpacity(button.bounds, in: NSGraphicsContext(cgContext: context, flipped: false))
+            return NSBitmapImageRep(cgImage: try #require(context.makeImage()))
+        }
+        for (coat, rgb) in [(PetCoat.black, 0x333333), (.golden, 0xF3B546), (.sesame, 0xA3907B), (.white, 0xFFFFFF)] {
+            let button = try row.swatch(for: coat)
+            let image = try render(button)
+            var center = [Int](repeating: 0, count: 4)
+            image.getPixel(&center, atX: image.pixelsWide / 2, y: image.pixelsHigh / 2)
+            #expect(center == [rgb >> 16, (rgb >> 8) & 255, rgb & 255, 255])
+        }
+        let sesame = try row.swatch(for: .sesame)
+        func alpha(_ image: NSBitmapImageRep, offset: CGFloat) throws -> CGFloat {
+            let x = Int((sesame.bounds.midX + offset) * CGFloat(image.pixelsWide) / sesame.bounds.width)
+            return try #require(image.colorAt(x: x, y: image.pixelsHigh / 2)).alphaComponent
+        }
+        #expect(try alpha(render(sesame), offset: 10.25) < 0.1)
+        // The menu bar retains its row while the context menu can change the model.
+        model.selectCoat(.sesame)
+        row.refresh()
+        let selected = try render(sesame)
+        #expect(try alpha(selected, offset: 8.5) < 0.1)
+        #expect(try alpha(selected, offset: 10.25) > 0.6)
+        #expect(try row.swatch(for: .black).state == .off)
+    }
+
+    @Test func keyboardSelectsCoatsInSwatchOrder() throws {
+        let model = PetModel(preferences: nil)
+        let row = PetCoatControl(model: model)
+        let window = NSWindow(contentRect: row.bounds, styleMask: .titled, backing: .buffered, defer: false)
+        window.contentView = row
+        let red = try row.swatch(for: .golden), sesame = try row.swatch(for: .sesame)
+        #expect(window.makeFirstResponder(red))
+        func press(_ characters: String, keyCode: UInt16) throws {
+            let event = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                timestamp: 0, windowNumber: window.windowNumber, context: nil, characters: characters,
+                charactersIgnoringModifiers: characters, isARepeat: false, keyCode: keyCode))
+            window.firstResponder?.keyDown(with: event)
+        }
+        try press(" ", keyCode: 49)
+        #expect(model.coat == .golden)
+        try press("\u{F703}", keyCode: 124)
+        #expect(window.firstResponder === sesame && model.coat == .sesame && sesame.state == .on)
+        try press("\u{F702}", keyCode: 123)
+        #expect(window.firstResponder === red && model.coat == .golden && sesame.state == .off)
     }
 
     @Test func languageMenuChangesNativeControlsAndCanRestoreSystemLanguage() throws {
@@ -62,7 +121,7 @@ struct PetAppearanceTests {
         defer { AppLanguage.select(saved) }
         let model = PetModel(preferences: nil)
         model.selectTaskSource(.copilot)
-        model.selectCoat(.golden)
+        model.selectCoat(.sesame)
         let pet = PetWindow(model: model)
         defer { pet.close() }
         func choices(in menu: NSMenu) throws -> NSMenu {
@@ -81,22 +140,24 @@ struct PetAppearanceTests {
             #expect(selected.count == 1 && selected.first?.representedObject as? LanguagePreference == preference)
             return refreshed
         }
-        for (language, off, red, wander) in [(LanguagePreference.english, "Off", "Red", "Wandering"),
-                                              (.chinese, "关闭", "赤柴", "找自由")] {
+        for (language, off, names, wander) in [(LanguagePreference.english, "Off", ["Black", "Red", "Sesame", "White"], "Wandering"),
+                                                (.chinese, "关闭", ["黑柴", "赤柴", "胡麻柴", "白柴"], "找自由")] {
             let menu = try choose(language)
             let source = try #require(menu.items.first?.view as? PetTaskSourceControl)
             let coat = try #require(menu.items.compactMap { $0.view as? PetCoatControl }.first)
             #expect(source.control.label(forSegment: 0) == off && source.control.selectedSegment == 2)
             #expect(source.control.label(forSegment: 2) == "GHCP" && source.control.toolTip(forSegment: 2) == "GitHub Copilot")
             #expect(model.taskSource.title == "GitHub Copilot")
-            #expect(coat.control.label(forSegment: coat.control.selectedSegment) == red)
+            let buttons = try #require(coat.accessibilityChildren() as? [NSButton])
+            #expect(buttons.map(\.toolTip) == names && buttons.map { $0.accessibilityLabel() } == names)
+            #expect(buttons.filter { $0.state == .on }.map(\.title) == [names[2]])
             #expect(try menu.modeControl().button(for: .wander).title == wander)
         }
         _ = try choose(.system)
-        #expect(model.coat == .golden && model.taskSource == .copilot)
+        #expect(model.coat == .sesame && model.taskSource == .copilot)
     }
 
-    @Test(arguments: [PetModel.Edge.left, .right], [PetCoat.white, .golden])
+    @Test(arguments: [PetModel.Edge.left, .right], [PetCoat.white, .golden, .sesame])
     func petMenuChangesCoatAndSizeInPlace(_ edge: PetModel.Edge, _ selected: PetCoat) throws {
         _ = NSApplication.shared
         let suite = "ShibaAppearance-" + UUID().uuidString
@@ -122,16 +183,17 @@ struct PetAppearanceTests {
         let menu = window.makePetMenu()
         menu.update()
         #expect(menu.items.first?.title == TaskSource.menuTitle)
+        #expect(menu.items[1].title == PetCoat.menuTitle)
         #expect(menu.items[1].view is PetCoatControl && menu.items[2].view is PetScaleControl)
         let coatView = try #require(menu.items.compactMap { $0.view as? PetCoatControl }.first)
-        let switcher = try #require(coatView.subviews.compactMap { $0 as? NSSegmentedControl }.first)
-        let coats = Array(PetCoat.allCases)
-        #expect(switcher.segmentCount == 3 && switcher.selectedSegment == coats.firstIndex(of: .black))
-        switcher.selectedSegment = try #require(coats.firstIndex(of: selected))
-        #expect(switcher.sendAction(switcher.action, to: switcher.target))
+        #expect(try coatView.swatch(for: .black).state == .on)
+        let swatch = try coatView.swatch(for: selected)
+        #expect(swatch.accessibilityPerformPress())
         #expect(model.coat == selected)
+        #expect(prefs.string(forKey: "petCoat") == selected.rawValue)
+        #expect(swatch.accessibilityValue() as? Int == 1)
         let rebuilt = try #require(window.makePetMenu().items.compactMap { $0.view as? PetCoatControl }.first)
-        #expect(rebuilt.subviews.compactMap { $0 as? NSSegmentedControl }.first?.selectedSegment == coats.firstIndex(of: selected))
+        #expect(try rebuilt.swatch(for: selected).state == .on)
         let sizeItem = try #require(menu.items.first { $0.view is PetScaleControl })
         let slider = try #require((sizeItem.view as? PetScaleControl)?.slider)
         #expect(sizeItem.isEnabled && slider.isContinuous)
@@ -165,8 +227,7 @@ struct PetAppearanceTests {
         }
         let restored = PetModel(preferences: prefs)
         #expect(restored.coat == selected && restored.scale == 1.75 && restored.presentation == .desktop)
-        switcher.selectedSegment = try #require(coats.firstIndex(of: .black))
-        #expect(switcher.sendAction(switcher.action, to: switcher.target))
+        try coatView.swatch(for: .black).performClick(nil)
         #expect(PetModel(preferences: prefs).coat == .black)
         #expect(model.presentation == .tasks && model.scale == 1.75)
     }

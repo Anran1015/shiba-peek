@@ -12,7 +12,7 @@ import xml.etree.ElementTree as ET
 from PIL import Image
 from render_blink import CLOSED_LIDS
 from render_head_master import render_portrait
-from render_wag import ASSETS, COAT_HEADS, RESAMPLE, ROOT, SVG, asset_prefix, smooth
+from render_wag import ASSETS, COAT_HEADS, RESAMPLE, ROOT, SVG, DogDrawing, FPS, frame_size, asset_prefix, smooth
 
 # Sprite order is indexed by the shipping motion clock (including its reduced-motion pose).
 EXPRESSIONS = ((0, 0), (0, 1), (0, 3), (1, 4), (1, 5), (2, 6), (3, 6), (4, 6), (5, 6),
@@ -247,6 +247,27 @@ def sheet(frames, columns):
     return output.getvalue()
 
 
+# Two damped flicks from the shared head-pat clock. The wag rig adds its own tip delay.
+PAT_TAIL_KEYS = ((0, 0), (.073, 7.8), (.164, -6.1), (.214, 0), (.280, 5.2), (.357, -3.4), (.423, 0))
+
+
+def pat_tail_angle(seconds):
+    if seconds <= 0 or seconds >= PAT_TAIL_KEYS[-1][0]:
+        return 0
+    for (start, a), (end, b) in zip(PAT_TAIL_KEYS, PAT_TAIL_KEYS[1:]):
+        if seconds <= end:
+            return a + (b - a) * smooth((seconds - start) / (end - start))
+
+
+def tail_frames(coat):
+    dog = DogDrawing(coat)
+    rate = 50
+    count = ceil((PAT_TAIL_KEYS[-1][0] + .072) * rate) + 1
+    for i in range(count):
+        frame = dog.frame(FPS * i / rate, tail_angle=pat_tail_angle)
+        yield frame.resize(frame_size(), RESAMPLE).crop((188, 10, 306, 120))
+
+
 def sync_windows_sheets():
     # WPF can open PNGs without installing an optional WebP codec.
     folder = ROOT.parent / 'windows' / 'Heads'
@@ -268,6 +289,7 @@ def main():
         source = ET.parse(ROOT/'Artwork'/drawing).getroot()
         outputs[f'head-pat-{coat}-expression.webp'] = sheet(expression_frames(source, coat), 6)
         outputs[f'head-pat-{coat}-shake.webp'] = sheet(shake_frames(source, coat), 7)
+        outputs[f'head-pat-{coat}-tail.webp'] = sheet(tail_frames(coat), 9)
     # Stage beside each consumer so a renderer can never read a half-written WebP.
     for folder in (ASSETS, ROOT.parent/'docs/assets/pet/pat'):
         with TemporaryDirectory(dir=folder, prefix='head-pat-stage-') as stage:

@@ -117,11 +117,11 @@ internal static class GameSmoke {
             var coats=selectors.Single(item=>System.Windows.Automation.AutomationProperties.GetAutomationId(item)=="Coat");
             var sources=selectors.Single(item=>System.Windows.Automation.AutomationProperties.GetAutomationId(item)=="TaskSource");
             Check(sources.Items.OfType<ListBoxItem>().Any(item=>Equals(item.Content,"GHCP") && Equals(item.ToolTip,"GitHub Copilot")),"Game menu uses abbreviated provider control");
-            coats.SelectedItem=coats.Items.OfType<ListBoxItem>().Single(b=>Equals(b.Content,"White"));
+            coats.SelectedItem=coats.Items.OfType<ListBoxItem>().Single(b=>Equals(b.Tag,"sesame"));
             var size=elements.OfType<Slider>().Single();Check(size.Minimum==100 && size.Maximum==200,"wrong slider range");
             size.Value=175;
             await Task.Delay(100);
-            Check(await JS(game,"selected==='white' && Math.abs(Math.abs(world.getScreenCTM().a)-44.8*2.1875/86)<.002 && playing==='solo'")=="true","live game skin or scale not applied");
+            Check(await JS(game,"selected==='sesame' && Math.abs(Math.abs(world.getScreenCTM().a)-44.8*2.1875/86)<.002 && playing==='solo'")=="true","live Sesame coat or scale not applied");
             var chinese = menu.Items.OfType<MenuItem>().Single(i=>Equals(i.Header,"Language / 语言")).Items.OfType<MenuItem>().Single(i=>Equals(i.Tag,"zh"));
             chinese.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent,chinese));
         }finally{pet.ContextMenu.IsOpen=false;}
@@ -148,12 +148,12 @@ internal static class GameSmoke {
             SetCursorPos(from.X+dx,from.Y-35);await Task.Delay(120);
         }finally{mouse_event(4,0,0,0,UIntPtr.Zero);}
         await Wait(()=>!ball.IsVisible,"throw did not hide the ball hit target");
-        Check(await JS(game,"playing==='fetch' && Math.hypot(shibaDesktop.toScreen(throwStart).x-pickScreen.x,shibaDesktop.toScreen(throwStart).y-pickScreen.y)<2")=="true","throw did not start at the picked ball");
+        Check(await JS(game,"selected==='sesame' && playing==='fetch' && Math.hypot(shibaDesktop.toScreen(throwStart).x-pickScreen.x,shibaDesktop.toScreen(throwStart).y-pickScreen.y)<2")=="true","fetch keeps Sesame and starts at the picked ball");
         Check(await JS(game,"(()=>{playhead=labels.bite+.15;sample(playhead);return len(ballPosition(playhead),mouthAt(root,shownPose,movement,playhead))<.1})()")=="true","carried ball lost mouth registration");
         Click(pet,"趴下休息");Check(Field(pet,"game")==null && pet.IsVisible,"failed to leave fetch");
         foreach(int rounds in new[]{1,2}){
             game=await Started(pet,"自己玩球");
-            Check(await JS(game,"solo.roundsRemaining===1||solo.roundsRemaining===2")=="true","random duration out of range");
+            Check(await JS(game,"selected==='sesame' && (solo.roundsRemaining===1||solo.roundsRemaining===2)")=="true","new game opens in Sesame with one or two rounds");
             await JS(game,"solo.roundsRemaining="+rounds+";setTimeout(()=>{playhead=timeline.duration();shibaDesktop.tick()},0);true");
             await Task.Delay(100);
             if(rounds==2){Check(await JS(game,"playing==='solo' && solo.roundsRemaining===1")=="true","second pass lost");await JS(game,"setTimeout(()=>{playhead=timeline.duration();shibaDesktop.tick()},0);true");}
@@ -184,7 +184,7 @@ internal static class GameSmoke {
             }
             Check(totals["wander"]==1 && totals["nap"]==1 && totals["solo"]==3 && totals["throw"]==1,
                 "Each completed native action must be counted once despite repeated selections and game frames");
-            Check(totals["language_en"]==1 && totals["language_zh"]==1 && totals["coat_white"]==1 && totals["size_175"]==1,
+            Check(totals["language_en"]==1 && totals["language_zh"]==1 && totals["coat_sesame"]==1 && totals["size_175"]==1,
                 "Changing the game menu language and appearance is recorded once per selection");
             code=0;
         }catch(Exception ex){Console.Error.WriteLine(ex);}finally{if(pet!=null)pet.Close();if(backdrop!=null)backdrop.Close();File.Delete(store);Registry.CurrentUser.DeleteSubKeyTree(prefs,false);app.Shutdown(code);}};

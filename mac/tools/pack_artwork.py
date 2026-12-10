@@ -64,7 +64,7 @@ def lzms(data):
 
 def pack(source, dest, windows, *, compress=True):
     dest.mkdir(parents=True, exist_ok=True)
-    omit = {'master.png', 'white-master.png', 'golden-master.png'}
+    omit = {'master.png', 'white-master.png', 'golden-master.png', 'sesame-master.png'}
     if windows:
         omit.add('icon-master.png')  # The EXE already embeds its icon.
     suffix = '.lzms' if windows else '.lzma'
