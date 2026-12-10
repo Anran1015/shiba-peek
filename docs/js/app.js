@@ -90,8 +90,8 @@
     const top = Math.min(Math.max(10, y), window.innerHeight - mh - 10);
     menuEl.style.left = `${left}px`;
     menuEl.style.top = `${top}px`;
-    menuEl.querySelector('button').focus({preventScroll:true});
     syncUI();
+    menuEl.querySelector('.pm-coat-btn[aria-pressed="true"]').focus({preventScroll:true});
   }
 
   function closePetMenu() {

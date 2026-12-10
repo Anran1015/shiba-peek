@@ -1421,6 +1421,11 @@ input:focus-visible,
   .version-pill { display: none; }
 }
 
+@media (pointer: coarse) {
+  #pet-menu { width: 264px; }
+  .pm-coat-btn { min-height: 44px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .edge-hint-tag { animation: none; }

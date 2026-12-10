@@ -12,7 +12,7 @@ Release **v0.7.14** includes **Mac 0.7.14** and **Windows 0.1.10**. [Release not
 
 ## Pick your Shiba
 
-Choose from four coats, **Black & Tan, Red Shiba, Sesame, and Cream White**. Sesame has warm gray fur and cream cheeks. Right-click your Shiba to pick a color swatch or adjust its size from 100% to 200%. Move the pointer back and forth over a resting Shiba and it tilts its head to the right, holds for two seconds, then straightens up.
+Choose **Black**, **Red**, **Sesame**, or **White**. Sesame has warm gray fur and cream cheeks. Right-click your Shiba to pick a color swatch or adjust its size from 100% to 200%. Move the pointer back and forth over a resting Shiba and it tilts its head to the right, holds for two seconds, then straightens up.
 
 On Mac or Windows, double-click the head or beret while your Shiba is lying awake. It closes its eyes, folds its ears, shakes its head, then wags its tail. With reduced motion enabled, it briefly closes its eyes.
 
@@ -23,6 +23,8 @@ On Mac and Windows, menus follow your system language. Right-click the Shiba and
 ## Play with the ball
 
 **Fetch · Mac, Windows and browser.** Drag the ball from beside the Shiba’s front paws and release to throw. Its head follows your aim. It follows at a brisk walk, picks it up, turns and carries it back to its paws. On either desktop, choose **接球** to play right on your desktop.
+
+[![Black, red, sesame, and white Shibas turning with the ball in their mouths. Open the animation.](assets/readme/carrying-coats.png)](assets/readme/carrying-turn.gif)
 
 **Solo play · Mac, Windows and browser.** Choose **自己玩球** in the desktop pet’s right-click menu or in the browser playground. The Shiba taps the ball with a front paw, circles around it and taps it back. After one or two rounds it lies down again. To join in, grab the rolling ball, drag and release in the same gesture to switch to fetch.
 

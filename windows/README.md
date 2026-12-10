@@ -2,7 +2,7 @@
 
 Extract the whole ZIP and open **ShibaPeek.exe**. Keep the included folders beside it. This unsigned build targets Windows 11 with .NET Framework 4.8. The desktop ball games use the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
 
-Right-click the Shiba or open its paw icon in the system tray. The six modes are arranged in three rows. The highlighted button shows the current mode. The coat swatches show black and tan, red, Sesame, and white from left to right. A honey-colored ring marks your selection. Use the slider to adjust the size from 100% to 200%.
+Right-click the Shiba or open its paw icon in the system tray. The six modes are arranged in three rows. The highlighted button shows the current mode. The coat swatches are **Black**, **Red**, **Sesame**, and **White** from left to right. A honey-colored ring marks your selection. Use the slider to adjust the size from 100% to 200%.
 
 Double-click the head or beret while your Shiba is lying awake to pat it. It closes its eyes, folds its ears, shakes its head, then wags its tail. With Windows animations turned off, it briefly closes its eyes.
 

@@ -289,9 +289,9 @@ namespace ShibaPeek {
             AutomationProperties.SetName(appearance, PetLanguage.Text("Pet settings", "桌宠设置"));
             KeyboardNavigation.SetTabNavigation(appearance, KeyboardNavigationMode.Continue);
             appearance.PreviewKeyDown += (sender,e) => {
-                if (appearance.IsKeyboardFocused && (e.Key == Key.Enter || e.Key == Key.Space)) {
-                    ((ListBoxItem)(sources.SelectedItem ?? sources.Items[0])).Focus();
+                if (ReferenceEquals(e.OriginalSource, appearance) && (e.Key == Key.Enter || e.Key == Key.Space)) {
                     e.Handled = true;
+                    ((ListBoxItem)(sources.SelectedItem ?? sources.Items[0])).Focus();
                 }
             };
             menu.Items.Add(appearance);

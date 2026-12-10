@@ -139,7 +139,7 @@ window.SHIBA_I18N = {
 
     coatsEyebrow: '毛色与大小',
     coatsTitle: '给柴柴挑个毛色',
-    coatsLead: '点一下卡片，就能给页面上的柴柴换上四种毛色中的一种。右键点柴柴也能换毛色、调大小。',
+    coatsLead: '从四种毛色中选一种，看看柴柴换毛色的样子。也可以右键点柴柴，换毛色或调大小。',
     coatBlackName: '黑柴',
     coatBlackDesc: '炭黑色的毛，配上一对暖棕色的豆豆眉。',
     coatGoldenName: '赤柴',

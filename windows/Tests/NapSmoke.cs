@@ -64,10 +64,12 @@ internal static class NapSmoke {
 
     static void CheckChoiceRows(Window window, string sourceLabel, string coatLabel, string[] coatNames) {
         var menu = window.ContextMenu;
+        // The pet normally shows without activating. These checks drive the keyboard in its popup.
+        window.Activate();
         menu.PlacementTarget = window;
         menu.IsOpen = true;
         try {
-            window.Dispatcher.Invoke(new Action(()=>{}), DispatcherPriority.Loaded);
+            window.Dispatcher.Invoke(new Action(()=>{}), DispatcherPriority.ApplicationIdle);
             menu.UpdateLayout();
             var source = Appearance<ListBox>(window,"TaskSource");
             var coat = Appearance<ListBox>(window,"Coat");
@@ -152,7 +154,7 @@ internal static class NapSmoke {
     static void PressKey(UIElement target, Key key) {
         var press=new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(target),Environment.TickCount,key){RoutedEvent=Keyboard.PreviewKeyDownEvent};
         target.RaiseEvent(press);
-        Check(press.Handled,"Handled appearance key "+key);
+        Check(press.Handled,"Unhandled "+key+" on "+target.GetType().Name+" (keyboard focus: "+Keyboard.FocusedElement+")");
     }
 
     static void ChooseSource(Window window, string id) {
