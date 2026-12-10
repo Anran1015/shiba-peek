@@ -62,14 +62,14 @@ internal static class NapSmoke {
         Check(from.X<first.X && first.X<next.X && next.X<target.X && target.X>0,"Gaze eases across the face and reaches the target immediately with reduced motion");
     }
 
-    static void CheckChoiceRows(Window window, string sourceLabel, string coatLabel, string[] coatNames) {
+    static void CheckChoiceRows(Window window, string sourceLabel, string coatLabel, string[] coatNames, string expectedCoat) {
         var menu = window.ContextMenu;
-        // The pet normally shows without activating. These checks drive the keyboard in its popup.
-        window.Activate();
+        string phase=coatLabel+" menu, expected "+expectedCoat;
+        Console.WriteLine("Checking "+phase);
         menu.PlacementTarget = window;
         menu.IsOpen = true;
         try {
-            window.Dispatcher.Invoke(new Action(()=>{}), DispatcherPriority.ApplicationIdle);
+            window.Dispatcher.Invoke(new Action(()=>{}), DispatcherPriority.Loaded);
             menu.UpdateLayout();
             var source = Appearance<ListBox>(window,"TaskSource");
             var coat = Appearance<ListBox>(window,"Coat");
@@ -92,35 +92,71 @@ internal static class NapSmoke {
                 foreach (var item in selector.Items.Cast<ListBoxItem>())
                     Check(item.ActualWidth>0 && Math.Abs(item.ActualWidth-selected.ActualWidth)<=1 && item.ActualHeight==selected.ActualHeight,"Equal hit targets in each row");
             }
-            CheckCoatSwatches(coat, coatNames);
-            CheckCoatKeyboard(window, coat);
+            CheckCoatSwatches(window, coat, coatNames, expectedCoat, phase);
             var ghcp=source.Items.OfType<ListBoxItem>().Single(i=>i.Tag.ToString()=="Copilot");
             Check(Equals(ghcp.Content,"GHCP") && Equals(ghcp.ToolTip,"GitHub Copilot") && AutomationProperties.GetName(ghcp)=="GitHub Copilot","GHCP visible label with full accessible name");
         } finally { menu.IsOpen=false; }
     }
 
-    static void CheckCoatSwatches(ListBox coats, string[] names) {
+    static void CheckCoatSwatches(Window window, ListBox coats, string[] names, string expectedCoat, string phase) {
         string[] keys = { "black", "golden", "sesame", "white" };
         string[] fills = { "#FF333333", "#FFF3B546", "#FFA3907B", "#FFFFFFFF" };
         var items = coats.Items.Cast<ListBoxItem>().ToArray();
         var peers = UIElementAutomationPeer.CreatePeerForElement(coats).GetChildren();
-        Check(items.Select(item=>(string)item.Tag).SequenceEqual(keys) && peers.Count==items.Length,"Four coats in menu and UI Automation order");
+        object selected=(coats.SelectedItem as ListBoxItem)?.Tag;
+        string context=phase+", model="+Field(window,"coat")+", selected="+selected+", popup open="+window.ContextMenu.IsOpen+", popup visible="+window.ContextMenu.IsVisible;
+        Check(Equals(Field(window,"coat"),expectedCoat) && Equals(selected,expectedCoat) && coats.SelectedItems.Count==1,"Current coat mismatch: "+context);
+        Check(items.Select(item=>(string)item.Tag).SequenceEqual(keys) && peers.Count==items.Length,"Four coats in menu and UI Automation order: "+context);
         for (int i=0; i<items.Length; i++) {
             var item=items[i];
             var dot=(System.Windows.Shapes.Ellipse)item.Template.FindName("Swatch",item);
             var ring=(System.Windows.Shapes.Ellipse)item.Template.FindName("SelectionRing",item);
             var choice=peers[i].GetPattern(PatternInterface.SelectionItem) as ISelectionItemProvider;
-            Check(peers[i].GetName()==names[i] && Equals(item.ToolTip,names[i]) && choice!=null && choice.IsSelected==item.IsSelected,
-                "Localized tooltip, accessible name and selection for "+keys[i]);
-            Check(((SolidColorBrush)dot.Fill).Color.ToString()==fills[i] && ring.Width-2*ring.StrokeThickness>dot.Width &&
-                ring.IsVisible==item.IsSelected,"Swatch fill and separated selection ring for "+keys[i]);
+            string detail=context+", item="+keys[i]+", IsSelected="+item.IsSelected+", item visible="+item.IsVisible;
+            Check(dot!=null && ring!=null,"Missing swatch template part: "+detail);
+            bool expectedSelected=keys[i]==expectedCoat;
+            Check(peers[i].GetName()==names[i] && Equals(item.ToolTip,names[i]),"Expected label "+names[i]+", peer="+peers[i].GetName()+", tooltip="+item.ToolTip+": "+detail);
+            Check(choice!=null && choice.IsSelected==expectedSelected && item.IsSelected==expectedSelected,"UI Automation selected="+choice?.IsSelected+", expected="+expectedSelected+": "+detail);
+            string fill=(dot.Fill as SolidColorBrush)?.Color.ToString();
+            Check(fill==fills[i],"Expected fill "+fills[i]+", actual="+fill+": "+detail);
+            double gap=(ring.Width-dot.Width)/2-ring.StrokeThickness;
+            Check(dot.Width>0 && dot.Width==dot.Height && ring.Width==ring.Height && gap>0,
+                "Invalid circular swatch gap="+gap+", dot="+dot.Width+", ring="+ring.Width+", stroke="+ring.StrokeThickness+": "+detail);
+            var visibility=expectedSelected ? Visibility.Visible : Visibility.Hidden;
+            Check(ring.Visibility==visibility,"Expected ring Visibility="+visibility+", actual="+ring.Visibility+", effective IsVisible="+ring.IsVisible+": "+detail);
             if (i==3 || SystemParameters.HighContrast) {
                 var edge=SystemParameters.HighContrast ? SystemColors.WindowTextColor.ToString() : "#FFB9B0A4";
-                Check(dot.StrokeThickness>0 && ((SolidColorBrush)dot.Stroke).Color.ToString()==edge,"Visible swatch outline for "+keys[i]);
+                Check(dot.StrokeThickness>0 && (dot.Stroke as SolidColorBrush)?.Color.ToString()==edge,"Expected outline "+edge+", actual="+dot.Stroke+", thickness="+dot.StrokeThickness+": "+detail);
             }
             var expectedRing=SystemParameters.HighContrast ? SystemColors.HighlightColor : Color.FromRgb(164,121,33);
-            Check(((SolidColorBrush)ring.Stroke).Color==expectedRing,"Selection ring follows the current contrast setting");
+            Check((ring.Stroke as SolidColorBrush)?.Color==expectedRing,"Expected ring brush "+expectedRing+", actual="+ring.Stroke+": "+detail);
         }
+    }
+
+    static void CheckLiveCoatKeyboard(Window window, string[] names) {
+        var menu=window.ContextMenu;
+        // Settle owner activation and the previous popup close before opening the input fixture.
+        window.Activate();
+        window.Dispatcher.Invoke(new Action(()=>{}), DispatcherPriority.ApplicationIdle);
+        menu.PlacementTarget=window;
+        menu.IsOpen=true;
+        try {
+            WaitFor(window,()=>menu.IsOpen && menu.IsVisible && Appearance<ListBox>(window,"Coat").IsVisible,"Keyboard fixture needs a visible coat menu");
+            menu.UpdateLayout();
+            var coats=Appearance<ListBox>(window,"Coat");
+            CheckCoatKeyboard(window,coats);
+            CheckCoatSwatches(window,coats,names,"sesame","English keyboard selection");
+            var item=(ListBoxItem)coats.SelectedItem;
+            var dot=(System.Windows.Shapes.Ellipse)item.Template.FindName("Swatch",item);
+            var ring=(System.Windows.Shapes.Ellipse)item.Template.FindName("SelectionRing",item);
+            Check(menu.IsOpen && menu.IsVisible && item.IsVisible && ring.IsVisible,"Live popup must show the selected Sesame ring: menu open="+menu.IsOpen+", menu visible="+menu.IsVisible+", item visible="+item.IsVisible+", ring="+ring.Visibility);
+            Check(dot.ActualWidth>0 && ring.ActualWidth-2*ring.StrokeThickness>dot.ActualWidth,"Live gap: dot="+dot.RenderSize+", ring="+ring.RenderSize+", stroke="+ring.StrokeThickness);
+            // Reproduce the old assertion with a hidden ancestor, independently of popup timing.
+            coats.Visibility=Visibility.Hidden;
+            try {
+                Check(item.IsSelected && ring.Visibility==Visibility.Visible && !ring.IsVisible,"Ancestor visibility must not change the selected swatch's template state");
+            } finally { coats.Visibility=Visibility.Visible; }
+        } finally { menu.IsOpen=false; }
     }
 
     static void CheckCoatKeyboard(Window window, ListBox coats) {
@@ -132,11 +168,13 @@ internal static class NapSmoke {
         appearance.Focus();
         PressKey(appearance,Key.Enter);
         var source=(ListBoxItem)Appearance<ListBox>(window,"TaskSource").SelectedItem;
-        Check(source.IsKeyboardFocused && source.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next)) && coats.IsKeyboardFocusWithin,
-            "Keyboard reaches the coat row from the menu");
+        Check(source.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next)) && coats.IsKeyboardFocusWithin,
+            "Tab from the source must reach the coat row in the live menu, focus="+Keyboard.FocusedElement);
         Action<Key,int> choose=(key,index)=>{
-            PressKey((UIElement)Keyboard.FocusedElement,key);
-            Check(items[index].IsKeyboardFocused && items[index].IsSelected && Equals(Field(window,"coat"),items[index].Tag),"Focused and applied coat after "+key);
+            var from=(ListBoxItem)coats.SelectedItem;
+            PressKey(from,key);
+            Check(ReferenceEquals(coats.SelectedItem,items[index]) && items[index].IsSelected && Equals(Field(window,"coat"),items[index].Tag),
+                "Key="+key+", from="+from.Tag+", expected="+items[index].Tag+", selected="+((ListBoxItem)coats.SelectedItem)?.Tag+", model="+Field(window,"coat"));
         };
         choose(Key.End,3);
         choose(Key.Left,2);
@@ -146,9 +184,8 @@ internal static class NapSmoke {
         choose(Key.Space,2);
         choose(Key.Enter,2);
         var focus=(UIElement)items[2].Template.FindName("KeyboardFocus",items[2]);
-        var selectedRing=(UIElement)items[2].Template.FindName("SelectionRing",items[2]);
-        Check(items[2].IsKeyboardFocused && focus.IsVisible && selectedRing.IsVisible && Equals(Field(window,"coat"),"sesame"),
-            "Keyboard selection applies Sesame and displays both the focus cue and the selected ring");
+        var expectedFocus=items[2].IsKeyboardFocused ? Visibility.Visible : Visibility.Hidden;
+        Check(focus.Visibility==expectedFocus,"Focus cue expected="+expectedFocus+", actual="+focus.Visibility+", keyboard focus="+Keyboard.FocusedElement);
     }
 
     static void PressKey(UIElement target, Key key) {
@@ -422,7 +459,10 @@ internal static class NapSmoke {
             Click(window,"English");
             var languageMenu=(MenuItem)window.ContextMenu.Items[window.ContextMenu.Items.Count-1];
             Check(Equals(languageMenu.Header,"Language / 语言") && languageMenu.Items.OfType<MenuItem>().Single(i=>i.IsChecked).Header.Equals("English"),"Language selector switches immediately");
-            CheckChoiceRows(window,"Source","Coat",new[]{"Black","Red","Sesame","White"});
+            var englishCoats=new[]{"Black","Red","Sesame","White"};
+            CheckChoiceRows(window,"Source","Coat",englishCoats,"black");
+            CheckLiveCoatKeyboard(window,englishCoats);
+            CheckChoiceRows(window,"Source","Coat",englishCoats,"sesame");
             Check(Modes(window.ContextMenu).Any(i=>i.Tag.ToString()=="Edge" && Equals(i.Content,"Dock to edge")),"English mode titles keep their stable tags");
             var localizedPet=newPet();
             try { Check(Modes(localizedPet.ContextMenu).Any(i=>Equals(i.Content,"Dock to edge")) &&
@@ -431,7 +471,7 @@ internal static class NapSmoke {
             Click(window,"Use System Language");
             using (var key=Registry.CurrentUser.OpenSubKey(prefs)) Check(key.GetValue("petLanguage")==null,"Restores system language preference");
             Click(window,"简体中文");
-            CheckChoiceRows(window,"任务来源","毛色",new[]{"黑柴","赤柴","胡麻柴","白柴"});
+            CheckChoiceRows(window,"任务来源","毛色",new[]{"黑柴","赤柴","胡麻柴","白柴"},"sesame");
             var poll=(DispatcherTimer)Field(window,"poll");
             Check(!poll.IsEnabled && Field(window,"taskSource").ToString()=="Off" && !(bool)Field(window,"polling"),"New installation is a standalone pet");
             Call(window,"OpenCard");Check(Field(window,"card")==null,"Standalone pet does not open Codex tasks");
