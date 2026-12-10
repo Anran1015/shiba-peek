@@ -19,7 +19,6 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 from PIL import Image, ImageChops, ImageFilter
-from render_awake_tails import main as render_tails
 from render_wag import ASSETS, COAT_HEADS, ROOT, SVG
 from render_walk_blink import WALK_CROP, WALK_NAMES, register as render_blinks, register_head, source_coat
 from sesame import PALETTE, recolor
@@ -116,35 +115,43 @@ def climb_path(climbs, coat, i):
     return climbs / ('crest' if i < 105 else 'wall') / coat / f'{i:03}.svg'
 
 
+def pose_sources(walk, climbs, coat):
+    rig = source_coat(coat)
+    drawing, _ = COAT_HEADS[coat]
+    canonical = ET.parse(ROOT / 'Artwork' / drawing).getroot()
+    original = ET.fromstring(walk.read(f'heads/{rig}.svg'))
+    for name in WALK_NAMES:
+        svg = ET.fromstring(walk.read(f'{rig}/{name}.svg'))
+        svg.remove(svg.find(SVG+'image'))  # The head sits above all articulated body layers.
+        if coat == 'sesame':
+            recolor(svg)
+        key = f'{coat}-{name}'
+        yield key, svg, (480, 402)
+    for i in range(129):
+        svg = ET.parse(climb_path(climbs, rig, i)).getroot()
+        if coat == 'sesame':
+            recolor(svg)
+            # The climb rig paints the body outline and joint creases with SVG filters.
+            for flood in svg.iter(SVG + 'feFlood'):
+                color = flood.get('flood-color')
+                flood.set('flood-color', PALETTE['#b97e38' if color == '#986831' else color])
+        registered_face(svg[-1], canonical, original)
+        key = f'{coat}-climb-{i:03}'
+        yield key, svg, (794, 644)
+
+
+def rasterize(scratch, jobs):
+    (scratch / 'jobs.json').write_text(json.dumps(jobs))
+    subprocess.run(['node', Path(__file__).with_name('rasterize_locomotion.cjs'), scratch], check=True)
+
+
 def render_sources(walk, climbs, scratch, coats):
     jobs = []
     for coat in coats:
-        rig = source_coat(coat)
-        drawing, _ = COAT_HEADS[coat]
-        canonical = ET.parse(ROOT / 'Artwork' / drawing).getroot()
-        original = ET.fromstring(walk.read(f'heads/{rig}.svg'))
-        for name in WALK_NAMES:
-            svg = ET.fromstring(walk.read(f'{rig}/{name}.svg'))
-            svg.remove(svg.find(SVG+'image'))  # The head sits above all articulated body layers.
-            if coat == 'sesame':
-                recolor(svg)
-            key = f'{coat}-{name}'
+        for key, svg, size in pose_sources(walk, climbs, coat):
             (scratch / f'{key}.svg').write_bytes(ET.tostring(svg))
-            jobs.append((key, 480, 402))
-        for i in range(129):
-            svg = ET.parse(climb_path(climbs, rig, i)).getroot()
-            if coat == 'sesame':
-                recolor(svg)
-                # The climb rig paints the body outline and joint creases with SVG filters.
-                for flood in svg.iter(SVG + 'feFlood'):
-                    color = flood.get('flood-color')
-                    flood.set('flood-color', PALETTE['#b97e38' if color == '#986831' else color])
-            registered_face(svg[-1], canonical, original)
-            key = f'{coat}-climb-{i:03}'
-            (scratch / f'{key}.svg').write_bytes(ET.tostring(svg))
-            jobs.append((key, 794, 644))
-    (scratch / 'jobs.json').write_text(json.dumps(jobs))
-    subprocess.run(['node', Path(__file__).with_name('rasterize_locomotion.cjs'), scratch], check=True)
+            jobs.append((key, *size))
+    rasterize(scratch, jobs)
 
 
 def walking(walk, scratch, out, coats):
@@ -209,6 +216,8 @@ def ledges(scratch, out, coats):
 
 
 def main(walk_source, climbs, output, sesame_only=False):
+    from render_awake_tails import main as render_tails
+
     coats = ('sesame',) if sesame_only else tuple(COAT_HEADS)
     with TemporaryDirectory() as temp, zipfile.ZipFile(walk_source) as walk:
         scratch = Path(temp)
