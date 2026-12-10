@@ -95,6 +95,45 @@ struct PetAppearanceTests {
         #expect(try row.swatch(for: .black).state == .off)
     }
 
+    @Test func sizeSliderKnobSitsFlushAtBothEndsWithNoProtrudingFill() throws {
+        _ = NSApplication.shared
+        let model = PetModel(preferences: nil)
+        let row = PetScaleControl(model: model)
+        let window = NSWindow(contentRect: row.bounds, styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = row
+        row.layoutSubtreeIfNeeded()
+        let slider = row.slider
+        let cell = try #require(slider.cell as? NSSliderCell)
+        let bar = cell.barRect(flipped: slider.isFlipped)
+
+        slider.doubleValue = slider.minValue
+        let leftKnob = cell.knobRect(flipped: slider.isFlipped)
+        #expect(abs(leftKnob.minX - bar.minX) < 0.01 && abs(leftKnob.width - 14) < 0.01)
+
+        slider.doubleValue = slider.maxValue
+        let rightKnob = cell.knobRect(flipped: slider.isFlipped)
+        #expect(abs(rightKnob.maxX - bar.maxX) < 0.01 && abs(rightKnob.width - 14) < 0.01)
+
+        // Render both ends and verify the 14pt circle itself reaches the track edges (4pt above the 4pt bar).
+        let scale = 4
+        func pixel(at value: Double, x: CGFloat, y: CGFloat) throws -> [Int] {
+            slider.doubleValue = value
+            let context = try #require(CGContext(data: nil, width: Int(slider.bounds.width) * scale,
+                height: Int(slider.bounds.height) * scale, bitsPerComponent: 8, bytesPerRow: 0,
+                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.scaleBy(x: CGFloat(scale), y: CGFloat(scale))
+            slider.displayIgnoringOpacity(slider.bounds, in: NSGraphicsContext(cgContext: context, flipped: false))
+            let image = NSBitmapImageRep(cgImage: try #require(context.makeImage()))
+            var rgba = [Int](repeating: 0, count: 4)
+            image.getPixel(&rgba, atX: Int(x * CGFloat(scale)), y: Int(y * CGFloat(scale)))
+            return rgba
+        }
+        let leftCircle = try pixel(at: slider.minValue, x: bar.minX + 2, y: bar.midY - 4)
+        #expect(leftCircle[0] > 180 && leftCircle[1] > 130 && leftCircle[2] < 40 && leftCircle[3] == 255)
+        let rightCircle = try pixel(at: slider.maxValue, x: bar.maxX - 2, y: bar.midY - 4)
+        #expect(rightCircle[0] > 180 && rightCircle[1] > 130 && rightCircle[2] < 40 && rightCircle[3] == 255)
+    }
+
     @Test func keyboardSelectsCoatsInSwatchOrder() throws {
         let model = PetModel(preferences: nil)
         let row = PetCoatControl(model: model)

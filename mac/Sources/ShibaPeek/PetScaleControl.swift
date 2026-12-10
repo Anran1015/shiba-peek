@@ -58,19 +58,42 @@ private final class MenuSegments: NSSegmentedControl {
 
 private final class MenuSliderCell: NSSliderCell {
     private static let accent = NSColor(srgbRed: 197/255, green: 147/255, blue: 23/255, alpha: 1)
+    private static let knobDiameter: CGFloat = 14
+
+    private var fraction: CGFloat {
+        let span = maxValue - minValue
+        guard span > 0 else { return 0 }
+        return CGFloat(min(1, max(0, (doubleValue - minValue) / span)))
+    }
+
+    override var knobThickness: CGFloat { Self.knobDiameter }
+
+    override func knobRect(flipped: Bool) -> NSRect {
+        let bar = barRect(flipped: flipped)
+        let travel = max(0, bar.width - Self.knobDiameter)
+        let ratio = controlView?.userInterfaceLayoutDirection == .rightToLeft ? 1 - fraction : fraction
+        return NSRect(x: bar.minX + travel * ratio, y: bar.midY - Self.knobDiameter / 2,
+                      width: Self.knobDiameter, height: Self.knobDiameter)
+    }
 
     override func drawBar(inside rect: NSRect, flipped: Bool) {
         let bar = NSRect(x: rect.minX, y: rect.midY - 2, width: rect.width, height: 4)
         let track = NSBezierPath(roundedRect: bar, xRadius: 2, yRadius: 2)
         NSColor.quaternaryLabelColor.setFill()
         track.fill()
-        let fill = NSRect(x: rect.minX, y: bar.minY, width: max(0, knobRect(flipped: flipped).midX - rect.minX), height: bar.height)
+        guard fraction > 0 else { return }
+        let knob = knobRect(flipped: flipped)
+        let rtl = controlView?.userInterfaceLayoutDirection == .rightToLeft
+        let fill = rtl
+            ? NSRect(x: knob.midX, y: bar.minY, width: max(0, bar.maxX - knob.midX), height: bar.height)
+            : NSRect(x: bar.minX, y: bar.minY, width: max(0, knob.midX - bar.minX), height: bar.height)
         Self.accent.setFill()
         NSBezierPath(roundedRect: fill, xRadius: 2, yRadius: 2).fill()
     }
 
     override func drawKnob(_ knobRect: NSRect) {
-        let circle = NSRect(x: knobRect.midX - 7, y: knobRect.midY - 7, width: 14, height: 14)
+        let circle = NSRect(x: knobRect.midX - Self.knobDiameter / 2, y: knobRect.midY - Self.knobDiameter / 2,
+                            width: Self.knobDiameter, height: Self.knobDiameter)
         Self.accent.setFill()
         NSBezierPath(ovalIn: circle).fill()
     }

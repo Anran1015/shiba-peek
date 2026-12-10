@@ -8,7 +8,7 @@ A Shiba Inu lives at the edge of your screen. Hover and it peeks out. Click and 
 
 [Download for Mac](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Mac.zip) · [Download for Windows](https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Windows.zip)
 
-Release **v0.7.15** includes **Mac 0.7.15** and **Windows 0.1.11**. [Release notes and checksums](https://github.com/Anran1015/shiba-peek/releases/tag/v0.7.15) <!-- published-release -->
+Release **v0.7.16** includes **Mac 0.7.16** and **Windows 0.1.12**. [Release notes and checksums](https://github.com/Anran1015/shiba-peek/releases/tag/v0.7.16) <!-- published-release -->
 
 ## Pick your Shiba
 
