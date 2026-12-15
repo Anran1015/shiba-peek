@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shiba Peek — A little Shiba Inu for your desktop</title>
+  <meta name="description" content="Meet Shiba Peek, a desktop pet for Mac and Windows. Give Shiba a pat and play fetch right in your browser.">
+  <link rel="icon" type="image/png" href="assets/favicon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;1,9..144,500&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="game-host.css">
+</head>
+<body>
+
+  <!-- Top Navigation -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="#top">
+        <img class="brand-icon" src="assets/pet/icon.webp" alt="Shiba Peek icon">
+        <span>Shiba Peek</span>
+        <span class="version-pill" data-version-tag></span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#coats" data-i18n="navCoats">Coats</a>
+        <a href="#fetch" data-i18n="navFetch">Play Fetch</a>
+        <a href="#codex" data-i18n="navCodex">Task status</a>
+      </nav>
+      <div class="nav-actions">
+        <button id="lang-toggle" class="lang-toggle" type="button" aria-label="Switch language">中文</button>
+        <a class="nav-cta" href="#download" data-i18n="navDownloadBtn">Get the App</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top" class="page">
+
+    <!-- 1. Hero Section -->
+    <section class="hero" aria-labelledby="hero-title">
+      <h1 id="hero-title">
+        <span data-i18n="heroTitlePre">Waiting on a task?</span>
+        <em data-i18n="heroTitleEm">Play fetch with Shiba.</em>
+      </h1>
+
+      <div class="studio-desk">
+        <div class="studio-print" aria-hidden="true"><span></span></div>
+        <div class="desk-surface" data-ledge="hero-desk" aria-hidden="true"></div>
+        <img class="brush-pot" src="assets/studio-brush-pot.webp" width="432" height="552" alt="">
+        <button class="studio-portrait" type="button" data-run-mode="pat">
+          <img data-portrait-coat src="assets/pet/black-full.webp" width="330" height="189" fetchpriority="high" alt="">
+          <span class="portrait-label" data-i18n="heroPatBtn">Pat Shiba</span>
+        </button>
+      </div>
+
+      <div class="hero-copy">
+        <p class="hero-sub" data-i18n="heroSub">Shiba keeps you company on Mac or Windows. When a Codex or GitHub Copilot chat needs a reply, click the bubble above Shiba to see which one.</p>
+        <div class="hero-downloads">
+          <a class="btn btn-primary" data-mac-dl href="https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Mac.zip" data-i18n="heroMac">Download for Mac</a>
+          <a class="btn btn-primary" data-win-dl href="https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Windows.zip" data-i18n="heroWindows">Download for Windows</a>
+        </div>
+        <div class="hero-extras">
+          <a href="#mac-opening-note" data-i18n="heroInstall">Mac opening guide</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Coats & Live Scale -->
+    <section id="coats" class="section">
+      <div class="section-head">
+        <div>
+          <div class="eyebrow" data-i18n="coatsEyebrow">Coat & size</div>
+          <h2 class="section-title" data-i18n="coatsTitle">Pick a coat for Shiba</h2>
+          <p class="section-lead" data-i18n="coatsLead">
+            Choose one of four coats to try it on the live Shiba. You can also change the coat and size in Shiba’s right-click menu.
+          </p>
+        </div>
+      </div>
+
+      <div class="coats-grid">
+        <button class="coat-card selected" type="button" data-set-coat="black" data-ledge="coat-black" aria-pressed="true">
+          <span class="coat-preview">
+            <img src="assets/pet/black-full.webp" width="330" height="189" alt="">
+          </span>
+          <span class="coat-meta">
+            <span class="coat-name" data-i18n="coatBlackName">Black &amp; Tan</span>
+            <span class="coat-swatch" aria-hidden="true"></span>
+          </span>
+          <span class="coat-desc" data-i18n="coatBlackDesc">A charcoal coat with warm tan eyebrows.</span>
+        </button>
+
+        <button class="coat-card" type="button" data-set-coat="golden" data-ledge="coat-golden" aria-pressed="false">
+          <span class="coat-preview">
+            <img src="assets/pet/golden-full.webp" width="330" height="189" alt="">
+          </span>
+          <span class="coat-meta">
+            <span class="coat-name" data-i18n="coatGoldenName">Red Shiba</span>
+            <span class="coat-swatch" aria-hidden="true"></span>
+          </span>
+          <span class="coat-desc" data-i18n="coatGoldenDesc">Ginger fur with soft cream cheeks.</span>
+        </button>
+
+        <button class="coat-card" type="button" data-set-coat="sesame" data-ledge="coat-sesame" aria-pressed="false">
+          <span class="coat-preview">
+            <img src="assets/pet/sesame-full.webp" width="330" height="189" alt="">
+          </span>
+          <span class="coat-meta">
+            <span class="coat-name" data-i18n="coatSesameName">Sesame</span>
+            <span class="coat-swatch" aria-hidden="true"></span>
+          </span>
+          <span class="coat-desc" data-i18n="coatSesameDesc">Warm gray fur with cream cheeks and paws.</span>
+        </button>
+
+        <button class="coat-card" type="button" data-set-coat="white" data-ledge="coat-white" aria-pressed="false">
+          <span class="coat-preview">
+            <img src="assets/pet/white-full.webp" width="330" height="189" alt="">
+          </span>
+          <span class="coat-meta">
+            <span class="coat-name" data-i18n="coatWhiteName">Cream White</span>
+            <span class="coat-swatch" aria-hidden="true"></span>
+          </span>
+          <span class="coat-desc" data-i18n="coatWhiteDesc">An ivory coat with soft pink ears.</span>
+        </button>
+      </div>
+
+      <div class="scale-strip">
+        <div>
+          <strong data-i18n="scaleTitle">Adjust size live</strong>
+          <div style="font-size:13px;color:var(--ink-soft)" data-i18n="scaleSub">Resize Shiba from 100% to 200%.</div>
+        </div>
+        <div class="scale-control-group">
+          <span style="font-size:12px;color:var(--ink-muted)">S</span>
+          <input type="range" min="1.25" max="2.5" step="0.0125" value="1.5" data-scale-input data-i18n-aria="menuSize" aria-label="Size" aria-valuetext="120%">
+          <span style="font-size:16px;color:var(--ink-muted)">L</span>
+          <span class="scale-readout" data-scale-readout>120%</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. Fetch & Solo Play Arena (Directly Embeds Native shiba-fetch.html) -->
+    <section id="fetch" class="section">
+      <div class="section-head">
+        <div>
+          <div class="eyebrow" data-i18n="fetchEyebrow">Play Fetch &amp; Solo Play</div>
+          <h2 class="section-title" data-i18n="fetchTitle">Got a minute? Toss Shiba a ball.</h2>
+          <p class="section-lead" data-i18n="fetchLead">
+            Drag the ball from Shiba’s paws and release to throw. In solo play, Shiba bats it around.
+          </p>
+        </div>
+      </div>
+
+      <div class="arena-shell">
+        <div class="arena-toolbar">
+          <div class="arena-status">
+            <span aria-hidden="true">🟠</span>
+            <span data-i18n="arenaHint">Drag the orange ball beside its paws &amp; release to throw</span>
+          </div>
+          <div class="arena-controls">
+            <button id="arena-throw" class="chip-btn" type="button" data-i18n="arenaThrowBtn">Throw demo</button>
+            <button id="arena-solo" class="chip-btn" type="button" data-i18n="arenaSoloBtn">Solo play</button>
+            <button id="arena-nap" class="chip-btn" type="button" data-i18n="arenaNapBtn">Nap</button>
+            <button id="arena-reset" class="chip-btn" type="button" data-i18n="arenaResetBtn">Reset</button>
+            <button id="arena-whole-page" class="btn btn-accent btn-sm" type="button" data-i18n="arenaWholePageBtn">Play across whole page</button>
+          </div>
+        </div>
+        <div class="arena-stage-wrap">
+          <button id="arena-invite" type="button" class="btn btn-soft" data-i18n="arenaInvite">Call Shiba to the mat</button>
+        </div>
+        <div class="arena-note">
+          <span data-i18n="arenaNoteLeft">Tip: During solo play, grab the rolling ball mid-roll and toss it to join in seamlessly.</span>
+          <span style="font-family:var(--font-mono);font-size:11.5px;color:var(--ink-muted)" data-i18n="arenaNoteRight">The desktop apps use this fetch game too.</span>
+        </div>
+      </div>
+    </section>
+
+    <section id="codex" class="section codex-story" aria-labelledby="codex-title">
+      <div class="codex-copy">
+        <div class="eyebrow" data-i18n="codexEyebrow">Task status</div>
+        <h2 class="section-title" id="codex-title" data-i18n="codexTitle">Shiba shows a bubble when a chat needs your reply</h2>
+        <p class="section-lead" data-i18n="codexLead">Click the bubble above Shiba to see which Codex or GitHub Copilot chat needs you.</p>
+      </div>
+      <figure class="codex-example">
+        <div class="status-scene">
+          <div class="example-card" data-ledge="codex-card">
+            <div class="example-card-head"><select id="sample-source" aria-label="Sample task source" data-i18n-aria="taskSourceLabel"><option>Codex</option><option>GitHub Copilot</option></select><span data-i18n="exampleChats">Example chats</span></div>
+            <button type="button" class="example-row" data-sim-scenario="attention" aria-pressed="false">
+              <span class="example-mark" aria-hidden="true">?</span>
+              <span><strong data-i18n="tcTask2">Choose a cover sketch</strong><small data-i18n="tcFeedback">Waiting for reply</small></span>
+            </button>
+            <button type="button" class="example-row" data-sim-scenario="working" aria-pressed="false">
+              <span class="example-mark" aria-hidden="true">···</span>
+              <span><strong data-i18n="tcTask4">Resize the illustrations</strong><small data-i18n="tcRunning">In progress</small></span>
+            </button>
+            <button type="button" class="example-row" data-sim-scenario="complete" aria-pressed="false">
+              <span class="example-mark" aria-hidden="true">✓</span>
+              <span><strong data-i18n="tcTask3">Fix the gallery links</strong><small data-i18n="tcComplete">Finished</small></span>
+            </button>
+          </div>
+          <div class="status-shiba" aria-hidden="true">
+            <span class="illustrated-badge" data-mood="attention">1</span>
+            <img id="status-shiba-art" src="assets/pet/black-full.webp" width="330" height="189" loading="lazy" alt="">
+          </div>
+        </div>
+        <figcaption data-i18n="codexCaption">Select a sample chat to try its badge on Shiba.</figcaption>
+      </figure>
+    </section>
+
+    <!-- 6. Download -->
+    <section id="download" class="section">
+      <div class="section-head">
+        <div>
+          <div class="eyebrow" data-i18n="dlEyebrow">Get the app</div>
+          <h2 class="section-title" data-i18n="dlTitle">Download Shiba Peek for Mac or Windows</h2>
+          <p class="section-lead" data-i18n="dlLead">
+            Free to download and use. No Accessibility or Screen Recording permissions required.
+          </p>
+        </div>
+      </div>
+
+      <div class="download-grid">
+        <div class="download-card">
+          <div class="download-card-head">
+            <h3> <span data-i18n="dlMacTitle">macOS</span> <span class="version-pill" data-mac-ver></span></h3>
+            <span class="req-pill" data-i18n="dlMacReq">Apple Silicon · macOS 14+</span>
+          </div>
+          <p data-i18n="dlMacDesc">Climb window edges, play fetch across Spaces, and see task badges beside Shiba.</p>
+          <div>
+            <a class="btn btn-primary" data-mac-dl href="https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Mac.zip" data-i18n="heroMac">Download for Mac</a>
+          </div>
+          <p id="mac-opening-note" class="mac-opening-note"><span data-i18n="macOpeningNote">If macOS can’t verify Shiba Peek on first launch, check that it came from the official release. Then go to System Settings → Privacy &amp; Security → Open Anyway.</span> <a id="apple-opening-guide" href="https://support.apple.com/en-us/102445" data-i18n="appleGuide">Apple’s guide</a></p>
+          <details class="guide-details">
+            <summary data-i18n="dlMacGuideSummary">Mac installation guide</summary>
+            <p data-i18n="dlMacGuideBody">Unzip the release and move Shiba Peek.app to Applications. This build is locally signed and has not been notarized by Apple. The release includes SHA256SUMS.txt for checking the download.</p>
+          </details>
+        </div>
+
+        <div class="download-card">
+          <div class="download-card-head">
+            <h3>⊞ <span data-i18n="dlWinTitle">Windows</span> <span class="version-pill" data-win-ver></span></h3>
+            <span class="req-pill" data-i18n="dlWinReq">Windows 11 · .NET 4.8</span>
+          </div>
+          <p data-i18n="dlWinDesc">Pick a coat, roam across windows, and play fetch or solo ball on the desktop with WebView2.</p>
+          <div>
+            <a class="btn btn-primary" data-win-dl href="https://github.com/Anran1015/shiba-peek/releases/latest/download/Shiba-Peek-Windows.zip" data-i18n="heroWindows">Download for Windows</a>
+          </div>
+          <details class="guide-details">
+            <summary data-i18n="dlWinGuideSummary">Windows installation guide</summary>
+            <p data-i18n="dlWinGuideBody">Extract the entire ZIP and run ShibaPeek.exe while keeping the bundled asset folders beside it. The Windows package is unsigned.</p>
+          </details>
+        </div>
+      </div>
+
+      <div class="sync-banner">
+        <span data-i18n="syncBannerText">This page shares Shiba artwork and the fetch game with the desktop apps.</span>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <a class="btn btn-soft btn-sm" data-release-notes href="https://github.com/Anran1015/shiba-peek/releases/latest" target="_blank" rel="noreferrer" data-i18n="syncReleaseNotes">Release notes &amp; checksums</a>
+          <a class="btn btn-soft btn-sm" href="https://github.com/Anran1015/shiba-peek/releases" target="_blank" rel="noreferrer" data-i18n="syncGithub">All releases</a>
+        </div>
+      </div>
+    </section>
+
+    <footer class="site-footer">
+      <span>Shiba Peek · Studio Desktop Companion</span>
+      <a href="https://github.com/Anran1015/shiba-peek/blob/main/USAGE.md" target="_blank" rel="noreferrer" data-i18n="usageTerms">Terms of use</a>
+    </footer>
+  </main>
+
+  <!-- Initial Floating Hint Next to the Docked Shiba -->
+  <div id="edge-hint-tag" class="edge-hint-tag" role="status">
+    <span data-i18n="edgeHint">Hover to peek</span>
+    <span aria-hidden="true">→</span>
+    <button id="edge-hint-close" class="edge-hint-close" type="button" aria-label="Dismiss">×</button>
+  </div>
+
+  <!-- Floating Bottom Pet Dock (Discoverable Mirror of Right-Click Menu) -->
+  <div class="pet-dock" role="toolbar" aria-label="Live Shiba controls">
+    <button class="dock-coat coat-swatch is-active" type="button" data-set-coat="black" data-i18n-aria="coatBlackName" aria-label="Black &amp; Tan" title="Black &amp; Tan" aria-pressed="true"></button>
+    <button class="dock-coat coat-swatch" type="button" data-set-coat="golden" data-i18n-aria="coatGoldenName" aria-label="Red Shiba" title="Red Shiba" aria-pressed="false"></button>
+    <button class="dock-coat coat-swatch" type="button" data-set-coat="sesame" data-i18n-aria="coatSesameName" aria-label="Sesame" title="Sesame" aria-pressed="false"></button>
+    <button class="dock-coat coat-swatch" type="button" data-set-coat="white" data-i18n-aria="coatWhiteName" aria-label="Cream White" title="Cream White" aria-pressed="false"></button>
+    <span class="dock-sep" aria-hidden="true"></span>
+    <button class="dock-btn" type="button" data-run-mode="edge" data-dock-mode="edge" data-i18n="dockEdge">Edge</button>
+    <button class="dock-btn is-active" type="button" data-run-mode="rest" data-dock-mode="rest" data-i18n="dockRest">Rest</button>
+    <button class="dock-btn" type="button" data-run-mode="pat" data-i18n="dockPat">Pat</button>
+    <button class="dock-btn" type="button" data-run-mode="tilt" data-i18n="dockTilt">Tilt</button>
+    <button class="dock-btn" type="button" data-run-mode="wander" data-dock-mode="wander" data-i18n="dockWander">Wander</button>
+    <button class="dock-btn" type="button" data-run-mode="fetch" data-dock-mode="fetch" data-i18n="dockFetch">Fetch</button>
+    <button class="dock-btn" type="button" data-run-mode="solo" data-dock-mode="solo" data-i18n="dockSolo">Solo</button>
+    <button class="dock-btn" type="button" data-run-mode="nap" data-dock-mode="nap" data-i18n="dockNap">Nap</button>
+    <span class="dock-sep" aria-hidden="true"></span>
+    <button id="dock-codex" class="dock-btn" type="button" data-i18n="dockCodex">Tasks</button>
+  </div>
+
+  <!-- Live Floating Pet Layer -->
+  <div id="pet-layer">
+    <div id="pet-actor" role="button" tabindex="0" aria-label="Live Shiba Peek desktop pet">
+      <canvas id="pet-canvas" width="134" height="139"></canvas>
+    </div>
+    <div id="pet-bubble" data-mood="idle" tabindex="0" role="button" aria-label="Task status badge" data-i18n-aria="bubbleLabel">
+      <div class="bubble-body"></div>
+      <div class="bubble-tail"></div>
+    </div>
+  </div>
+
+
+  <!-- Whole-Page Ball Game Layer (Directly Reuses Native shiba-fetch.html + desktop-fetch.js) -->
+  <div id="desktop-fetch-layer">
+
+  </div>
+  <div id="fetch-overlay-pill" class="fetch-overlay-pill">
+    <span id="fetch-overlay-text">Drag the ball anywhere on this page and release to throw</span>
+    <button id="fetch-overlay-exit" type="button" data-i18n="overlayExitBtn">Exit ball mode</button>
+  </div>
+
+  <!-- Native-Style Codex Task Card -->
+  <div id="task-card" role="dialog" aria-label="Sample task list" data-i18n-aria="cardLabel">
+    <div class="tc-head">
+      <span class="tc-brand">
+        <img src="assets/pet/icon.webp" alt="">
+        <span id="tc-source">Codex</span>
+      </span>
+      <button id="tc-close" class="tc-close" type="button" aria-label="Close">−</button>
+    </div>
+    <div class="tc-demo-label" data-i18n="tcDemo">Sample chats</div>
+    <div id="tc-rows" class="tc-rows"></div>
+    <div class="tc-foot">
+      <span class="tc-foot-left"><span class="tc-foot-dot"></span><span data-i18n="tcConnected">Sample status</span></span>
+      <span id="tc-running"></span>
+    </div>
+  </div>
+
+  <!-- Native-Style Right-Click Context Menu -->
+  <div id="pet-menu" role="menu" aria-label="Shiba Peek Menu">
+    <div class="pm-block">
+      <div class="pm-coats" role="group" aria-labelledby="pm-coat-label">
+        <span id="pm-coat-label" class="pm-label" data-i18n="menuCoat">Coat</span>
+        <button class="pm-coat-btn coat-swatch is-active" type="button" data-set-coat="black" data-i18n-aria="coatBlackName" aria-label="Black &amp; Tan" title="Black &amp; Tan" aria-pressed="true"></button>
+        <button class="pm-coat-btn coat-swatch" type="button" data-set-coat="golden" data-i18n-aria="coatGoldenName" aria-label="Red Shiba" title="Red Shiba" aria-pressed="false"></button>
+        <button class="pm-coat-btn coat-swatch" type="button" data-set-coat="sesame" data-i18n-aria="coatSesameName" aria-label="Sesame" title="Sesame" aria-pressed="false"></button>
+        <button class="pm-coat-btn coat-swatch" type="button" data-set-coat="white" data-i18n-aria="coatWhiteName" aria-label="Cream White" title="Cream White" aria-pressed="false"></button>
+      </div>
+    </div>
+    <div class="pm-block">
+      <div class="pm-label">
+        <span data-i18n="menuSize">Size</span>
+        <span data-scale-readout>120%</span>
+      </div>
+      <input class="pm-slider" type="range" min="1.25" max="2.5" step="0.0125" value="1.5" data-scale-input data-i18n-aria="menuSize" aria-label="Size" aria-valuetext="120%">
+    </div>
+    <div class="pm-divider"></div>
+    <button class="pm-item" type="button" data-run-mode="edge"><span data-i18n="menuEdge">Dock to edge</span><span class="pm-check" data-menu-check="edge">✓</span></button>
+    <button class="pm-item" type="button" data-run-mode="rest"><span data-i18n="menuRest">Rest here</span><span class="pm-check" data-menu-check="rest"></span></button>
+    <button class="pm-item" type="button" data-run-mode="wander"><span data-i18n="menuWander">Wander freely</span><span class="pm-check" data-menu-check="wander"></span></button>
+    <button class="pm-item" type="button" data-run-mode="fetch"><span data-i18n="menuFetch">Play fetch</span><span class="pm-check" data-menu-check="fetch"></span></button>
+    <button class="pm-item" type="button" data-run-mode="solo"><span data-i18n="menuSolo">Solo ball play</span><span class="pm-check" data-menu-check="solo"></span></button>
+    <button class="pm-item" type="button" data-run-mode="nap"><span data-i18n="menuNap">Take a nap</span><span class="pm-check" data-menu-check="nap"></span></button>
+    <div class="pm-divider"></div>
+    <button class="pm-item" type="button" data-run-mode="pat"><span data-i18n="menuPat">Pat head</span><span>✨</span></button>
+    <button class="pm-item" type="button" data-run-mode="tilt"><span data-i18n="menuTilt">Curious head tilt</span><span>🐾</span></button>
+    <div class="pm-divider"></div>
+    <button id="pm-toggle-codex" class="pm-item" type="button"><span data-i18n="menuCodex">Show sample task badges</span><span id="pm-codex-check" class="pm-check"></span></button>
+  </div>
+
+  <div id="site-toast" role="status" aria-live="polite"></div>
+
+  <script src="js/i18n.js"></script>
+  <script src="js/pet-engine.js"></script>
+  <script src="js/ball-host.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
